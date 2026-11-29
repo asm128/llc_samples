@@ -161,7 +161,7 @@ llc::err_t fileViewerTextDelete(SGUI & gui, SFileEditor & editor) {
 }
 
 sttc u0_t fileViewerWordClass(sc_t character) {
-	if(::llc::isSpaceCharacter(character))
+	if(::llc::is_space(character))
 		rtrn 0;
 	if((character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') || (character >= '0' && character <= '9') || character == '_')
 		rtrn 1;

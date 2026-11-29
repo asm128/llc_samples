@@ -213,7 +213,7 @@ sttc ::llc::err_t desktopFolderRowsRefresh(SSampleGUIViewport & app) {
 }
 
 sttc ::llc::err_t desktopFileRowsRefresh(SSampleGUIViewport & app) {
-	cnst bool editorText = app.OpenFile.size() && app.FileBytes.find('\0') < 0;
+	cnst bool editorText = app.OpenFile.size() && app.FileBytes.find((sc_t)'\0') < 0;
 	for(::llc::u2_t i = 0; i < app.FileControls.size(); ++i) {
 		cnst ::llc::cid_t id = app.FileControls[i];
 		cnst ::llc::u2_t line = app.FileOffset + i;
@@ -266,7 +266,7 @@ sttc ::llc::err_t desktopFileRowsRefresh(SSampleGUIViewport & app) {
 
 sttc ::llc::err_t desktopTextRowsRebuild(SSampleGUIViewport & app) {
 	app.VisibleColumns = ::llc::guiViewportTextColumns(app.GUI, app.FileControls[0]);
-	cnst bool editorText = app.OpenFile.size() && app.FileBytes.find('\0') < 0;
+	cnst bool editorText = app.OpenFile.size() && app.FileBytes.find((sc_t)'\0') < 0;
 	if(editorText)
 		if_fail_fe(::llc::guiViewportTextRowsBuild(app.Editor.FileLines, app.VisibleColumns, app.WordWrap, app.TextRows));
 	if(!editorText)
@@ -359,7 +359,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	if_fail_fe(::llc::pathFilename(app.OpenFile, fileName));
 	cnst ::llc::err_t extensionAt = ::llc::rfind_string(".json", fileName);
 	if(extensionAt >= 0 && (::llc::u2_t)extensionAt + 5 == fileName.size()) {
-		if_fail_fe(app.JSONDocument.Reader.Tree.clear());
+		if_fail_fe(app.JSONDocument.Reader.Reader.Tree.clear());
 		if_fail_fe(app.JSONDocument.Reader.Reset());
 		if_fail_fe(app.JSONDocument.Bytes.clear());
 		app.JSONParseResult = ::llc::jsonFileRead(app.JSONDocument, path);
@@ -372,7 +372,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	app.Editor.TextSelections.clear();
 	app.Editor.SelectionAnchor = app.Editor.SelectionActive = (::llc::u2_t)-1;
 	app.Editor.Cursor = {};
-	if(app.FileBytes.find('\0') < 0) {
+	if(app.FileBytes.find((sc_t)'\0') < 0) {
 		app.Editor.FilePath = app.OpenFile;
 		app.Editor.FileText = app.FileBytes;
 		if_fail_fe(::fileViewerTextViewsRebuild(app.Editor));
@@ -382,12 +382,12 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		app.GUI.Controls.SetHidden(app.Editor.IdKeyboard, true);
 		app.GUI.Controls.SetHidden(app.Editor.IdCursor, true);
 	}
-	app.GUI.Controls.SetDisabled(app.ViewportActions[1][::llc::GUI_VIEWPORT_ACTION_SAVE], app.FileBytes.find('\0') >= 0);
-	app.GUI.Controls.SetDisabled(app.ViewportActions[1][::llc::GUI_VIEWPORT_ACTION_SELECT_ALL], app.FileBytes.find('\0') >= 0);
+	app.GUI.Controls.SetDisabled(app.ViewportActions[1][::llc::GUI_VIEWPORT_ACTION_SAVE], app.FileBytes.find((sc_t)'\0') >= 0);
+	app.GUI.Controls.SetDisabled(app.ViewportActions[1][::llc::GUI_VIEWPORT_ACTION_SELECT_ALL], app.FileBytes.find((sc_t)'\0') >= 0);
 	::llc::vcst_t remaining = app.FileBytes;
 	if(0 == fileLength)
 		if_fail_fe(app.FileLines.push_back(::llc::vcst_t{"Empty file"}));
-	if(remaining.find('\0') >= 0) {
+	if(remaining.find((sc_t)'\0') >= 0) {
 		if_fail_fe(::llc::hexEncode(::llc::vcu0_t{(cnst ::llc::u0_t*)remaining.begin(), ::llc::min(remaining.size(), (::llc::u2_t)4096)}, app.FileDisplay));
 		remaining = app.FileDisplay;
 		if_fail_fe(app.FileLines.push_back(::llc::vcst_t{"Binary file: hex preview"}));
@@ -540,7 +540,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		else if(::llc::in_range(app.GUI.CursorPos.s1(), app.GUI.Controls.Area[idFile].Total.Global)) {
 			if(!app.WordWrap && app.Window.Input->KeyboardCurrent.KeyState[::llc::SYSTEM_KEY_Shift]) {
 				::llc::u2_t maxWidth = app.Editor.FileLineWidthMax;
-				if(app.FileBytes.find('\0') >= 0)
+				if(app.FileBytes.find((sc_t)'\0') >= 0)
 					for(::llc::u2_t i = 0; i < app.FileLines.size(); ++i)
 						maxWidth = ::llc::max(maxWidth, app.FileLines[i].size());
 				cnst ::llc::u2_t maxColumn = maxWidth > app.VisibleColumns ? maxWidth - app.VisibleColumns : 0;
@@ -577,7 +577,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 			}
 			break;
 		}
-	if(app.OpenFile.size() && app.FileBytes.find('\0') < 0) {
+	if(app.OpenFile.size() && app.FileBytes.find((sc_t)'\0') < 0) {
 		cnst ::llc::n2u2_t cursorBefore = app.Editor.Cursor;
 		if(app.GUI.Controls.IsAction(app.Editor.IdKeyboard))
 			app.GUI.Controls.SetHidden(app.Keyboard.IdRoot, false == app.GUI.Controls.IsHidden(app.Keyboard.IdRoot));
@@ -676,9 +676,9 @@ stct SApplication {
 		app.Sample.FileColumnOffset = 0;
 		app.Sample.GUI.Controls.SetSelected(app.Sample.ViewportActions[1][::llc::GUI_VIEWPORT_ACTION_WRAP], app.Sample.WordWrap);
 	}
-	if(app.Sample.OpenFile.size() && app.Sample.FileBytes.find('\0') < 0) {
+	if(app.Sample.OpenFile.size() && app.Sample.FileBytes.find((sc_t)'\0') < 0) {
 		if(::llc::GUI_VIEWPORT_ACTION_SAVE == action)
-			if_fail_fe(::llc::fileFromMemory(app.Sample.Editor.FilePath, app.Sample.Editor.FileText.cc()));
+			if_fail_fe(::llc::fileFromMemory(app.Sample.Editor.FilePath, app.Sample.Editor.FileText));
 		if(::llc::GUI_VIEWPORT_ACTION_SELECT_ALL == action) {
 			if_fail_fe(app.Sample.Editor.TextSelections.clear());
 			if_fail_fe(app.Sample.Editor.TextSelections.push_back({0, app.Sample.Editor.FileText.size()}));

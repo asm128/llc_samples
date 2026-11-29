@@ -1,16 +1,13 @@
-#include <cfloat>
 #include "llc_blitter_search.h"
 
 #include "llc_apod_serialize.h"
 #include "llc_app_impl.h"
-#include "llc_args.h"
 #include "llc_encoding.h"
 #include "llc_file.h"
 #include "llc_cstring.h"
 #include "llc_framework.h"
 #include "llc_gui_control_list.h"
 #include "llc_json_expression.h"
-#include "llc_runtime.h"
 #include "llc_system_key.h"
 #include "llc_string_compose.h"
 #include "llc_process_broker.h"
@@ -28,6 +25,12 @@
 #include <TlHelp32.h>
 #include <winsvc.h>
 #endif
+
+LLC_USING_TYPEINT();
+LLC_USING_VIEW();
+LLC_USING_APOD();
+LLC_USING_STRING();
+LLC_USING_ASTATIC();
 
 stxp ::llc::u2_t DESKTOP_VISIBLE_ROWS = 20;
 stxp ::llc::vcst_c SCREENSHOT_PATH_DEFAULT = "d:/enterprise/logs/screenshots";
@@ -1265,12 +1268,12 @@ sttc ::llc::err_t fileIndexGramSave(cnst SGramRoute & route, ::llc::vcst_t datab
 	if_fail_fe(bucketsSet(route.Four, 2));
 	::llc::au0_t output = {};
 	if_fail_fe(::llc::savePOD(output, header));
-	if_fail_fe(output.append(::llc::view<cnst SGramRange>{route.Two.begin(), route.Two.size()}.cu8()));
-	if_fail_fe(output.append(::llc::view<cnst SGramRange>{route.Three.begin(), route.Three.size()}.cu8()));
-	if_fail_fe(output.append(::llc::view<cnst SGramRange>{route.Four.begin(), route.Four.size()}.cu8()));
-	if_fail_fe(output.append(::llc::vcu1_t{route.FilesTwo.begin(), route.FilesTwo.size()}.cu8()));
-	if_fail_fe(output.append(::llc::vcu1_t{route.FilesThree.begin(), route.FilesThree.size()}.cu8()));
-	if_fail_fe(output.append(::llc::vcu1_t{route.FilesFour.begin(), route.FilesFour.size()}.cu8()));
+	if_fail_fe(output.append(::llc::view<cnst SGramRange>{route.Two.begin(), route.Two.size()}.as<u0_c>()));
+	if_fail_fe(output.append(::llc::view<cnst SGramRange>{route.Three.begin(), route.Three.size()}.as<u0_c>()));
+	if_fail_fe(output.append(::llc::view<cnst SGramRange>{route.Four.begin(), route.Four.size()}.as<u0_c>()));
+	if_fail_fe(output.append(::llc::vcu1_t{route.FilesTwo.begin(), route.FilesTwo.size()}.as<u0_c>()));
+	if_fail_fe(output.append(::llc::vcu1_t{route.FilesThree.begin(), route.FilesThree.size()}.as<u0_c>()));
+	if_fail_fe(output.append(::llc::vcu1_t{route.FilesFour.begin(), route.FilesFour.size()}.as<u0_c>()));
 	::llc::string path = {};
 	if_fail_fe(::fileIndexGramPath(databasePath, generation, iShard, path));
 	rtrn ::fileIndexPublish(output, path);
@@ -2232,7 +2235,7 @@ stct SApplication {
 	if(::llc::GUI_VIEWPORT_ACTION_SELECT_ALL == action)
 		app.Sample.SelectAll = true;
 	if(::llc::GUI_VIEWPORT_ACTION_SAVE == action && app.Sample.OpenFile.size() && ::llc::fileSize(app.Sample.OpenFile) == app.Sample.FileBytes.size())
-		if_fail_fe(::llc::fileFromMemory(app.Sample.OpenFile, app.Sample.FileBytes.cc()));
+		if_fail_fe(::llc::fileFromMemory(app.Sample.OpenFile, app.Sample.FileBytes));
 	if(resized || ::llc::GUI_VIEWPORT_ACTION_WRAP == action || ::llc::GUI_VIEWPORT_ACTION_SELECT_ALL == action || app.Sample.VisibleColumns != ::llc::guiViewportTextColumns(app.Sample.GUI, app.Sample.FileControls[0]))
 		if_fail_fe(::desktopTextRowsRebuild(app.Sample));
 	if_fail_fe(::llc::windowScreenshotHotkey(app.Framework.RootWindow, app.Framework.RuntimeValues.EntryPointArgs.ProgramName, app.ScreenshotDirectory));

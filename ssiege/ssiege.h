@@ -45,8 +45,8 @@ namespace ssg
 
 		llc::err_t			GetPlayerFilePath			(const u3_t time, ::llc::vcst_t playerName, ::llc::asc_t & playerFilePath)	const	{
 			::llc::string			b64PlayerName				= {};
-			if_fail_fe(::llc::base64Encode(playerName, b64PlayerName));
-			if_fail_fe(::llc::append_strings(b64PlayerName, time, ExtensionProfile));
+			if_fail_fe(::llc::base64Encode(playerName.as<u0_c>(), b64PlayerName));
+			if_fail_fe(::llc::append_strings(b64PlayerName, str(time), ExtensionProfile));
 			if_fail_fe(::llc::pathNameCompose(SavegameFolder, b64PlayerName, playerFilePath));
 			return 0;
 		}

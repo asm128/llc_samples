@@ -12,6 +12,12 @@
 #include "llc_system_key.h"
 #include "llc_string_compose.h"
 
+LLC_USING_TYPEINT();
+LLC_USING_VIEW();
+LLC_USING_APOD();
+LLC_USING_STRING();
+LLC_USING_ASTATIC();
+
 stxp ::llc::u2_t DESKTOP_VISIBLE_ROWS = 20;
 stxp ::llc::u2_t DESKTOP_FILE_MAX_BYTES = 4 * 1024 * 1024; // Below the 100 MiB read limit.
 
@@ -357,14 +363,14 @@ sttc ::llc::err_t jsonEntryAdd(SBlitterDashboard & app, ::llc::u2_t node, ::llc:
 	if_true_fe(0 == entry.create());
 	entry->Node = node;
 	entry->Parent = parent;
-	cnst ::llc::JSON_TYPE type = app.JSONReader.Token[node].Type;
+	cnst ::llc::JSON_TYPE type = app.JSONReader.Reader[node].Type;
 	if_fail_fe(::llc::append_strings(entry->Label, name, ": "));
 	if(type == ::llc::JSON_TYPE_OBJECT || type == ::llc::JSON_TYPE_ARRAY) {
 		if_fail_fe(::llc::append_strings(entry->Label, type == ::llc::JSON_TYPE_OBJECT ? ::llc::vcst_t{"{...}"} : ::llc::vcst_t{"[...]"}));
 	}
 	else {
 		::llc::string value = {};
-		if_fail_fe(::llc::jsonWrite(app.JSONReader.Tree[node], app.JSONReader.View, value));
+		if_fail_fe(::llc::jsonWrite(app.JSONReader[node], app.JSONReader.Reader.View, value));
 		if_fail_fe(entry->Label.append({value.begin(), ::llc::min(value.size(), (::llc::u2_t)42)}));
 	}
 	cnst ::llc::cid_t idClient = app.Viewports[3].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
@@ -388,7 +394,7 @@ sttc ::llc::err_t jsonChildrenBuild(SBlitterDashboard & app, ::llc::s2_t parent)
 	if(entry.ChildrenBuilt)
 		rtrn 0;
 	entry.ChildrenBuilt = true;
-	if(app.JSONReader.Token[entry.Node].Type == ::llc::JSON_TYPE_OBJECT) {
+	if(app.JSONReader.Reader[entry.Node].Type == ::llc::JSON_TYPE_OBJECT) {
 		::llc::aobj<::llc::vcst_t> keys = {};
 		if_fail_fe(::llc::jsonObjectKeyList(app.JSONReader, entry.Node, keys));
 		for(::llc::u2_t i = 0; i < keys.size(); ++i) {
@@ -397,7 +403,7 @@ sttc ::llc::err_t jsonChildrenBuild(SBlitterDashboard & app, ::llc::s2_t parent)
 			if_fail_fe(::jsonEntryAdd(app, child, parent, keys[i]));
 		}
 	}
-	else if(app.JSONReader.Token[entry.Node].Type == ::llc::JSON_TYPE_ARRAY) {
+	else if(app.JSONReader.Reader[entry.Node].Type == ::llc::JSON_TYPE_ARRAY) {
 		cnst ::llc::err_t count = ::llc::jsonArraySize(app.JSONReader, entry.Node);
 		if_fail_fe(count);
 		for(::llc::u2_t i = 0; i < (::llc::u2_t)count; ++i) {
@@ -530,7 +536,7 @@ sttc ::llc::err_t desktopFileWindowLoad(SBlitterDashboard & app, ::llc::s3_t cur
 	if_fail_fe(app.FileDisplay.clear());
 	if(app.FileLength)
 		if_fail_fe(::llc::fileToMemory(app.OpenFile, app.FileBytes, DESKTOP_FILE_MAX_BYTES, app.FileWindowStart));
-	cnst bool binary = app.FileBytes.find('\0') >= 0;
+	cnst bool binary = app.FileBytes.find((::llc::sc_t)'\0') >= 0;
 	::llc::vcst_t remaining = app.FileBytes;
 	if(0 == app.FileLength)
 		if_fail_fe(app.FileLines.push_back(::llc::vcst_t{"Empty file"}));

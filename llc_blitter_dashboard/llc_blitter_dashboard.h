@@ -37,7 +37,7 @@ stct SBlitterDashboard {
 	::llc::cid_t			Help			= ::llc::CID_INVALID;
 	::llc::cid_t			Performance		= ::llc::CID_INVALID;
 	::llc::cid_t			Exit			= ::llc::CID_INVALID;
-	::llc::astchar<96>		PerformanceText		= {};
+	::llc::sstring<96>		PerformanceText		= {};
 	::llc::string			FolderPath			= {};
 	::llc::SPathTree		FolderEntries		= {};
 	::llc::acid			FolderControls		= {};
