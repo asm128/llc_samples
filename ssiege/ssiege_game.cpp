@@ -273,7 +273,7 @@ llc::err_t			ssg::ssiegeGameDraw
 	::llc::STimer				timer				= {};
 	::llc::SEngine				& engine			= world.Engine;
 
-	if_fail_fe(::llc::drawScene(backBuffer.Color.View, backBuffer.DepthStencil.View, engine.Scene->RenderCache, *engine.Scene, cameraPosition, cameraTarget, cameraUp, nearFar));
+	// if_fail_fe(::llc::drawScene(backBuffer.Color.View, backBuffer.DepthStencil.View, engine.Scene->RenderCache, *engine.Scene, cameraPosition, cameraTarget, cameraUp, nearFar));
 
 	timer.Frame();
 	info_printf("Render scene in %f seconds", timer.LastTimeSeconds);
