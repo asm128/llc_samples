@@ -6,7 +6,6 @@
 #include "llc_gui_inputbox.h"
 #include "llc_gui_viewport.h"
 #include "llc_minmax.h"
-#include "ssiege_event.h"
 
 #ifndef LLC_TERMINAL_H_23627
 #define LLC_TERMINAL_H_23627
@@ -62,7 +61,6 @@ stct SApplication {
 	::llc::SFramework		Framework;
 	::llc::SProcessBroker	ProcessBroker	= {};
 	::llc::po<::llc::SServer>	Server;
-	::llc::apobj<::ssg::EventSSiege>	Events	= {};
 	SSampleGUIComponents	Sample;
 	::llc::img8bgra		ClientImages[SAMPLE_GUI_COMPONENTS_COUNT] = {};
 	::llc::u2_t			FrameIndex = 0;

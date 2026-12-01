@@ -638,20 +638,6 @@ sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSyste
 	::llc::s2_t serverResult;
 	if_fail_e(serverResult = ::llc::serverUpdate(*app.Server, gui));
 	if_true_vi(::llc::APPLICATION_STATE_EXIT, serverResult == 1);
-	if_fail_e(app.Server->QueueReceived.for_each([&app](::llc::TPacketQueue & messages) {
-		return messages.for_each([&app](::llc::pobj<::llc::SMessage> & message) {
-			if(!message)
-				return 0;
-			::llc::vcu0_t input = message->Payload;
-			::llc::pobj<::ssg::EventSSiege> eventReceived;
-			if_fail_fe(eventReceived->Load(input));
-			return app.Events.push_back(eventReceived);
-		});
-	}));
-	if_fail_e(app.Events.for_each([](::llc::pobj<::ssg::EventSSiege> & eventReceived) { if(eventReceived) always_printf("%s", ::llc::get_value_namep(eventReceived->Type)); return 0; }));
-	app.Events.clear();
-	if_fail_e(app.Server->QueueReceived.for_each([](::llc::TPacketQueue & messages) { return messages.clear(); }));
-	app.Server->QueueReceived.clear();
 	::llc::sleep(1);
 	rtrn ::llc::updateFramework(framework);
 }
