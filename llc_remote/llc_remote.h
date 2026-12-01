@@ -28,6 +28,11 @@ stct SSampleSlider {
 	::llc::astsc_t<64>	ValueText	= {};
 };
 
+stct SConsoleWork {
+	::llc::SProcessBrokerJob	Job	= {};
+	::llc::refcount_t		Status	= 0;
+};
+
 stct SSampleGUIComponents {
 	::llc::SEngine		Engine			= {};
 	::llc::SWindow		& Window;
@@ -46,6 +51,7 @@ stct SSampleGUIComponents {
 	::llc::n2s1_t			InputBoxDragOrigin	= {};
 	bool					InputBoxDragging	= false;
 	bool					InputBoxDragCanceled	= false;
+	bool					InputSubmitted		= false;
 	::llc::acid			ControlsKeyboard	= {};
 	::llc::astatic<::llc::SViewport, SAMPLE_GUI_COMPONENTS_COUNT>
 						Viewports		= {};
@@ -62,6 +68,11 @@ stct SApplication {
 	::llc::SProcessBroker	ProcessBroker	= {};
 	::llc::SClient		Client		= {};
 	SSampleGUIComponents	Sample;
+	::llc::astcid<100>		ConsoleControls	= {};
+	::llc::aobj<::llc::string>
+						ConsoleLines	= {};
+	::llc::pobj<SConsoleWork>
+						PendingConsole	= {};
 	::llc::img8bgra		ClientImages[SAMPLE_GUI_COMPONENTS_COUNT] = {};
 	::llc::u2_t			FrameIndex = 0;
 

@@ -579,12 +579,6 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
 
 #define LLC_TERMINAL_TITLE "LLC Terminal"
 
-sttc ::llc::err_t loadNetworkConfig(cnst ::llc::SJSONReader & jsonConfig, ::llc::vcst_t & port, ::llc::vcst_t & adapter) {
-	::llc::err_t appNodeIndex;
-	if_fail_fe(appNodeIndex = ::llc::jsonExpressionResolve("application.test_udp_server", jsonConfig, 0));
-	rtrn ::llc::loadServerConfig(jsonConfig, appNodeIndex, port, adapter);
-}
-
 sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSystem & sysEvent) {
 	switch(sysEvent.Type) {
 	default: break;
@@ -605,7 +599,9 @@ sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSyste
 	if_fail_fe(app.Server->UI.Input.for_each([&app](::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(app.Sample.GUI, idControl, 0); rtrn 0; }));
 	if_fail_fe(app.Server->UI.Info .for_each([&app](::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(app.Sample.GUI, idControl, 0); rtrn 0; }));
 	if_fail_fe(::llc::tcpipInitialize());
-	if_fail_w(::loadNetworkConfig(app.Framework.JSONConfig.Reader, app.Server->Port, app.Server->Adapter));
+	::llc::err_t appNodeIndex;
+	if_fail_fe(appNodeIndex = ::llc::jsonExpressionResolve("application.test_udp_server", app.Framework.JSONConfig.Reader, 0));
+	if_fail_w(::llc::loadServerConfig(app.Framework.JSONConfig.Reader, appNodeIndex, *app.Server));
 	if_fail_e(::llc::serverStart(*app.Server, *app.Framework.GUI));
 	rtrn 0;
 }
