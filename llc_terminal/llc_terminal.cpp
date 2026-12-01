@@ -578,18 +578,6 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
 
 #define LLC_TERMINAL_TITLE "LLC Terminal"
 
-stct SApplication {
-	::llc::SFramework	Framework;
-	SSampleGUIComponents	Sample;
-	::llc::img8bgra	ClientImages[SAMPLE_GUI_COMPONENTS_COUNT] = {};
-	::llc::u2_t		FrameIndex = 0;
-
-	SApplication(::llc::SRuntimeValues & runtimeValues)
-		: Framework(runtimeValues, {}), Sample(Framework.RootWindow, *Framework.GUI) {
-		if_fail_e(::llc::rasterFontDefaults(Sample.Engine.Scene->Graphics->Fonts));
-	}
-};
-
 ::llc::err_t setup(SApplication & app) {
 	::llc::SWindow & window = app.Framework.RootWindow;
 	window.Size = {1280, 720};
