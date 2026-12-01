@@ -593,10 +593,10 @@ sttc ::llc::err_t consoleRowsRefresh(SApplication & app) {
 	::llc::n2s1_t clientSize = app.Sample.GUI.Controls.Area[target].Client.Global.Size;
 	if(0 == clientSize.y)
 		clientSize = app.Sample.GUI.Controls.Placement[target].Area.Size;
-	cnst ::llc::s3_t visibleCount = ::llc::min((::llc::s3_t)controls.size(), ::llc::max((::llc::s3_t)1, (::llc::s3_t)clientSize.y / rowHeight));
-	cnst ::llc::u2_t first = app.ConsoleLines.size() > (::llc::u2_t)visibleCount ? app.ConsoleLines.size() - visibleCount : 0;
+	cnst ::llc::u2_t visibleCount = (::llc::u2_t)::llc::min((::llc::s3_t)controls.size(), ::llc::max((::llc::s3_t)1, (::llc::s3_t)clientSize.y / rowHeight));
+	cnst ::llc::u2_t first = app.ConsoleLines.size() > visibleCount ? app.ConsoleLines.size() - visibleCount : 0;
 	rtrn controls.enumerate([&app, first, visibleCount](::llc::u2_t i, ::llc::cid_t & id) -> ::llc::err_t {
-		cnst bool visible = i < (::llc::u2_t)visibleCount && first + i < app.ConsoleLines.size();
+		cnst bool visible = i < visibleCount && first + i < app.ConsoleLines.size();
 		::llc::vcst_t text = {};
 		if(visible) {
 			text = app.ConsoleLines[first + i];
