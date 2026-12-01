@@ -630,7 +630,7 @@ stct SApplication {
 	::llc::SServer Server = {};
 	::llc::astatic<::llc::string, 3> Endpoints = {};
 	::llc::astatic<::llc::string, 3> EndpointLabels = {};
-	::llc::acid EndpointControls = {}, EndpointKeyboard = {}, ConnectHosts = {};
+	::llc::acid EndpointControls = {}, ConnectHosts = {};
 	::llc::SInputBox EndpointInput = {};
 	::llc::s2_t EndpointEditing = -1;
 	::llc::SFramework	Framework;
@@ -711,8 +711,6 @@ stct SApplication {
 	}));
 	if_fail_fe(::llc::inputBoxCreate(app.EndpointInput, gui));
 	gui.Controls.Placement[app.EndpointInput.IdRoot].Align = ::llc::ALIGN_CENTER_BOTTOM;
-	if_fail_fe(app.EndpointInput.VirtualKeyboard.Characters.for_each([&app](cnst auto & key) { rtrn app.EndpointKeyboard.push_back(key.IdControl); }));
-	if_fail_fe(app.EndpointInput.VirtualKeyboard.Commands.for_each([&app](cnst auto & key) { rtrn app.EndpointKeyboard.push_back(key.IdControl); }));
 	if_fail_fe(gui.Controls.Draw.enumerate([&gui, firstNetworkControl](::llc::u2_t i, ::llc::SControlDraw & draw) {
 		if(i >= firstNetworkControl && !draw.UseNewPalettes)
 			::sampleGUIControlThemeApply(gui, (::llc::cid_t)i, 2);
@@ -766,7 +764,9 @@ stct SApplication {
 		if_fail_fe(::llc::controlTextSet(gui, app.Client.UI.Info[::llc::UI_CLIENT_INFO_Connected], app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_HANDSHAKE ? ::llc::vcst_t{"Connecting"} : ::llc::vcst_t{"Disconnected"}));
 	if_fail_fe(::llc::controlTextSet(gui, app.Server.UI.Input[::llc::UI_SERVER_INPUT_Stop], app.Server.SocketServer.Listen ? ::llc::vcst_t{"Stop server"} : ::llc::vcst_t{"Start server"}));
 	if(app.EndpointInput.Editing) {
-		cnst ::llc::err_t editResult = app.EndpointInput.Update(gui, app.EndpointInput.VirtualKeyboard, app.Framework.RootWindow.EventQueue, app.EndpointKeyboard);
+		::llc::acid controlsToProcess = {};
+		if_fail_fe(::llc::guiGetProcessableControls(gui, controlsToProcess));
+		cnst ::llc::err_t editResult = app.EndpointInput.Update(gui, app.EndpointInput.VirtualKeyboard, app.Framework.RootWindow.EventQueue, controlsToProcess);
 		if_fail_fe(editResult);
 		if(INT_MAX == editResult && app.EndpointInput.Text.size()) {
 			cnst ::llc::u2_t i = (::llc::u2_t)app.EndpointEditing;
