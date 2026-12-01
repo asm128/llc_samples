@@ -623,13 +623,14 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 
 #define LLC_SAMPLE_GUI_VIEWPORT_TITLE "LLC IDE"
 
+stxp ::llc::vcst_t IDE_REMOTE_HOSTS[] = {"192.168.1.4", "192.168.1.8"};
 stxp ::llc::vcst_t IDE_ENDPOINT_LABELS[] = {"REMOTE HOST: ", "REMOTE PORT: ", "LISTEN PORT: "};
 stct SApplication {
 	::llc::SClient Client = {};
 	::llc::SServer Server = {};
 	::llc::astatic<::llc::string, 3> Endpoints = {};
 	::llc::astatic<::llc::string, 3> EndpointLabels = {};
-	::llc::acid EndpointControls = {}, EndpointKeyboard = {};
+	::llc::acid EndpointControls = {}, EndpointKeyboard = {}, ConnectHosts = {};
 	::llc::SInputBox EndpointInput = {};
 	::llc::s2_t EndpointEditing = -1;
 	::llc::SFramework	Framework;
@@ -679,7 +680,7 @@ stct SApplication {
 	app.Endpoints[2] = app.Server.Port;
 	::llc::cid_t panel = ::llc::controlCreateChild(gui, app.Sample.Desktop);
 	if_fail_fe(panel);
-	gui.Controls.Placement[panel].Area = {{18, 350}, {360, 224}};
+	gui.Controls.Placement[panel].Area = {{18, 350}, {360, 276}};
 	gui.Controls.Placement[panel].Align = ::llc::ALIGN_TOP_RIGHT;
 	gui.Controls.Draw[panel].NoClient = true;
 	gui.Controls.Draw[panel].NoBorder = true;
@@ -691,7 +692,9 @@ stct SApplication {
 		if_fail_fe(::llc::append_strings(app.EndpointLabels[i], IDE_ENDPOINT_LABELS[i], app.Endpoints[i]));
 		rtrn ::llc::controlTextSet(gui, id, app.EndpointLabels[i]);
 	}));
-	::llc::cid_t controls[] = {app.EndpointControls[0], app.EndpointControls[1], app.EndpointControls[2]
+		stxp ::llc::vcst_t connectLabels[] = {"Connect .4", "Connect .8"};
+	if_fail_fe(::llc::guiCreateControlList(gui, ::llc::DIRECTION_DOWN, connectLabels, panel, row, ::llc::ALIGN_CENTER, app.ConnectHosts));
+	::llc::cid_t controls[] = {app.EndpointControls[0], app.EndpointControls[1], app.EndpointControls[2], app.ConnectHosts[0], app.ConnectHosts[1]
 		, app.Client.UI.Input[::llc::UI_CLIENT_INPUT_Connect], app.Client.UI.Info[::llc::UI_CLIENT_INFO_Connected]
 		, app.Server.UI.Input[::llc::UI_SERVER_INPUT_Stop], app.Server.UI.Info[::llc::UI_SERVER_INFO_Listening]
 		, app.Server.UI.Info[::llc::UI_SERVER_INFO_ClientCount]};
@@ -701,8 +704,8 @@ stct SApplication {
 		gui.Controls.Placement[id].Area = {{0, (::llc::s1_t)(i * 26)}, {360, 26}};
 		gui.Controls.Placement[id].Align = ::llc::ALIGN_TOP_LEFT;
 		gui.Controls.Text[id].FontSelected = 7;
-		::sampleGUIControlThemeApply(gui, id, i < 5 ? 0 : 1);
-		if(i == 4 || i >= 6)
+		::sampleGUIControlThemeApply(gui, id, i < 7 ? 0 : 1);
+		if(i == 6 || i >= 8)
 			gui.Controls.States[id].Mask &= ~(::llc::GUI_CONTROL_FLAG_Hovered | ::llc::GUI_CONTROL_FLAG_Pressed | ::llc::GUI_CONTROL_FLAG_Action);
 		rtrn 0;
 	}));
@@ -742,6 +745,19 @@ stct SApplication {
 				if_fail_w(::llc::processGUIEvent(app.Server, gui, controlEvent));
 				rtrn 0;
 			}));
+		rtrn 0;
+	}));
+	if_fail_fe(app.ConnectHosts.enumerate([&app, &gui](::llc::u2_t i, ::llc::cid_t & id) {
+		if(!gui.Controls.IsAction(id))
+			rtrn 0;
+		if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_DISCONNECTED)
+			if_fail_fe(::llc::clientDisconnect(app.Client.SocketClient));
+		app.Endpoints[0] = IDE_REMOTE_HOSTS[i];
+		app.Client.RemoteIp = app.Endpoints[0];
+		app.EndpointLabels[0].clear();
+		if_fail_fe(::llc::append_strings(app.EndpointLabels[0], IDE_ENDPOINT_LABELS[0], app.Endpoints[0]));
+		if_fail_fe(::llc::controlTextSet(gui, app.EndpointControls[0], app.EndpointLabels[0]));
+		if_fail_w(::llc::clientConnect(app.Client, gui));
 		rtrn 0;
 	}));
 	if_fail_w(::llc::clientUpdate(app.Client, gui));
