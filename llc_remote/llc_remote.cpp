@@ -5,6 +5,7 @@
 #include "llc_apod_serialize.h"
 #include "llc_cstring.h"
 #include "llc_framework.h"
+#include "llc_gui_composite.h"
 #include "llc_gui_control_list.h"
 #include "llc_json_expression.h"
 #include "llc_parse.h"
@@ -651,8 +652,10 @@ sttc ::llc::err_t consoleBrokerRun(SApplication & app, ::llc::vcst_t command) {
 	::llc::SProcessBrokerJob & job = app.PendingConsole->Job;
 	job.CommandLineApp = app.ProcessBroker.CommandLineApp;
 	job.CommandLine = app.ProcessBroker.CommandLine;
+	::llc::aobj<::llc::vcst_t> environmentViews = {};
+	if_fail_fe(::llc::viewsFromEnvp(environmentViews, environ));
 	::llc::as0_t environment = {};
-	if_fail_fe(::llc::environmentBlock(environment));
+	if_fail_fe(::llc::environmentBlock(environment, environmentViews));
 	if_fail_fe(job.Request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)environment.begin(), environment.size()}));
 	if_fail_fe(job.Request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)command.begin(), command.size()}));
 	stxp char tail[] = "\r\nexit\r\n";
