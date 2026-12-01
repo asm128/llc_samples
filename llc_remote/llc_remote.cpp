@@ -647,6 +647,7 @@ sttc ::llc::err_t consoleControlsSetup(SApplication & app) {
 		::sampleGUIControlThemeApply(app.Sample.GUI, id, 2);
 		rtrn 0;
 	}));
+	app.Sample.InputBox.MaxLength = 4096;
 	rtrn ::consoleWrite(app, "Console ready.");
 }
 
