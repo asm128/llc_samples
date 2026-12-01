@@ -641,7 +641,8 @@ sttc ::llc::err_t consoleControlsSetup(SApplication & app) {
 	row.Margin = {3, 1, 3, 1};
 	cnst ::llc::cid_t target = app.Sample.Viewports[2].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
 	if_fail_fe(::llc::guiCreateControlList(app.Sample.GUI, ::llc::DIRECTION_DOWN, {labels, ::llc::size(labels)}, target, row, ::llc::ALIGN_CENTER_LEFT, app.ConsoleControls));
-	if_fail_fe(app.ConsoleControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t {
+	::llc::view<::llc::cid_t> controls = app.ConsoleControls;
+	if_fail_fe(controls.enumerate([&app](::llc::u2_t, ::llc::cid_t & id) -> ::llc::err_t {
 		app.Sample.GUI.Controls.Text[id].FontSelected = 7;
 		::sampleGUIControlThemeApply(app.Sample.GUI, id, 2);
 		rtrn 0;
