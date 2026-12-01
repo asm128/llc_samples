@@ -707,12 +707,6 @@ sttc ::llc::err_t consoleUpdate(SApplication & app) {
 
 #define LLC_REMOTE_TITLE "LLC Remote"
 
-sttc ::llc::err_t loadNetworkConfig(cnst ::llc::SJSONReader & jsonConfig, ::llc::vcst_t & remoteIp, ::llc::vcst_t & remotePort, ::llc::vcst_t & adapter) {
-	::llc::err_t appNodeIndex;
-	if_fail_fe(appNodeIndex = ::llc::jsonExpressionResolve("application.test_udp_client", jsonConfig, 0));
-	rtrn ::llc::loadClientConfig(jsonConfig, appNodeIndex, remoteIp, remotePort, adapter);
-}
-
 sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSystem & sysEvent) {
 	switch(sysEvent.Type) {
 	default: break;
@@ -735,7 +729,9 @@ sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSyste
 	if_fail_fe(app.Client.UI.Input.for_each([&app](::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(app.Sample.GUI, idControl, 0); rtrn 0; }));
 	if_fail_fe(app.Client.UI.Info .for_each([&app](::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(app.Sample.GUI, idControl, 0); rtrn 0; }));
 	if_fail_fe(::llc::tcpipInitialize());
-	if_fail_w(::loadNetworkConfig(app.Framework.JSONConfig.Reader, app.Client.RemoteIp, app.Client.RemotePort, app.Client.Adapter));
+	::llc::err_t appNodeIndex;
+	if_fail_fe(appNodeIndex = ::llc::jsonExpressionResolve("application.test_udp_client", app.Framework.JSONConfig.Reader, 0));
+	if_fail_w(::llc::loadClientConfig(app.Framework.JSONConfig.Reader, appNodeIndex, app.Client));
 	if_fail_e(::llc::clientConnect(app.Client, *app.Framework.GUI));
 	rtrn 0;
 }
