@@ -635,7 +635,7 @@ sttc ::llc::err_t consoleBrokerSetup(SApplication & app) {
 }
 
 sttc ::llc::err_t consoleControlsSetup(SApplication & app) {
-	::llc::vcst_t labels[8] = {};
+	::llc::vcst_t labels[100] = {};
 	::llc::SControlPlacement row = {};
 	row.Area.Size = {0, 21};
 	row.Margin = {3, 1, 3, 1};
