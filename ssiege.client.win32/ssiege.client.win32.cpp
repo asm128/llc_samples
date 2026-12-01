@@ -19,10 +19,10 @@
 LLC_DEFINE_APPLICATION_ENTRY_POINT(::SApplication, "SSiege Client v0.1");
 LLC_USING_TYPEINT();
 
-static	llc::err_t	loadNetworkConfig	(const ::llc::SJSONReader & jsonConfig, ::llc::vcst_t & remote_ip, ::llc::vcst_t & remote_port) {
+static	llc::err_t	loadNetworkConfig	(const ::llc::SJSONReader & jsonConfig, ::llc::vcst_t & remote_ip, ::llc::vcst_t & remote_port, ::llc::vcst_t & adapter) {
 	llc::err_t				appNodeIndex;
 	if_fail_fe(appNodeIndex = ::llc::jsonExpressionResolve("application.test_udp_client", jsonConfig, 0));
-	return ::llc::loadClientConfig(jsonConfig, appNodeIndex, remote_ip, remote_port);
+	return ::llc::loadClientConfig(jsonConfig, appNodeIndex, remote_ip, remote_port, adapter);
 }
 
 // --- Cleanup application resources.
@@ -90,7 +90,7 @@ llc::err_t			setup				(::SApplication& app)											{
 	if_fail_fe(::llc::setupGUI(app.Client.UI, gui));
 
 	if_fail_fe(::llc::tcpipInitialize());
-	if_fail_w(::loadNetworkConfig(framework.JSONConfig.Reader, app.Client.RemoteIp, app.Client.RemotePort));
+	if_fail_w(::loadNetworkConfig(framework.JSONConfig.Reader, app.Client.RemoteIp, app.Client.RemotePort, app.Client.Adapter));
 	if_fail_e(::llc::clientConnect(app.Client, *framework.GUI));	// Preemptively try to connect to the gate server. 
 
 	return 0;
