@@ -1,4 +1,5 @@
 #include "llc_remote.h"
+#include "llc_string_compose.h"
 
 #include "llc_app_impl.h"
 #include "llc_apod_serialize.h"
@@ -409,7 +410,8 @@ sttc ::llc::err_t sampleGUIComponentsKeyboardAppend(SSampleGUIComponents & app) 
 	if_fail_fe(app.ControlsKeyboard.push_back(app.CheckBox.IdControl));
 	if_fail_fe(app.ControlsKeyboard.push_back(app.SliderHorizontal.IdRoot));
 	if_fail_fe(app.ControlsKeyboard.push_back(app.SliderVertical.IdRoot));
-	if_fail_fe(app.ControlsKeyboard.push_back(app.ControlEdit));
+	if_fail_fe(app.ControlsKeyboard.push_back(app.ControlRemoteIp));
+	if_fail_fe(app.ControlsKeyboard.push_back(app.ControlRemotePort));
 	for(::llc::u2_t iCharacter = 0; iCharacter < app.InputBox.VirtualKeyboard.Characters.size(); ++iCharacter)
 		if_fail_fe(app.ControlsKeyboard.push_back(app.InputBox.VirtualKeyboard.Characters[iCharacter].IdControl));
 	for(::llc::u2_t iCommand = 0; iCommand < app.InputBox.VirtualKeyboard.Commands.size(); ++iCommand)
@@ -423,7 +425,8 @@ sttc void sampleGUIComponentsThemeApply(SSampleGUIComponents & app) nxpt {
 	::sampleGUIControlThemeApply(app.GUI, app.SliderHorizontal.IdThumb, 1);
 	::sampleGUIControlThemeApply(app.GUI, app.SliderVertical.IdRoot, 2);
 	::sampleGUIControlThemeApply(app.GUI, app.SliderVertical.IdThumb, 2);
-	::sampleGUIControlThemeApply(app.GUI, app.ControlEdit, 0);
+	::sampleGUIControlThemeApply(app.GUI, app.ControlRemoteIp, 0);
+	::sampleGUIControlThemeApply(app.GUI, app.ControlRemotePort, 1);
 	::sampleGUIControlThemeApply(app.GUI, app.ControlExit, 1);
 	::sampleGUIControlThemeApply(app.GUI, app.InputBox.IdRoot, 2);
 	::sampleGUIControlThemeApply(app.GUI, app.InputBox.IdText, 2);
@@ -457,9 +460,11 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
 	if_fail_fe(::sampleSliderCreate(app.SliderHorizontal, app.GUI, app.ComponentsPanel, {{0, 40}, {250, 30}}, false, 35));
 	if_fail_fe(::sampleSliderCreate(app.SliderVertical, app.GUI, app.ComponentsPanel, {{260, 0}, {40, 108}}, true, 65));
 
-	app.ControlEdit = ::sampleGUIComponentsControlCreate(app, "EDIT TEXT / CP437 KEYBOARD", {{310, 0}, {190, 32}});
-	if_true_fe(app.ControlEdit < 0);
-	app.ControlExit = ::sampleGUIComponentsControlCreate(app, "EXIT", {{310, 40}, {190, 32}});
+	app.ControlRemoteIp = ::sampleGUIComponentsControlCreate(app, app.RemoteIpText, {{310, 0}, {190, 32}});
+	if_true_fe(app.ControlRemoteIp < 0);
+	app.ControlRemotePort = ::sampleGUIComponentsControlCreate(app, app.RemotePortText, {{310, 40}, {190, 32}});
+	if_true_fe(app.ControlRemotePort < 0);
+	app.ControlExit = ::sampleGUIComponentsControlCreate(app, "EXIT", {{310, 80}, {190, 32}});
 	if_true_fe(app.ControlExit < 0);
 
 	if_fail_fe(::llc::inputBoxCreate(app.InputBox, app.GUI, app.Desktop));
@@ -507,24 +512,52 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
 	rtrn ::llc::guiUpdateMetrics(app.GUI, app.Window.Size, false);
 }
 
-::llc::err_t sampleGUIComponentsUpdate(SSampleGUIComponents & app, bool systemRequestedExit, double secondsLastFrame) {
+::llc::err_t sampleGUIComponentsUpdate(SSampleGUIComponents & app, ::llc::SClient & client, bool systemRequestedExit, double secondsLastFrame) {
 	if(systemRequestedExit || app.Window.Closed)
 		rtrn ::llc::APPLICATION_STATE_EXIT;
 	cnst bool editingAtFrameStart = app.InputBox.Editing;
 	if_fail_fe(::sampleCheckBoxUpdate(app.CheckBox, app.GUI));
 	if_fail_fe(::sampleSliderUpdate(app.SliderHorizontal, app.GUI, *app.Window.Input));
 	if_fail_fe(::sampleSliderUpdate(app.SliderVertical, app.GUI, *app.Window.Input));
-	if(app.GUI.Controls.IsAction(app.ControlEdit))
+	if(app.GUI.Controls.IsAction(app.ControlRemoteIp)) {
+		app.InputBox.MaxLength = 15;
+		if_fail_fe(app.InputBox.SetText(app.GUI, app.RemoteIp));
+		app.ControlEditing = app.ControlRemoteIp;
 		app.InputBox.Edit(app.GUI, true);
+	}
+	if(app.GUI.Controls.IsAction(app.ControlRemotePort)) {
+		app.InputBox.MaxLength = 5;
+		if_fail_fe(app.InputBox.SetText(app.GUI, app.RemotePort));
+		app.ControlEditing = app.ControlRemotePort;
+		app.InputBox.Edit(app.GUI, true);
+	}
 	if(editingAtFrameStart) {
 		bool dragCanceled = false;
 		if_fail_fe(::sampleVirtualKeyboardUpdate(app, dragCanceled));
 		if(false == dragCanceled) {
 			cnst ::llc::err_t inputResult = app.InputBox.Update(app.GUI, app.InputBox.VirtualKeyboard, app.Window.EventQueue, app.ControlsKeyboard);
 			if_fail_fe(inputResult);
-			if(INT_MAX == inputResult)
+			if(INT_MAX == inputResult) {
+				if(app.ControlEditing == app.ControlRemoteIp) {
+					app.RemoteIp = app.InputBox.Text;
+					app.RemoteIpText.clear();
+					if_fail_fe(::llc::append_strings(app.RemoteIpText, "IP ADDRESS: ", app.RemoteIp));
+					client.RemoteIp = app.RemoteIp;
+					if_fail_fe(::llc::controlTextSet(app.GUI, app.ControlRemoteIp, app.RemoteIpText));
+				}
+				else if(app.ControlEditing == app.ControlRemotePort) {
+					app.RemotePort = app.InputBox.Text;
+					app.RemotePortText.clear();
+					if_fail_fe(::llc::append_strings(app.RemotePortText, "PORT: ", app.RemotePort));
+					client.RemotePort = app.RemotePort;
+					if_fail_fe(::llc::controlTextSet(app.GUI, app.ControlRemotePort, app.RemotePortText));
+				}
+				app.ControlEditing = ::llc::CID_INVALID;
 				app.InputBox.Edit(app.GUI, false);
+			}
 		}
+		if(false == app.InputBox.Editing)
+			app.ControlEditing = ::llc::CID_INVALID;
 	}
 	else if(app.Window.Input->KeyDown(::llc::SYSTEM_KEY_Escape))
 		rtrn ::llc::APPLICATION_STATE_EXIT;
@@ -599,14 +632,19 @@ sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSyste
 	if_null_ve(-1, window.BackBuffer.create());
 	if_fail_fe(window.BackBuffer->resize(window.Size.u2()));
 	if_fail_fe(::llc::mainWindowCreate(window, app.Framework.RuntimeValues.PlatformDetail, window.Input));
+	if_fail_w(::loadNetworkConfig(app.Framework.JSONConfig.Reader, app.Client.RemoteIp, app.Client.RemotePort));
+	app.Sample.RemoteIp = app.Client.RemoteIp;
+	app.Sample.RemotePort = app.Client.RemotePort;
+	if_fail_fe(::llc::append_strings(app.Sample.RemoteIpText, "IP ADDRESS: ", app.Sample.RemoteIp));
+	if_fail_fe(::llc::append_strings(app.Sample.RemotePortText, "PORT: ", app.Sample.RemotePort));
+	app.Client.RemoteIp = app.Sample.RemoteIp;
+	app.Client.RemotePort = app.Sample.RemotePort;
 	if_fail_fe(::sampleGUIComponentsSetup(app.Sample));
 	if_fail_fe(::llc::setupGUI(app.Client.UI, *app.Framework.GUI));
 	::sampleGUIControlThemeApply(app.Sample.GUI, app.Client.UI.Root, 0);
 	if_fail_fe(app.Client.UI.Input.for_each([&app](::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(app.Sample.GUI, idControl, 0); rtrn 0; }));
 	if_fail_fe(app.Client.UI.Info .for_each([&app](::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(app.Sample.GUI, idControl, 0); rtrn 0; }));
 	if_fail_fe(::llc::tcpipInitialize());
-	if_fail_w(::loadNetworkConfig(app.Framework.JSONConfig.Reader, app.Client.RemoteIp, app.Client.RemotePort));
-	if_fail_e(::llc::clientConnect(app.Client, *app.Framework.GUI));
 	rtrn 0;
 }
 
@@ -632,7 +670,7 @@ sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSyste
 		rtrn result;
 	}));
 	if_true_vif(::llc::APPLICATION_STATE_EXIT, systemExit || systemRequestedExit, "%u || %u", systemExit, systemRequestedExit);
-	cnst ::llc::err_t resultSample = ::sampleGUIComponentsUpdate(app.Sample, false, framework.FrameInfo.Seconds.LastFrame);
+	cnst ::llc::err_t resultSample = ::sampleGUIComponentsUpdate(app.Sample, app.Client, false, framework.FrameInfo.Seconds.LastFrame);
 	if(resultSample)
 		rtrn resultSample;
 	::llc::s2_t clientResult;

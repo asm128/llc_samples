@@ -37,8 +37,14 @@ stct SSampleGUIComponents {
 	::llc::cid_t			Performance		= ::llc::CID_INVALID;
 	::llc::astsc_t<96>		PerformanceText	= {};
 	::llc::cid_t			ComponentsPanel	= ::llc::CID_INVALID;
-	::llc::cid_t			ControlEdit		= ::llc::CID_INVALID;
+	::llc::cid_t			ControlRemoteIp	= ::llc::CID_INVALID;
+	::llc::cid_t			ControlRemotePort = ::llc::CID_INVALID;
 	::llc::cid_t			ControlExit		= ::llc::CID_INVALID;
+	::llc::cid_t			ControlEditing	= ::llc::CID_INVALID;
+	::llc::string			RemoteIp		= {};
+	::llc::string			RemotePort		= {};
+	::llc::string			RemoteIpText	= {};
+	::llc::string			RemotePortText	= {};
 	SSampleCheckBox		CheckBox			= {};
 	SSampleSlider		SliderHorizontal	= {};
 	SSampleSlider		SliderVertical		= {};
@@ -72,7 +78,7 @@ stct SApplication {
 };
 
 ::llc::err_t	sampleGUIComponentsSetup				(SSampleGUIComponents & app);
-::llc::err_t	sampleGUIComponentsUpdate				(SSampleGUIComponents & app, bool systemRequestedExit, double secondsLastFrame);
+::llc::err_t	sampleGUIComponentsUpdate				(SSampleGUIComponents & app, ::llc::SClient & client, bool systemRequestedExit, double secondsLastFrame);
 ::llc::err_t	sampleGUIComponentsDraw					(SSampleGUIComponents & app, ::llc::img8bgra (&clientImages)[SAMPLE_GUI_COMPONENTS_COUNT], ::llc::u2_t frameIndex, ::llc::g8bgra target);
 
 #endif // LLC_REMOTE_H_23627
