@@ -6,6 +6,8 @@
 #include "llc_gui_inputbox.h"
 #include "llc_gui_viewport.h"
 #include "llc_minmax.h"
+#include <atomic>
+#include <memory>
 
 #ifndef LLC_REMOTE_H_23627
 #define LLC_REMOTE_H_23627
@@ -28,6 +30,11 @@ stct SSampleSlider {
 	::llc::astsc_t<64>	ValueText	= {};
 };
 
+stct SConsoleWork {
+	::llc::SProcessBrokerJob	Job	= {};
+	::std::atomic<int>		Status	= 0;
+};
+
 stct SSampleGUIComponents {
 	::llc::SEngine		Engine			= {};
 	::llc::SWindow		& Window;
@@ -46,6 +53,7 @@ stct SSampleGUIComponents {
 	::llc::n2s1_t			InputBoxDragOrigin	= {};
 	bool					InputBoxDragging	= false;
 	bool					InputBoxDragCanceled	= false;
+	bool					InputSubmitted		= false;
 	::llc::acid			ControlsKeyboard	= {};
 	::llc::astatic<::llc::SViewport, SAMPLE_GUI_COMPONENTS_COUNT>
 						Viewports		= {};
@@ -62,6 +70,11 @@ stct SApplication {
 	::llc::SProcessBroker	ProcessBroker	= {};
 	::llc::SClient		Client		= {};
 	SSampleGUIComponents	Sample;
+	::llc::acid			ConsoleControls	= {};
+	::llc::aobj<::llc::string>
+						ConsoleLines	= {};
+	::std::shared_ptr<SConsoleWork>
+						PendingConsole	= {};
 	::llc::img8bgra		ClientImages[SAMPLE_GUI_COMPONENTS_COUNT] = {};
 	::llc::u2_t			FrameIndex = 0;
 
