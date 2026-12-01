@@ -15,7 +15,6 @@
 #include "llc_system_key.h"
 
 #include <limits.h>
-#include <thread>
 
 stxp ::llc::u0_t SAMPLE_GUI_THEME_COUNT = 3;
 stxp ::llc::u0_t PALETTE_SHADE_COUNT = 16;
@@ -588,18 +587,25 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
 }
 
 sttc ::llc::err_t consoleRowsRefresh(SApplication & app) {
-	cnst ::llc::u2_t first = app.ConsoleLines.size() > app.ConsoleControls.size() ? app.ConsoleLines.size() - app.ConsoleControls.size() : 0;
 	::llc::view<::llc::cid_t> controls = app.ConsoleControls;
-	rtrn controls.enumerate([&app, first](::llc::u2_t i, ::llc::cid_t & id) -> ::llc::err_t {
-		cnst bool visible = first + i < app.ConsoleLines.size();
-		app.Sample.GUI.Controls.SetHidden(id, !visible);
+	cnst ::llc::cid_t target = app.Sample.Viewports[2].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::s1_t rowHeight = controls.size() ? ::llc::max((::llc::s1_t)1, app.Sample.GUI.Controls.Placement[controls[0]].Area.Size.y) : 1;
+	::llc::n2s1_t clientSize = app.Sample.GUI.Controls.Area[target].Client.Global.Size;
+	if(0 == clientSize.y)
+		clientSize = app.Sample.GUI.Controls.Placement[target].Area.Size;
+	cnst ::llc::s3_t visibleCount = ::llc::min((::llc::s3_t)controls.size(), ::llc::max((::llc::s3_t)1, (::llc::s3_t)clientSize.y / rowHeight));
+	cnst ::llc::u2_t first = app.ConsoleLines.size() > (::llc::u2_t)visibleCount ? app.ConsoleLines.size() - visibleCount : 0;
+	rtrn controls.enumerate([&app, first, visibleCount](::llc::u2_t i, ::llc::cid_t & id) -> ::llc::err_t {
+		cnst bool visible = i < (::llc::u2_t)visibleCount && first + i < app.ConsoleLines.size();
+		::llc::vcst_t text = {};
 		if(visible) {
-			::llc::vcst_t text = app.ConsoleLines[first + i];
+			text = app.ConsoleLines[first + i];
 			cnst ::llc::u2_t columns = ::llc::guiViewportTextColumns(app.Sample.GUI, id);
 			if_fail_fe(text.slice(text, 0, ::llc::min(text.size(), columns)));
-			app.Sample.GUI.Controls.Text[id].Text = text;
-			if_fail_fe(app.Sample.GUI.Controls.TextState[id].resize(text.size(), ::llc::STextState{}));
 		}
+		if_fail_fe(::llc::controlTextSet(app.Sample.GUI, id, text));
+		if_fail_fe(app.Sample.GUI.Controls.TextState[id].resize(text.size(), ::llc::STextState{}));
+		app.Sample.GUI.Controls.SetHidden(id, !visible);
 		rtrn 0;
 	});
 }
@@ -651,10 +657,17 @@ sttc ::llc::err_t consoleControlsSetup(SApplication & app) {
 	rtrn ::consoleWrite(app, "Console ready.");
 }
 
+sttc void consoleBrokerThread(void * workReference) {
+	::llc::pobj<SConsoleWork> work = {};
+	work.set_ref((::llc::gref<SConsoleWork>*)workReference);
+	cnst ::llc::err_t result = ::llc::processBrokerRun(work->Job);
+	llc_sync_exchange(work->Status, ::llc::failed(result) ? -1 : 1);
+}
+
 sttc ::llc::err_t consoleBrokerRun(SApplication & app, ::llc::vcst_t command) {
 	if(app.PendingConsole)
 		rtrn ::consoleWrite(app, "Previous command is still running.");
-	app.PendingConsole = ::std::make_shared<SConsoleWork>();
+	if_null_fe(app.PendingConsole.create());
 	::llc::SProcessBrokerJob & job = app.PendingConsole->Job;
 	job.CommandLineApp = app.ProcessBroker.CommandLineApp;
 	job.CommandLine = app.ProcessBroker.CommandLine;
@@ -666,11 +679,12 @@ sttc ::llc::err_t consoleBrokerRun(SApplication & app, ::llc::vcst_t command) {
 	if_fail_fe(job.Request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)command.begin(), command.size()}));
 	stxp char tail[] = "\r\nexit\r\n";
 	if_fail_fe(job.Request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)tail, ::llc::size(tail) - 1}));
-	::std::shared_ptr<SConsoleWork> work = app.PendingConsole;
-	::std::thread([work] {
-		cnst ::llc::err_t result = ::llc::processBrokerRun(work->Job);
-		work->Status.store(::llc::failed(result) ? -1 : 1, ::std::memory_order_release);
-	}).detach();
+	::llc::gref<SConsoleWork> * workReference = ::llc::ref_acquire(*&app.PendingConsole);
+	if((::llc::uP_t)-1L == ::_beginthread(::consoleBrokerThread, 0, workReference)) {
+		if_fail_fe(::llc::ref_release(&workReference));
+		if_fail_fe(app.PendingConsole.clear());
+		rtrn ::consoleWrite(app, "Process launch failed.");
+	}
 	::llc::string prompt = {};
 	if_fail_fe(::llc::append_strings(prompt, "> ", command));
 	if_fail_fe(::consoleWrite(app, prompt));
@@ -678,13 +692,14 @@ sttc ::llc::err_t consoleBrokerRun(SApplication & app, ::llc::vcst_t command) {
 }
 
 sttc ::llc::err_t consoleUpdate(SApplication & app) {
-	if(app.PendingConsole && app.PendingConsole->Status.load(::std::memory_order_acquire)) {
-		::std::shared_ptr<SConsoleWork> completed = app.PendingConsole;
-		app.PendingConsole.reset();
+	cnst ::llc::refcount_t status = app.PendingConsole ? llc_sync_compare_exchange(app.PendingConsole->Status, 1, 1) : 0;
+	if(status) {
+		::llc::pobj<SConsoleWork> completed = app.PendingConsole;
+		if_fail_fe(app.PendingConsole.clear());
 		if_fail_fe(::consoleOutputAppend(app, completed->Job.Response));
 		if(completed->Job.ErrorOutput.size())
 			warning_printf("Process error: %.*s", (int)completed->Job.ErrorOutput.size(), completed->Job.ErrorOutput.begin());
-		if(completed->Status.load(::std::memory_order_relaxed) < 0)
+		if(status < 0)
 			if_fail_fe(::consoleWrite(app, "Process launch failed."));
 	}
 	rtrn 0;
@@ -751,6 +766,7 @@ sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSyste
 	cnst ::llc::err_t resultSample = ::sampleGUIComponentsUpdate(app.Sample, false, framework.FrameInfo.Seconds.LastFrame);
 	if(resultSample)
 		rtrn resultSample;
+	if_fail_fe(::consoleRowsRefresh(app));
 	if(app.Sample.InputSubmitted && app.Sample.CheckBox.Checked && app.Sample.InputBox.Text.size()) {
 		::llc::string command = app.Sample.InputBox.Text;
 		if_fail_fe(::consoleBrokerRun(app, command));
