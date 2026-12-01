@@ -4,6 +4,7 @@
 #include "llc_apod_serialize.h"
 #include "llc_cstring.h"
 #include "llc_framework.h"
+#include "llc_json_expression.h"
 #include "llc_runtime.h"
 #include "llc_system_key.h"
 
@@ -578,28 +579,67 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
 
 #define LLC_TERMINAL_TITLE "LLC Terminal"
 
+sttc ::llc::err_t loadNetworkConfig(cnst ::llc::SJSONReader & jsonConfig, ::llc::vcst_t & port, ::llc::vcst_t & adapter) {
+	::llc::err_t appNodeIndex;
+	if_fail_fe(appNodeIndex = ::llc::jsonExpressionResolve("application.test_udp_server", jsonConfig, 0));
+	rtrn ::llc::loadServerConfig(jsonConfig, appNodeIndex, port, adapter);
+}
+
+sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSystem & sysEvent) {
+	switch(sysEvent.Type) {
+	default: break;
+	case ::llc::SYSTEM_EVENT_GUI: rtrn ::llc::eventExtractAndHandle<::llc::EVENT_GUI_CONTROL>(sysEvent, [&app](cnst ::llc::SEventView<::llc::EVENT_GUI_CONTROL> & screenEvent) { rtrn ::llc::processGUIEvent(*app.Server, *app.Framework.GUI, screenEvent); });
+	}
+	rtrn 0;
+}
+
 ::llc::err_t setup(SApplication & app) {
 	::llc::SWindow & window = app.Framework.RootWindow;
 	window.Size = {1280, 720};
 	if_null_ve(-1, window.BackBuffer.create());
 	if_fail_fe(window.BackBuffer->resize(window.Size.u2()));
 	if_fail_fe(::llc::mainWindowCreate(window, app.Framework.RuntimeValues.PlatformDetail, window.Input));
-	rtrn ::sampleGUIComponentsSetup(app.Sample);
+	if_fail_fe(::sampleGUIComponentsSetup(app.Sample));
+	if_fail_fe(::llc::setupGUI(app.Server->UI, *app.Framework.GUI));
+	::sampleGUIControlThemeApply(app.Sample.GUI, app.Server->UI.Root, 0);
+	if_fail_fe(app.Server->UI.Input.for_each([&app](::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(app.Sample.GUI, idControl, 0); rtrn 0; }));
+	if_fail_fe(app.Server->UI.Info .for_each([&app](::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(app.Sample.GUI, idControl, 0); rtrn 0; }));
+	if_fail_fe(::llc::tcpipInitialize());
+	if_fail_w(::loadNetworkConfig(app.Framework.JSONConfig.Reader, app.Server->Port, app.Server->Adapter));
+	if_fail_e(::llc::serverStart(*app.Server, *app.Framework.GUI));
+	rtrn 0;
 }
 
 ::llc::err_t cleanup(SApplication & app) {
-	rtrn ::llc::mainWindowDestroy(app.Framework.RootWindow);
+	if_fail_w(::llc::serverStop(app.Server->SocketServer));
+	if_fail_w(::llc::mainWindowDestroy(app.Framework.RootWindow));
+	if_fail_w(::llc::tcpipShutdown());
+	rtrn 0;
 }
 
 ::llc::err_t update(SApplication & app, bool systemRequestedExit) {
-	if(systemRequestedExit)
-		rtrn ::llc::APPLICATION_STATE_EXIT;
-	cnst ::llc::err_t result = ::llc::updateFramework(app.Framework);
-	if(result)
+	::llc::SFramework & framework = app.Framework;
+	::llc::SWindow & mainWindow = app.Framework.RootWindow;
+	::llc::SGUI & gui = *framework.GUI;
+	bool systemExit = false;
+	::llc::TQueueSystemEvent eventsToProcess = mainWindow.EventQueue;
+	if_fail_fe(eventsToProcess.append(gui.Controls.EventQueue));
+	if_fail_fe(eventsToProcess.for_each([&app, &systemExit](cnst ::llc::pobj<::llc::SEventSystem> & sysEvent) {
+		::llc::err_t result;
+		if_fail_fe(result = ::processSystemEvent(app, *sysEvent));
+		if(result == 1)
+			systemExit = true;
 		rtrn result;
-	cnst ::llc::err_t resultSample = ::sampleGUIComponentsUpdate(app.Sample, false, app.Framework.FrameInfo.Seconds.LastFrame);
+	}));
+	if_true_vif(::llc::APPLICATION_STATE_EXIT, systemExit || systemRequestedExit, "%u || %u", systemExit, systemRequestedExit);
+	cnst ::llc::err_t resultSample = ::sampleGUIComponentsUpdate(app.Sample, false, framework.FrameInfo.Seconds.LastFrame);
+	if(resultSample)
+		rtrn resultSample;
+	::llc::s2_t serverResult;
+	if_fail_e(serverResult = ::llc::serverUpdate(*app.Server, gui));
+	if_true_vi(::llc::APPLICATION_STATE_EXIT, serverResult == 1);
 	::llc::sleep(1);
-	rtrn resultSample;
+	rtrn ::llc::updateFramework(framework);
 }
 
 ::llc::err_t draw(SApplication & app) {

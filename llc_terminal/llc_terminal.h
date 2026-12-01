@@ -1,6 +1,7 @@
 #include "llc_engine.h"
 #include "llc_framework.h"
 #include "llc_process_broker.h"
+#include "llc_server_app.h"
 #include "llc_window.h"
 #include "llc_gui_inputbox.h"
 #include "llc_gui_viewport.h"
@@ -59,12 +60,13 @@ stct SSampleGUIComponents {
 stct SApplication {
 	::llc::SFramework		Framework;
 	::llc::SProcessBroker	ProcessBroker	= {};
+	::llc::po<::llc::SServer>	Server;
 	SSampleGUIComponents	Sample;
 	::llc::img8bgra		ClientImages[SAMPLE_GUI_COMPONENTS_COUNT] = {};
 	::llc::u2_t			FrameIndex = 0;
 
 	SApplication(::llc::SRuntimeValues & runtimeValues)
-		: Framework(runtimeValues, {}), Sample(Framework.RootWindow, *Framework.GUI) {
+		: Framework(runtimeValues), Sample(Framework.RootWindow, *Framework.GUI) {
 		if_fail_e(::llc::rasterFontDefaults(Sample.Engine.Scene->Graphics->Fonts));
 	}
 };
