@@ -488,8 +488,6 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 ::llc::err_t sampleGUIViewportUpdate(SSampleGUIViewport & app, bool systemRequestedExit, double secondsLastFrame) {
 	if(systemRequestedExit || app.Window.Closed)
 		rtrn ::llc::APPLICATION_STATE_EXIT;
-	if(app.Window.Input->KeyDown(::llc::SYSTEM_KEY_Escape) && app.GUI.Controls.IsHidden(app.Keyboard.IdRoot) && 0 == app.Editor.TextSelections.size())
-		rtrn ::llc::APPLICATION_STATE_EXIT;
 	if(app.GUI.Controls.IsAction(app.Exit))
 		rtrn ::llc::APPLICATION_STATE_EXIT;
 	if(app.Editor.CapsSelectionMode) {
