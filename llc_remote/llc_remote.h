@@ -70,7 +70,7 @@ stct SApplication {
 	::llc::SProcessBroker	ProcessBroker	= {};
 	::llc::SClient		Client		= {};
 	SSampleGUIComponents	Sample;
-	::llc::acid			ConsoleControls	= {};
+	::llc::astcid<8>		ConsoleControls	= {};
 	::llc::aobj<::llc::string>
 						ConsoleLines	= {};
 	::std::shared_ptr<SConsoleWork>
