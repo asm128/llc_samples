@@ -1,4 +1,6 @@
 #include "llc_ide.h"
+#include "llc_client_app.h"
+#include "llc_server_app.h"
 #include "../llc_file_selection.h"
 
 #include "llc_apod_serialize.h"
@@ -621,7 +623,16 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 
 #define LLC_SAMPLE_GUI_VIEWPORT_TITLE "LLC IDE"
 
+stxp ::llc::vcst_t IDE_REMOTE_HOSTS[] = {"192.168.1.4", "192.168.1.8"};
+stxp ::llc::vcst_t IDE_ENDPOINT_LABELS[] = {"REMOTE HOST: ", "REMOTE PORT: ", "LISTEN PORT: "};
 stct SApplication {
+	::llc::SClient Client = {};
+	::llc::SServer Server = {};
+	::llc::astatic<::llc::string, 3> Endpoints = {};
+	::llc::astatic<::llc::string, 3> EndpointLabels = {};
+	::llc::acid EndpointControls = {}, ConnectHosts = {};
+	::llc::SInputBox EndpointInput = {};
+	::llc::s2_t EndpointEditing = -1;
 	::llc::SFramework	Framework;
 	SSampleGUIViewport	Sample;
 	::llc::string		ScreenshotDirectory = {};
@@ -649,10 +660,72 @@ stct SApplication {
 	if_null_ve(-1, window.BackBuffer.create());
 	if_fail_fe(window.BackBuffer->resize(window.Size.u2()));
 	if_fail_fe(::llc::mainWindowCreate(window, app.Framework.RuntimeValues.PlatformDetail, window.Input));
-	rtrn ::sampleGUIViewportSetup(app.Sample);
+	if_fail_fe(::sampleGUIViewportSetup(app.Sample));
+	::llc::SGUI & gui = *app.Framework.GUI;
+	if_fail_fe(::llc::tcpipInitialize());
+	cnst ::llc::u2_t firstNetworkControl = gui.Controls.Draw.size();
+	if_fail_fe(::llc::setupGUI(app.Client.UI, gui));
+	if_fail_fe(::llc::setupGUI(app.Server.UI, gui));
+	gui.Controls.SetHidden(app.Client.UI.Root, true);
+	gui.Controls.SetHidden(app.Server.UI.Root, true);
+	::llc::s2_t configNode = {};
+	if(app.Framework.JSONConfig.Reader.size()) {
+		if(0 <= (configNode = ::llc::jsonExpressionResolve("application.test_udp_client", app.Framework.JSONConfig.Reader, 0)))
+			if_fail_w(::llc::loadClientConfig(app.Framework.JSONConfig.Reader, configNode, app.Client.RemoteIp, app.Client.RemotePort));
+		if(0 <= (configNode = ::llc::jsonExpressionResolve("application.test_udp_server", app.Framework.JSONConfig.Reader, 0)))
+			if_fail_w(::llc::loadServerConfig(app.Framework.JSONConfig.Reader, configNode, app.Server.Port, app.Server.Adapter));
+	}
+	app.Endpoints[0] = app.Client.RemoteIp;
+	app.Endpoints[1] = app.Client.RemotePort;
+	app.Endpoints[2] = app.Server.Port;
+	::llc::cid_t panel = ::llc::controlCreateChild(gui, app.Sample.Desktop);
+	if_fail_fe(panel);
+	gui.Controls.Placement[panel].Area = {{18, 350}, {360, 276}};
+	gui.Controls.Placement[panel].Align = ::llc::ALIGN_TOP_RIGHT;
+	gui.Controls.Draw[panel].NoClient = true;
+	gui.Controls.Draw[panel].NoBorder = true;
+	::llc::SControlPlacement row = {};
+	row.Area.Size = {360, 26};
+	
+	if_fail_fe(::llc::guiCreateControlList(gui, ::llc::DIRECTION_DOWN, IDE_ENDPOINT_LABELS, panel, row, ::llc::ALIGN_CENTER_LEFT, app.EndpointControls));
+	if_fail_fe(app.EndpointControls.enumerate([&app, &gui](::llc::u2_t i, ::llc::cid_t & id) {
+		if_fail_fe(::llc::append_strings(app.EndpointLabels[i], IDE_ENDPOINT_LABELS[i], app.Endpoints[i]));
+		rtrn ::llc::controlTextSet(gui, id, app.EndpointLabels[i]);
+	}));
+		stxp ::llc::vcst_t connectLabels[] = {"Connect .4", "Connect .8"};
+	if_fail_fe(::llc::guiCreateControlList(gui, ::llc::DIRECTION_DOWN, connectLabels, panel, row, ::llc::ALIGN_CENTER, app.ConnectHosts));
+	::llc::cid_t controls[] = {app.EndpointControls[0], app.EndpointControls[1], app.EndpointControls[2], app.ConnectHosts[0], app.ConnectHosts[1]
+		, app.Client.UI.Input[::llc::UI_CLIENT_INPUT_Connect], app.Client.UI.Info[::llc::UI_CLIENT_INFO_Connected]
+		, app.Server.UI.Input[::llc::UI_SERVER_INPUT_Stop], app.Server.UI.Info[::llc::UI_SERVER_INFO_Listening]
+		, app.Server.UI.Info[::llc::UI_SERVER_INFO_ClientCount]};
+	if_fail_fe(::llc::vcid{controls}.enumerate([&gui, panel](::llc::u2_t i, ::llc::cid_t & id) {
+		if_fail_fe(::llc::controlSetParent(gui, id, panel));
+		gui.Controls.Constraints[id] = {};
+		gui.Controls.Placement[id].Area = {{0, (::llc::s1_t)(i * 26)}, {360, 26}};
+		gui.Controls.Placement[id].Align = ::llc::ALIGN_TOP_LEFT;
+		gui.Controls.Text[id].FontSelected = 7;
+		::sampleGUIControlThemeApply(gui, id, i < 7 ? 0 : 1);
+		if(i == 6 || i >= 8)
+			gui.Controls.States[id].Mask &= ~(::llc::GUI_CONTROL_FLAG_Hovered | ::llc::GUI_CONTROL_FLAG_Pressed | ::llc::GUI_CONTROL_FLAG_Action);
+		rtrn 0;
+	}));
+	if_fail_fe(::llc::inputBoxCreate(app.EndpointInput, gui));
+	gui.Controls.Placement[app.EndpointInput.IdRoot].Align = ::llc::ALIGN_CENTER_BOTTOM;
+	if_fail_fe(gui.Controls.Draw.enumerate([&gui, firstNetworkControl](::llc::u2_t i, ::llc::SControlDraw & draw) {
+		if(i >= firstNetworkControl && !draw.UseNewPalettes)
+			::sampleGUIControlThemeApply(gui, (::llc::cid_t)i, 2);
+		rtrn 0;
+	}));
+	rtrn ::llc::guiUpdateMetrics(gui, window.Size, false);
+
 }
 
 ::llc::err_t cleanup(SApplication & app) {
+	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_DISCONNECTED)
+		if_fail_w(::llc::clientDisconnect(app.Client.SocketClient));
+	if(app.Server.SocketServer.Listen)
+		if_fail_w(::llc::serverStop(app.Server.SocketServer));
+	if_fail_w(::llc::tcpipShutdown());
 	rtrn ::llc::mainWindowDestroy(app.Framework.RootWindow);
 }
 
@@ -662,6 +735,64 @@ stct SApplication {
 	cnst ::llc::err_t result = ::llc::updateFramework(app.Framework);
 	if(result)
 		rtrn result;
+		::llc::SGUI & gui = *app.Framework.GUI;
+	if_fail_fe(gui.Controls.EventQueue.for_each([&app, &gui](cnst ::llc::pobj<::llc::SEventSystem> & event) {
+		if(event->Type == ::llc::SYSTEM_EVENT_GUI)
+			if_fail_w(::llc::eventExtractAndHandle<::llc::EVENT_GUI_CONTROL>(*event, [&app, &gui](cnst ::llc::SEventView<::llc::EVENT_GUI_CONTROL> & controlEvent) {
+				if_fail_w(::llc::processGUIEvent(app.Client, gui, controlEvent));
+				if_fail_w(::llc::processGUIEvent(app.Server, gui, controlEvent));
+				rtrn 0;
+			}));
+		rtrn 0;
+	}));
+	if_fail_fe(app.ConnectHosts.enumerate([&app, &gui](::llc::u2_t i, ::llc::cid_t & id) {
+		if(!gui.Controls.IsAction(id))
+			rtrn 0;
+		if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_DISCONNECTED)
+			if_fail_fe(::llc::clientDisconnect(app.Client.SocketClient));
+		app.Endpoints[0] = IDE_REMOTE_HOSTS[i];
+		app.Client.RemoteIp = app.Endpoints[0];
+		app.EndpointLabels[0].clear();
+		if_fail_fe(::llc::append_strings(app.EndpointLabels[0], IDE_ENDPOINT_LABELS[0], app.Endpoints[0]));
+		if_fail_fe(::llc::controlTextSet(gui, app.EndpointControls[0], app.EndpointLabels[0]));
+		if_fail_w(::llc::clientConnect(app.Client, gui));
+		rtrn 0;
+	}));
+	if_fail_w(::llc::clientUpdate(app.Client, gui));
+	if_fail_w(::llc::serverUpdate(app.Server, gui));
+	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE)
+		if_fail_fe(::llc::controlTextSet(gui, app.Client.UI.Info[::llc::UI_CLIENT_INFO_Connected], app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_HANDSHAKE ? ::llc::vcst_t{"Connecting"} : ::llc::vcst_t{"Disconnected"}));
+	if_fail_fe(::llc::controlTextSet(gui, app.Server.UI.Input[::llc::UI_SERVER_INPUT_Stop], app.Server.SocketServer.Listen ? ::llc::vcst_t{"Stop server"} : ::llc::vcst_t{"Start server"}));
+	if(app.EndpointInput.Editing) {
+		::llc::acid controlsToProcess = {};
+		if_fail_fe(::llc::guiGetProcessableControls(gui, controlsToProcess));
+		cnst ::llc::err_t editResult = app.EndpointInput.Update(gui, app.EndpointInput.VirtualKeyboard, app.Framework.RootWindow.EventQueue, controlsToProcess);
+		if_fail_fe(editResult);
+		if(INT_MAX == editResult && app.EndpointInput.Text.size()) {
+			cnst ::llc::u2_t i = (::llc::u2_t)app.EndpointEditing;
+			app.Endpoints[i] = app.EndpointInput.Text;
+			app.EndpointLabels[i].clear();
+			if_fail_fe(::llc::append_strings(app.EndpointLabels[i], IDE_ENDPOINT_LABELS[i], app.Endpoints[i]));
+			if_fail_fe(::llc::controlTextSet(gui, app.EndpointControls[i], app.EndpointLabels[i]));
+			app.Client.RemoteIp = app.Endpoints[0];
+			app.Client.RemotePort = app.Endpoints[1];
+			app.Server.Port = app.Endpoints[2];
+			app.EndpointInput.Edit(gui, false);
+		}
+		rtrn 0;
+	}
+	if_fail_fe(app.EndpointControls.enumerate([&app, &gui](::llc::u2_t i, ::llc::cid_t & id) {
+		if(gui.Controls.IsAction(id)
+			&& (i == 2 ? !app.Server.SocketServer.Listen : app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_DISCONNECTED)) {
+			app.EndpointEditing = (::llc::s2_t)i;
+			app.EndpointInput.MaxLength = i == 0 ? 255 : 5;
+			if_fail_fe(app.EndpointInput.SetText(gui, app.Endpoints[i]));
+			app.EndpointInput.Edit(gui, true);
+		}
+		rtrn 0;
+	}));
+	if(app.EndpointInput.Editing)
+		rtrn 0;
 	cnst ::llc::err_t resultSample = ::sampleGUIViewportUpdate(app.Sample, false, app.Framework.FrameInfo.Seconds.LastFrame);
 	if(resultSample)
 		rtrn resultSample;
