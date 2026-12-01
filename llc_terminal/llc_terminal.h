@@ -1,10 +1,12 @@
 #include "llc_engine.h"
 #include "llc_framework.h"
 #include "llc_process_broker.h"
+#include "llc_server_app.h"
 #include "llc_window.h"
 #include "llc_gui_inputbox.h"
 #include "llc_gui_viewport.h"
 #include "llc_minmax.h"
+#include "ssiege_event.h"
 
 #ifndef LLC_TERMINAL_H_23627
 #define LLC_TERMINAL_H_23627
@@ -59,12 +61,14 @@ stct SSampleGUIComponents {
 stct SApplication {
 	::llc::SFramework		Framework;
 	::llc::SProcessBroker	ProcessBroker	= {};
+	::llc::po<::llc::SServer>	Server;
+	::llc::apobj<::ssg::EventSSiege>	Events	= {};
 	SSampleGUIComponents	Sample;
 	::llc::img8bgra		ClientImages[SAMPLE_GUI_COMPONENTS_COUNT] = {};
 	::llc::u2_t			FrameIndex = 0;
 
 	SApplication(::llc::SRuntimeValues & runtimeValues)
-		: Framework(runtimeValues, {}), Sample(Framework.RootWindow, *Framework.GUI) {
+		: Framework(runtimeValues), Sample(Framework.RootWindow, *Framework.GUI) {
 		if_fail_e(::llc::rasterFontDefaults(Sample.Engine.Scene->Graphics->Fonts));
 	}
 };
