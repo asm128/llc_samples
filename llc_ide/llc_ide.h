@@ -27,7 +27,7 @@ stct SSampleGUIViewport {
 	::llc::acid			FolderControls		= {};
 	::llc::aobj<::llc::acid> FolderActions = {};
 	::llc::au0_t FolderSelection = {};
-	::llc::u2_t FolderVisibleRows = 20;
+	::llc::astu2_t<2> VisibleRows = {{20, 20}};
 	::llc::SInputBox RenameInput = {};
 	::llc::string RenamePath = {};
 	::llc::u2_t			FolderOffset		= 0;

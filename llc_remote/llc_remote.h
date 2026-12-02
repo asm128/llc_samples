@@ -55,10 +55,6 @@ stct SSampleGUIComponents {
 	::llc::acid			ControlsKeyboard	= {};
 	::llc::astatic<::llc::SViewport, SAMPLE_GUI_COMPONENTS_COUNT>
 						Viewports		= {};
-	::llc::astatic<::llc::n2s1_t, SAMPLE_GUI_COMPONENTS_COUNT>
-						UnfoldedSize		= {};
-	::llc::astatic<bool, SAMPLE_GUI_COMPONENTS_COUNT>
-						Folded			= {};
 
 	SSampleGUIComponents(::llc::SWindow & window, ::llc::SGUI & gui) : Window(window), GUI(gui) {}
 };

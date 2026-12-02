@@ -29,7 +29,7 @@ sttc ::llc::err_t sampleGeometryLayout(SSampleGeometry & app) {
 	app.Maximized = -1;
 	for(::llc::u0_t i = 0; i < SAMPLE_GEOMETRY_COUNT; ++i) {
 		::llc::SViewport & viewport = app.Viewports[i];
-		if(viewport.Folded)
+		if(app.GUI.Controls.IsHidden(viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET]))
 			if_fail_fe(::llc::viewportFold(app.GUI, viewport));
 		app.GUI.Controls.SetHidden(viewport.IdControl, false);
 		app.GUI.Controls.Placement[viewport.IdControl].Area = {{(::llc::s1_t)(20 + i % 4 * cell.x), (::llc::s1_t)(76 + i / 4 * cell.y)}, cell - ::llc::n2s1_t{16, 16}};
@@ -56,7 +56,7 @@ sttc ::llc::err_t sampleGeometryMaximize(SSampleGeometry & app, ::llc::u0_t iVie
 	}
 	if(!restore) {
 		::llc::SViewport & viewport = app.Viewports[iViewport];
-		if(viewport.Folded)
+		if(app.GUI.Controls.IsHidden(viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET]))
 			if_fail_fe(::llc::viewportFold(app.GUI, viewport));
 		app.RestoreArea = app.GUI.Controls.Placement[viewport.IdControl].Area;
 		app.Maximized = iViewport;
@@ -217,7 +217,7 @@ sttc ::llc::err_t sampleGeometryGUIUpdate(SSampleGeometry & app, double secondsL
 		::llc::rect2s1_t & area = gui.Controls.Placement[viewport.IdControl].Area;
 		for(::llc::u0_t handle = 0; handle <= ::llc::VIEWPORT_CONTROL_TITLE; ++handle) {
 			cnst ::llc::cid_t id = viewport.IdControls[handle];
-			if(viewport.Folded && handle != ::llc::VIEWPORT_CONTROL_TITLE)
+			if(app.GUI.Controls.IsHidden(viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET]) && handle != ::llc::VIEWPORT_CONTROL_TITLE)
 				continue;
 			if(!doubleClick && input.ButtonDown(0) && gui.Controls.IsPressed(id)) {
 				app.DragControl = id;
@@ -238,7 +238,7 @@ sttc ::llc::err_t sampleGeometryGUIUpdate(SSampleGeometry & app, double secondsL
 				if(edge & 4) area.Size.x = ::llc::max<::llc::s1_t>(160, app.DragArea.Size.x + delta.x);
 				if(edge & 8) area.Size.y = ::llc::max<::llc::s1_t>(100, app.DragArea.Size.y + delta.y);
 			}
-			if_fail_fe(viewport.Folded ? ::llc::controlMetricsInvalidate(gui, viewport.IdControl) : ::sampleGeometryViewportSize(app, i));
+			if_fail_fe(app.GUI.Controls.IsHidden(viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET]) ? ::llc::controlMetricsInvalidate(gui, viewport.IdControl) : ::sampleGeometryViewportSize(app, i));
 		}
 	}
 	if_fail_fe(::sampleGeometryMaximizedSize(app));

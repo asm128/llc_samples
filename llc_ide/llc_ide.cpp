@@ -16,7 +16,7 @@
 #include "llc_system_key.h"
 #include <filesystem>
 
-stxp ::llc::u2_t DESKTOP_VISIBLE_ROWS = 20;
+stxp ::llc::u2_t DESKTOP_ROW_CAPACITY = 100;
 stxp ::llc::vcst_c SCREENSHOT_PATH_DEFAULT = "d:/enterprise/logs/screenshots";
 stxp ::llc::u2_t DESKTOP_FILE_MAX_BYTES = 1024 * 1024;
 
@@ -168,10 +168,7 @@ sttc ::llc::err_t sampleGUIViewportCreate(SSampleGUIViewport & app, ::llc::u0_t 
 	rtrn ::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl);
 }
 
-sttc ::llc::err_t sampleGUIViewportFold(SSampleGUIViewport & app, ::llc::u0_t iViewport) {
-	if_true_fe(iViewport >= app.Viewports.size());
-	rtrn ::llc::viewportFold(app.GUI, app.Viewports[iViewport]);
-}
+
 
 sttc ::llc::err_t sampleGUIViewportPerformanceUpdate(SSampleGUIViewport & app, double secondsLastFrame) {
 	if(secondsLastFrame <= 0)
@@ -184,8 +181,8 @@ sttc ::llc::err_t sampleGUIViewportPerformanceUpdate(SSampleGUIViewport & app, d
 }
 
 sttc ::llc::err_t desktopListCreate(SSampleGUIViewport & app, ::llc::u0_t iViewport, ::llc::acid & controls) {
-	::llc::vcst_t labels[100] = {};
-	cnst ::llc::u2_t count = iViewport == 0 ? 100 : DESKTOP_VISIBLE_ROWS;
+	::llc::vcst_t labels[DESKTOP_ROW_CAPACITY] = {};
+	cnst ::llc::u2_t count = ::llc::size(labels);
 	::llc::SControlPlacement row = {};
 	row.Area.Size = {0, 21};
 	row.Border = {1, 1, 1, 1};
@@ -203,7 +200,7 @@ sttc ::llc::err_t desktopFolderRowsRefresh(SSampleGUIViewport & app) {
 	for(::llc::u2_t i = 0; i < app.FolderControls.size(); ++i) {
 		cnst ::llc::cid_t id = app.FolderControls[i];
 		cnst ::llc::u2_t entry = i ? app.FolderOffset + i - 1 : 0;
-		cnst bool visible = i < app.FolderVisibleRows && (0 == i || entry < app.FolderEntries.Name.size());
+		cnst bool visible = 0 == i || entry < app.FolderEntries.Name.size();
 		app.GUI.Controls.SetHidden(id, !visible);
 		if(i) {
 			app.GUI.Controls.SetSelected(id, visible && app.FolderSelection[entry]);
@@ -283,7 +280,7 @@ sttc ::llc::err_t desktopTextRowsRebuild(SSampleGUIViewport & app) {
 	app.TextBytesBegin = app.Editor.FileText.begin();
 	app.TextBytesSize = app.Editor.FileText.size();
 	app.TextLineCount = app.Editor.FileLines.size();
-	app.FileOffset = ::llc::min(app.FileOffset, app.TextRows.size() > DESKTOP_VISIBLE_ROWS ? app.TextRows.size() - DESKTOP_VISIBLE_ROWS : 0);
+	app.FileOffset = ::llc::min(app.FileOffset, app.TextRows.size() > app.VisibleRows[1] ? app.TextRows.size() - app.VisibleRows[1] : 0);
 	rtrn ::desktopFileRowsRefresh(app);
 }
 
@@ -323,37 +320,27 @@ sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path
 sttc ::llc::err_t desktopEditorSelectionUpdate(SSampleGUIViewport & app) {
 	SFileEditor & editor = app.Editor;
 	cnst ::llc::SInput & input = *app.Window.Input;
-	::llc::n2u2_t cursor = {};
 	::llc::u2_t characterOffset = 0;
-	bool overTextLine = false;
-	cnst ::llc::u0_t characterWidth = ::llc::max((::llc::u0_t)1, app.GUI.Fonts[7]->CharSize.x);
-	for(::llc::u2_t iControl = 0; iControl < app.FileControls.size(); ++iControl) {
-		cnst ::llc::cid_t idControl = app.FileControls[iControl];
-		if(app.GUI.Controls.IsHidden(idControl) || false == ::llc::in_range(app.GUI.CursorPos.s1(), app.GUI.Controls.Area[idControl].Total.Global))
-			continue;
-		cnst ::llc::u2_t iRow = app.FileOffset + iControl;
-		if(iRow >= app.TextRows.size())
-			continue;
+	cnst ::llc::cid_t client = app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst bool textPressed = 0 <= app.FileControls.find([&app](cnst ::llc::cid_t & id) { rtrn app.GUI.Controls.IsPressed(id); });
+	cnst ::llc::err_t iControl = textPressed && ::llc::in_range(app.GUI.CursorPos.s1(), app.GUI.Controls.Area[client].Client.Global)
+		? app.FileControls.find([&app](cnst ::llc::cid_t & id) { rtrn false == app.GUI.Controls.IsHidden(id) && ::llc::in_range(app.GUI.CursorPos.s1(), app.GUI.Controls.Area[id].Total.Global); })
+		: -1;
+	cnst ::llc::u2_t iRow = app.FileOffset + (::llc::u2_t)iControl;
+	cnst bool overTextLine = 0 <= iControl && iRow < app.TextRows.size() && app.TextRows[iRow].SourceLine < editor.FileLines.size();
+	if(overTextLine) {
 		cnst ::llc::SGUIViewportTextRow & row = app.TextRows[iRow];
 		cnst ::llc::u2_t iLine = row.SourceLine;
-		if(iLine >= editor.FileLines.size())
-			continue;
-		cnst ::llc::s2_t mouseOffsetX = (::llc::s2_t)input.MouseCurrent.Position.x - app.GUI.Controls.Area[idControl].Text.Offset.x;
+		cnst ::llc::u0_t characterWidth = ::llc::max((::llc::u0_t)1, app.GUI.Fonts[7]->CharSize.x);
+		cnst ::llc::s2_t mouseOffsetX = (::llc::s2_t)input.MouseCurrent.Position.x - app.GUI.Controls.Area[app.FileControls[iControl]].Text.Offset.x;
 		cnst ::llc::u2_t visibleColumn = 0 >= mouseOffsetX ? 0 : (::llc::u2_t)(mouseOffsetX / characterWidth);
 		cnst ::llc::u2_t iColumn = ::llc::min(row.SourceColumn + (app.WordWrap ? 0 : app.FileColumnOffset) + visibleColumn, editor.FileLines[iLine].size());
-		cursor = {iColumn, iLine};
 		characterOffset = ::fileViewerLineOffset(editor, iLine) + iColumn;
-		overTextLine = true;
-		break;
+		if(input.MouseCurrent.ButtonState[0])
+			editor.Cursor = {iColumn, iLine};
 	}
-	if(input.ButtonDown(0) && overTextLine) {
-		editor.Cursor = cursor;
-	}
-	if(input.MouseCurrent.ButtonState[0] && overTextLine)
-		editor.Cursor = cursor;
 	rtrn ::fileViewerSelectionUpdate(editor.TextSelections, editor.SelectionAnchor, editor.SelectionActive, editor.CapsSelectionMode, input, characterOffset, overTextLine);
 }
-
 sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) {
 	for(::llc::u2_t i = 0; i < app.FileControls.size(); ++i)
 		if_fail_fe(::llc::controlTextSet(app.GUI, app.FileControls[i], {}));
@@ -427,8 +414,9 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	if_fail_fe(::sampleGUIResourcesCreate(app.GUI));
 	app.Desktop = ::llc::controlCreate(app.GUI);
 	if_true_fe(app.Desktop < 0);
-	app.GUI.Controls.Draw[app.Desktop].NoBorder = true;
-	app.GUI.Controls.Draw[app.Desktop].NoClient = true;
+	app.GUI.Controls.Placement[app.Desktop].Margin = ::llc::controlNCRect(app.GUI.Controls.Placement[app.Desktop]);
+	app.GUI.Controls.Placement[app.Desktop].Border = {};
+	app.GUI.Controls.States[app.Desktop].Mask = ::llc::bit_clear(app.GUI.Controls.States[app.Desktop].Mask, ::llc::GUI_CONTROL_FLAG_DrawClient);
 	app.GUI.Controls.Constraints[app.Desktop].AttachSizeToControl = {app.Desktop, app.Desktop};
 	::sampleGUIControlThemeApply(app.GUI, app.Desktop, 2);
 	app.Help = ::llc::controlCreateChild(app.GUI, app.Desktop);
@@ -491,7 +479,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		::sampleGUIControlThemeApply(app.GUI, app.Keyboard.Characters[iCharacter].IdControl, 2);
 	for(::llc::u2_t iCommand = 0; iCommand < app.Keyboard.Commands.size(); ++iCommand)
 		::sampleGUIControlThemeApply(app.GUI, app.Keyboard.Commands[iCommand].IdControl, 2);
-	app.Editor.IdKeyboard = ::llc::controlCreateChild(app.GUI, app.Viewports[1].IdControl);
+	app.Editor.IdKeyboard = ::llc::controlCreateChild(app.GUI, app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET]);
 	if_true_fe(app.Editor.IdKeyboard < 0);
 	app.GUI.Controls.Placement[app.Editor.IdKeyboard].Area = {{18, 18}, {100, 24}};
 	app.GUI.Controls.Placement[app.Editor.IdKeyboard].Align = ::llc::ALIGN_BOTTOM_RIGHT;
@@ -575,16 +563,21 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		if_fail_fe(::llc::controlTextSet(app.GUI, app.Help, "O OPEN | R RENAME | NAME / CHECKBOX SELECT | W WRAP | A SELECT ALL | S SAVE | SHIFT+WHEEL HORIZONTAL | DRAG TITLES"));
 	}
 	if_fail_fe(::sampleGUIViewportPerformanceUpdate(app, secondsLastFrame));
-	cnst ::llc::cid_t folderClient = app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	cnst ::llc::s1_t rowHeight = app.GUI.Controls.Area[app.FolderControls[0]].Total.Global.Size.y;
-	if(rowHeight > 0) {
-		cnst ::llc::u2_t rows = (::llc::u2_t)::llc::max(1, ::llc::min(100, app.GUI.Controls.Area[folderClient].Client.Global.Size.y / rowHeight));
-		if(rows != app.FolderVisibleRows) {
-			app.FolderVisibleRows = rows;
+	if_fail_fe((::llc::view<::llc::u2_t>{app.VisibleRows.Storage}).enumerate([&app](::llc::u2_t iViewport, ::llc::u2_t & visibleRows) {
+		cnst ::llc::acid & controls = iViewport ? app.FileControls : app.FolderControls;
+		cnst ::llc::cid_t client = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+		cnst ::llc::s1_t rowHeight = app.GUI.Controls.Area[controls[0]].Total.Global.Size.y;
+		if(rowHeight <= 0) rtrn 0;
+		cnst ::llc::u2_t rows = (::llc::u2_t)::llc::max(1, ::llc::min((::llc::s2_t)controls.size(), app.GUI.Controls.Area[client].Client.Global.Size.y / rowHeight));
+		if(rows == visibleRows) rtrn 0;
+		visibleRows = rows;
+		if(0 == iViewport) {
 			app.FolderOffset = ::llc::min(app.FolderOffset, app.FolderEntries.Name.size() > rows - 1 ? app.FolderEntries.Name.size() - (rows - 1) : 0);
-			if_fail_fe(::desktopFolderRowsRefresh(app));
+			rtrn ::desktopFolderRowsRefresh(app);
 		}
-	}
+		app.FileOffset = ::llc::min(app.FileOffset, app.TextRows.size() > rows ? app.TextRows.size() - rows : 0);
+		rtrn ::desktopFileRowsRefresh(app);
+	}));
 	bool doubleClick = false;
 	if_fail_fe(::sampleGUIViewportDoubleClick(app.Window.EventQueue, doubleClick));
 	::llc::u2_t hoveredViewport = app.Viewports.size();
@@ -592,34 +585,22 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		::llc::SViewport & viewport = app.Viewports[iViewport];
 		cnst ::llc::cid_t idTitle = viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE];
 		cnst ::llc::cid_t idClose = viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE];
-		cnst ::llc::cid_t idResize = viewport.IdControls[::llc::VIEWPORT_CONTROL_RESIZE_BOTTOM_RIGHT];
 		if(::sampleGUIViewportPressed(app, viewport))
 			if_fail_fe(::sampleGUIViewportActivate(app, iViewport));
 		if(app.GUI.Controls.IsAction(idClose))
 			app.GUI.Controls.SetHidden(viewport.IdControl, true);
-		if(app.GUI.Controls.IsPressed(idTitle) && (app.Window.Input->MouseCurrent.Deltas.x || app.Window.Input->MouseCurrent.Deltas.y)) {
-			cnst ::llc::n2s1_t delta = {(::llc::s1_t)app.Window.Input->MouseCurrent.Deltas.x, (::llc::s1_t)app.Window.Input->MouseCurrent.Deltas.y};
-			app.GUI.Controls.Placement[viewport.IdControl].Area.Offset += delta;
-			if_fail_fe(::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl));
-		}
-		if(app.GUI.Controls.IsPressed(idResize) && (app.Window.Input->MouseCurrent.Deltas.x || app.Window.Input->MouseCurrent.Deltas.y)) {
-			cnst ::llc::n2s1_t delta = {(::llc::s1_t)app.Window.Input->MouseCurrent.Deltas.x, (::llc::s1_t)app.Window.Input->MouseCurrent.Deltas.y};
-			app.GUI.Controls.Placement[viewport.IdControl].Area.Size += delta;
-			app.GUI.Controls.Placement[viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET]].Area.Size += delta;
-			viewport.UnfoldedSize = app.GUI.Controls.Placement[viewport.IdControl].Area.Size;
-			if_fail_fe(::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl));
-		}
+		if_fail_fe(::llc::viewportUpdate(app.GUI, *app.Window.Input, viewport));
 		if(app.GUI.Controls.IsHovered(idTitle))
 			hoveredViewport = iViewport;
 	}
 	if(doubleClick && hoveredViewport < app.Viewports.size())
-		if_fail_fe(::sampleGUIViewportFold(app, (::llc::u0_t)hoveredViewport));
+		if_fail_fe(::llc::viewportFold(app.GUI, app.Viewports[hoveredViewport]));
 	cnst ::llc::s2_t wheel = app.Window.Input->MouseCurrent.Deltas.z;
 	if(wheel) {
 		cnst ::llc::cid_t idFolder = app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
 		cnst ::llc::cid_t idFile = app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
 		if(::llc::in_range(app.GUI.CursorPos.s1(), app.GUI.Controls.Area[idFolder].Total.Global)) {
-			cnst ::llc::u2_t maxOffset = app.FolderEntries.Name.size() > app.FolderVisibleRows - 1 ? app.FolderEntries.Name.size() - (app.FolderVisibleRows - 1) : 0;
+			cnst ::llc::u2_t maxOffset = app.FolderEntries.Name.size() > app.VisibleRows[0] - 1 ? app.FolderEntries.Name.size() - (app.VisibleRows[0] - 1) : 0;
 			app.FolderOffset = wheel > 0 ? (app.FolderOffset > 5 ? app.FolderOffset - 5 : 0) : ::llc::min(maxOffset, app.FolderOffset + 5);
 			if_fail_fe(::desktopFolderRowsRefresh(app));
 		}
@@ -633,7 +614,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 				app.FileColumnOffset = wheel > 0 ? (app.FileColumnOffset > 8 ? app.FileColumnOffset - 8 : 0) : ::llc::min(maxColumn, app.FileColumnOffset + 8);
 			}
 			else {
-				cnst ::llc::u2_t maxOffset = app.TextRows.size() > DESKTOP_VISIBLE_ROWS ? app.TextRows.size() - DESKTOP_VISIBLE_ROWS : 0;
+				cnst ::llc::u2_t maxOffset = app.TextRows.size() > app.VisibleRows[1] ? app.TextRows.size() - app.VisibleRows[1] : 0;
 				app.FileOffset = wheel > 0 ? (app.FileOffset > 15 ? app.FileOffset - 15 : 0) : ::llc::min(maxOffset, app.FileOffset + 15);
 			}
 			if_fail_fe(::desktopFileRowsRefresh(app));
@@ -696,8 +677,8 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 				continue;
 			if(iRow < app.FileOffset)
 				app.FileOffset = iRow;
-			else if(iRow >= app.FileOffset + DESKTOP_VISIBLE_ROWS)
-				app.FileOffset = iRow - DESKTOP_VISIBLE_ROWS + 1;
+			else if(iRow >= app.FileOffset + app.VisibleRows[1])
+				app.FileOffset = iRow - app.VisibleRows[1] + 1;
 			break;
 		}
 		if_fail_fe(::desktopFileRowsRefresh(app));
@@ -804,8 +785,9 @@ stct SApplication {
 	if_fail_fe(panel);
 	gui.Controls.Placement[panel].Area = {{18, 350}, {360, 308}};
 	gui.Controls.Placement[panel].Align = ::llc::ALIGN_TOP_RIGHT;
-	gui.Controls.Draw[panel].NoClient = true;
-	gui.Controls.Draw[panel].NoBorder = true;
+	gui.Controls.Placement[panel].Margin = ::llc::controlNCRect(gui.Controls.Placement[panel]);
+	gui.Controls.Placement[panel].Border = {};
+	gui.Controls.States[panel].Mask = ::llc::bit_clear(gui.Controls.States[panel].Mask, ::llc::GUI_CONTROL_FLAG_DrawClient);
 	::llc::SControlPlacement row = {};
 	row.Area.Size = {360, 22};
 	
