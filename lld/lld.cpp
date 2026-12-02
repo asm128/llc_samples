@@ -27,6 +27,7 @@ struct SApplication {
     llc::cid_t TreeNext = llc::CID_INVALID;
     llc::cid_t Exit = llc::CID_INVALID;
     llc::astsc_t<256> StatusText = {};
+    llc::string OutputPreview = {};
     std::thread Worker;
     std::atomic<bool> Running = false;
     std::atomic<llc::err_t> RunResult = -1;
@@ -179,9 +180,9 @@ llc::err_t update(SApplication & app, bool systemRequestedExit) {
         const llc::err_t runResult = app.RunResult;
         const llc::s2_t exitCode = app.ExitCode;
         app.Plan.LastExitCode = exitCode;
-        llc::string output = {};
-        if(0 <= llc::fileToMemory(step.OutputLog, output, 240) && output.size()) {
-            if_fail_fe(llc::controlTextSet(gui, app.Preview, output));
+        app.OutputPreview.clear();
+        if(0 <= llc::fileToMemory(step.OutputLog, app.OutputPreview, 240) && app.OutputPreview.size()) {
+            if_fail_fe(llc::controlTextSet(gui, app.Preview, app.OutputPreview));
         }
         else {
             if_fail_fe(llc::controlTextSet(gui, app.Preview, step.OutputLog));
