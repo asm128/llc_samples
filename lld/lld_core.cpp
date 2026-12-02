@@ -12,6 +12,62 @@
 #include <wordexp.h>
 #endif
 
+static llc::err_t stringArrayLoad(const llc::SJSONReader & reader, llc::u2_t arrayNode, llc::aobj<llc::string> & values) {
+    const llc::err_t count = llc::jsonArraySize(reader, arrayNode);
+    if_true_fe(count < 0);
+    values.clear();
+    for(llc::u2_t i = 0; i < (llc::u2_t)count; ++i) {
+        const llc::err_t node = llc::jsonArrayValueGet(reader, arrayNode, i);
+        if_true_fe(node < 0);
+        llc::vcst_t value = {};
+        if_fail_fe(llc::jsonObjectGetString(reader, (llc::u2_t)node, value));
+        if_fail_fe(values.push_back(llc::string{value}));
+    }
+    return 0;
+}
+
+llc::err_t lld::bundleLoad(llc::vcst_t filename, SBundle & bundle) {
+    llc::SJSONFile document = {};
+    if_fail_fe(llc::jsonFileRead(document, filename));
+    const llc::SJSONReader & reader = document.Reader;
+    llc::vcst_t name = {};
+    if_fail_fe(llc::jsonObjectGetAsString(reader, 0, "name", name));
+    bundle.Name = name;
+    const llc::err_t packagesNode = llc::jsonObjectValueGet(reader, 0, "packages");
+    if_true_fe(packagesNode < 0);
+    const llc::err_t packageCount = llc::jsonArraySize(reader, (llc::u2_t)packagesNode);
+    if_true_fe(packageCount < 0);
+    bundle.Packages.clear();
+    for(llc::u2_t iPackage = 0; iPackage < (llc::u2_t)packageCount; ++iPackage) {
+        const llc::err_t packageNode = llc::jsonArrayValueGet(reader, (llc::u2_t)packagesNode, iPackage);
+        if_true_fe(packageNode < 0);
+        SPackage package = {};
+        if_fail_fe(llc::jsonObjectGetAsString(reader, (llc::u2_t)packageNode, "name", name));
+        package.Name = name;
+        const llc::err_t projectsNode = llc::jsonObjectValueGet(reader, (llc::u2_t)packageNode, "projects");
+        if_true_fe(projectsNode < 0);
+        const llc::err_t projectCount = llc::jsonArraySize(reader, (llc::u2_t)projectsNode);
+        if_true_fe(projectCount < 0);
+        for(llc::u2_t iProject = 0; iProject < (llc::u2_t)projectCount; ++iProject) {
+            const llc::err_t projectNode = llc::jsonArrayValueGet(reader, (llc::u2_t)projectsNode, iProject);
+            if_true_fe(projectNode < 0);
+            SProject project = {};
+            if_fail_fe(llc::jsonObjectGetAsString(reader, (llc::u2_t)projectNode, "name", name));
+            project.Name = name;
+            const llc::err_t filesNode = llc::jsonObjectValueGet(reader, (llc::u2_t)projectNode, "files");
+            if_true_fe(filesNode < 0);
+            if_fail_fe(stringArrayLoad(reader, (llc::u2_t)filesNode, project.Files));
+            const llc::err_t dependenciesNode = llc::jsonObjectValueGet(reader, (llc::u2_t)projectNode, "depends_on");
+            if(0 <= dependenciesNode) {
+                if_fail_fe(stringArrayLoad(reader, (llc::u2_t)dependenciesNode, project.Dependencies));
+            }
+            if_fail_fe(package.Projects.push_back(project));
+        }
+        if_fail_fe(bundle.Packages.push_back(package));
+    }
+    return 0;
+}
+
 llc::err_t lld::planLoad(llc::vcst_t filename, SPlan & plan) {
     llc::SJSONFile document = {};
     if_fail_fe(llc::jsonFileRead(document, filename));

@@ -14,17 +14,24 @@ static constexpr llc::u2_t VISIBLE_STEPS = 12;
 struct SApplication {
     llc::SFramework Framework;
     lld::SPlan Plan;
+    lld::SBundle Bundle;
+    llc::aobj<llc::string> TreeRows = {};
+    llc::u2_t TreeOffset = 0;
+    llc::astcid<VISIBLE_STEPS> FileControls = {};
     llc::astcid<VISIBLE_STEPS> StepControls = {};
     llc::cid_t Title = llc::CID_INVALID;
     llc::cid_t Status = llc::CID_INVALID;
     llc::cid_t Preview = llc::CID_INVALID;
     llc::cid_t Run = llc::CID_INVALID;
+    llc::cid_t TreePrevious = llc::CID_INVALID;
+    llc::cid_t TreeNext = llc::CID_INVALID;
     llc::cid_t Exit = llc::CID_INVALID;
     llc::astsc_t<256> StatusText = {};
     std::thread Worker;
     std::atomic<bool> Running = false;
     std::atomic<llc::err_t> RunResult = -1;
     std::atomic<llc::s2_t> ExitCode = -1;
+    bool BuildRequested = false;
 
     SApplication(llc::SRuntimeValues & runtime) : Framework(runtime, {}) {}
 };
@@ -59,6 +66,40 @@ static llc::err_t stepsRefresh(SApplication & app) {
     return 0;
 }
 
+static llc::err_t filesRefresh(SApplication & app) {
+    llc::SGUI & gui = *app.Framework.GUI;
+    for(llc::u2_t i = 0; i < VISIBLE_STEPS; ++i) {
+        const llc::u2_t row = app.TreeOffset + i;
+        if_fail_fe(llc::controlTextSet(gui, app.FileControls[i], row < app.TreeRows.size() ? llc::vcst_t{app.TreeRows[row]} : llc::vcst_t{}));
+    }
+    return 0;
+}
+
+static llc::err_t treeBuild(SApplication & app) {
+    app.TreeRows.clear();
+    for(const lld::SPackage & package : app.Bundle.Packages) {
+        llc::string row = {};
+        if_fail_fe(llc::append_strings(row, package.Name));
+        if_fail_fe(app.TreeRows.push_back(row));
+        for(const lld::SProject & project : package.Projects) {
+            row.clear();
+            if_fail_fe(llc::append_strings(row, "  ", project.Name));
+            if_fail_fe(app.TreeRows.push_back(row));
+            for(const llc::string & file : project.Files) {
+                row.clear();
+                if_fail_fe(llc::append_strings(row, "    ", file));
+                if_fail_fe(app.TreeRows.push_back(row));
+            }
+            for(const llc::string & dependency : project.Dependencies) {
+                row.clear();
+                if_fail_fe(llc::append_strings(row, "    depends: ", dependency));
+                if_fail_fe(app.TreeRows.push_back(row));
+            }
+        }
+    }
+    return filesRefresh(app);
+}
+
 llc::err_t setup(SApplication & app) {
     llc::SWindow & window = app.Framework.RootWindow;
     window.Size = {1100, 700};
@@ -68,18 +109,29 @@ llc::err_t setup(SApplication & app) {
     llc::SRasterFontManager fonts = {};
     if_fail_fe(llc::rasterFontDefaults(fonts));
     app.Framework.GUI->Fonts = fonts.Fonts;
-    if_fail_fe(controlAdd(app, app.Title, "LLD | DIRECT TOOL STEPS", {{24, 20}, {800, 42}}));
+    if_fail_fe(controlAdd(app, app.Title, "LLD | PROJECT / DEBUG / BUILD", {{24, 20}, {800, 42}}));
     if_fail_fe(controlAdd(app, app.Status, "Loading lld_plan.json", {{24, 76}, {1030, 54}}));
     if_fail_fe(controlAdd(app, app.Preview, "Tool output will appear here", {{24, 580}, {1030, 28}}));
-    if_fail_fe(controlAdd(app, app.Run, "RUN NEXT", {{24, 610}, {180, 52}}));
+    if_fail_fe(controlAdd(app, app.Run, "RUN BUILD", {{24, 610}, {180, 52}}));
     if_fail_fe(controlAdd(app, app.Exit, "EXIT", {{220, 610}, {140, 52}}));
-    for(llc::u2_t i = 0; i < VISIBLE_STEPS; ++i)
-        if_fail_fe(controlAdd(app, app.StepControls[i], "", {{24, (llc::s1_t)(146 + i * 36)}, {1030, 32}}));
+    if_fail_fe(controlAdd(app, app.TreePrevious, "FILES UP", {{24, 540}, {150, 32}}));
+    if_fail_fe(controlAdd(app, app.TreeNext, "FILES DOWN", {{190, 540}, {164, 32}}));
+    for(llc::u2_t i = 0; i < VISIBLE_STEPS; ++i) {
+        if_fail_fe(controlAdd(app, app.FileControls[i], "", {{24, (llc::s1_t)(146 + i * 36)}, {330, 32}}));
+        if_fail_fe(controlAdd(app, app.StepControls[i], "", {{374, (llc::s1_t)(146 + i * 36)}, {680, 32}}));
+    }
+    if(0 > lld::bundleLoad("lld_bundle.json", app.Bundle)) {
+        if_fail_fe(llc::controlTextSet(*app.Framework.GUI, app.FileControls[0], "No valid lld_bundle.json"));
+    }
+    else {
+        if_fail_fe(llc::controlTextSet(*app.Framework.GUI, app.Title, app.Bundle.Name));
+        if_fail_fe(treeBuild(app));
+    }
     if(0 > lld::planLoad("lld_plan.json", app.Plan)) {
         if_fail_fe(statusSet(app, "No valid lld_plan.json in the working directory"));
     }
     else {
-        if_fail_fe(statusSet(app, app.Plan.Steps.size() ? llc::vcst_t{"Ready. Select RUN NEXT to execute one tool."} : llc::vcst_t{"Plan has no steps."}));
+        if_fail_fe(statusSet(app, app.Plan.Steps.size() ? llc::vcst_t{"Ready. Select RUN BUILD to execute the plan."} : llc::vcst_t{"Plan has no steps."}));
         if_fail_fe(stepsRefresh(app));
     }
     return llc::guiUpdateMetrics(*app.Framework.GUI, window.Size, false);
@@ -97,7 +149,17 @@ llc::err_t update(SApplication & app, bool systemRequestedExit) {
     if(frameworkResult) return frameworkResult;
     llc::SGUI & gui = *app.Framework.GUI;
     if(gui.Controls.IsAction(app.Exit)) return llc::APPLICATION_STATE_EXIT;
-    if(gui.Controls.IsAction(app.Run) && !app.Worker.joinable() && app.Plan.NextStep < app.Plan.Steps.size()) {
+    if(gui.Controls.IsAction(app.TreePrevious) && app.TreeOffset) {
+        app.TreeOffset = app.TreeOffset > VISIBLE_STEPS ? app.TreeOffset - VISIBLE_STEPS : 0;
+        if_fail_fe(filesRefresh(app));
+    }
+    if(gui.Controls.IsAction(app.TreeNext) && app.TreeOffset + VISIBLE_STEPS < app.TreeRows.size()) {
+        app.TreeOffset += VISIBLE_STEPS;
+        if_fail_fe(filesRefresh(app));
+    }
+    if(gui.Controls.IsAction(app.Run) && !app.Worker.joinable() && app.Plan.NextStep < app.Plan.Steps.size())
+        app.BuildRequested = true;
+    if(app.BuildRequested && !app.Worker.joinable() && app.Plan.NextStep < app.Plan.Steps.size()) {
         const llc::u2_t stepIndex = app.Plan.NextStep;
         const lld::SStep & step = app.Plan.Steps[stepIndex];
         app.Running = true;
@@ -125,17 +187,20 @@ llc::err_t update(SApplication & app, bool systemRequestedExit) {
             if_fail_fe(llc::controlTextSet(gui, app.Preview, step.OutputLog));
         }
         if(0 > runResult) {
+            app.BuildRequested = false;
             if_fail_fe(statusSet(app, "Tool launch failed. Check tool path and output log."));
         }
         else if(exitCode) {
+            app.BuildRequested = false;
             const llc::err_t length = llc::sprintf_s(app.StatusText.Storage, "Tool failed with exit code %d. Next step is stopped.", exitCode);
             if_fail_fe(length);
             if_fail_fe(statusSet(app, {app.StatusText.Storage, (llc::u2_t)length}));
         }
         else {
             ++app.Plan.NextStep;
+            if(app.Plan.NextStep == app.Plan.Steps.size()) app.BuildRequested = false;
             if_fail_fe(stepsRefresh(app));
-            if_fail_fe(statusSet(app, app.Plan.NextStep == app.Plan.Steps.size() ? llc::vcst_t{"All steps succeeded."} : llc::vcst_t{"Step succeeded. Run the next tool."}));
+            if_fail_fe(statusSet(app, app.Plan.NextStep == app.Plan.Steps.size() ? llc::vcst_t{"All steps succeeded."} : llc::vcst_t{"Step succeeded. Starting the next tool."}));
         }
     }
     llc::sleep(1);

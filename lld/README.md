@@ -1,8 +1,21 @@
 # LLD
 
-`lld` is a separate GUI application. It reads `lld_plan.json` from its working directory and runs one tool per **RUN NEXT** action. A step must finish with exit code 0 before the next step becomes available. The window shows the current step, its exit status, and the beginning of its output log. `llc_ide` is unchanged.
+`lld` is a separate GUI application. It reads `lld_bundle.json` for the bundle/package/project tree and file list, and currently reads `lld_plan.json` for execution. Select **RUN BUILD** in the window to run the complete plan. Each step must finish with exit code 0 before the next tool starts; a failed step stops the build. The window shows the tree, current step, exit status, and beginning of its output log. `llc_ide` is unchanged.
 
-The plan is an ordered array of direct tool invocations:
+The bundle document contains no tool or command arguments. Packages contain projects; a project dependency names the package and project it requires:
+
+```json
+{
+  "name": "bundle",
+  "packages": [
+    {"name": "pkg 1", "projects": [{"name": "prj 1", "files": ["one.cpp"]}]},
+    {"name": "pkg 2", "projects": [{"name": "prj a", "files": ["a.cpp"]}]},
+    {"name": "pkg 3", "projects": [{"name": "prj 2", "files": ["app.cpp"], "depends_on": ["pkg 2.prj a"]}]}
+  ]
+}
+```
+
+The current execution plan is an ordered array of direct tool invocations. It is a temporary execution input; compiler selection and shared/common/Debug/Release arguments have not yet been moved into IDE settings:
 
 ```json
 {

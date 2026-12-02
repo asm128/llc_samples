@@ -3,6 +3,10 @@
 #include <cstdio>
 
 int main() {
+    lld::SBundle bundle = {};
+    if(0 > lld::bundleLoad("lld_bundle.json", bundle) || 0 == bundle.Name.size() || 3 != bundle.Packages.size()
+        || 2 != bundle.Packages[1].Projects.size() || 1 != bundle.Packages[2].Projects[1].Dependencies.size())
+        return 5;
     lld::SPlan plan = {};
     if(0 > lld::planLoad("lld_plan.json", plan) || 2 != plan.Steps.size())
         return 1;
