@@ -168,10 +168,7 @@ sttc ::llc::err_t sampleGUIViewportCreate(SSampleGUIViewport & app, ::llc::u0_t 
 	rtrn ::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl);
 }
 
-sttc ::llc::err_t sampleGUIViewportFold(SSampleGUIViewport & app, ::llc::u0_t iViewport) {
-	if_true_fe(iViewport >= app.Viewports.size());
-	rtrn ::llc::viewportFold(app.GUI, app.Viewports[iViewport]);
-}
+
 
 sttc ::llc::err_t sampleGUIViewportPerformanceUpdate(SSampleGUIViewport & app, double secondsLastFrame) {
 	if(secondsLastFrame <= 0)
@@ -481,7 +478,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		::sampleGUIControlThemeApply(app.GUI, app.Keyboard.Characters[iCharacter].IdControl, 2);
 	for(::llc::u2_t iCommand = 0; iCommand < app.Keyboard.Commands.size(); ++iCommand)
 		::sampleGUIControlThemeApply(app.GUI, app.Keyboard.Commands[iCommand].IdControl, 2);
-	app.Editor.IdKeyboard = ::llc::controlCreateChild(app.GUI, app.Viewports[1].IdControl);
+	app.Editor.IdKeyboard = ::llc::controlCreateChild(app.GUI, app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET]);
 	if_true_fe(app.Editor.IdKeyboard < 0);
 	app.GUI.Controls.Placement[app.Editor.IdKeyboard].Area = {{18, 18}, {100, 24}};
 	app.GUI.Controls.Placement[app.Editor.IdKeyboard].Align = ::llc::ALIGN_BOTTOM_RIGHT;
@@ -596,7 +593,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 			hoveredViewport = iViewport;
 	}
 	if(doubleClick && hoveredViewport < app.Viewports.size())
-		if_fail_fe(::sampleGUIViewportFold(app, (::llc::u0_t)hoveredViewport));
+		if_fail_fe(::llc::viewportFold(app.GUI, app.Viewports[hoveredViewport]));
 	cnst ::llc::s2_t wheel = app.Window.Input->MouseCurrent.Deltas.z;
 	if(wheel) {
 		cnst ::llc::cid_t idFolder = app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TARGET];

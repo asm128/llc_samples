@@ -214,27 +214,11 @@ sttc ::llc::err_t sampleGUIViewportCreate(SSampleGUIViewport & app, ::llc::u0_t 
 	if_fail_fe(viewportControls.for_each([&app, iViewport](cnst ::llc::cid_t & id) -> ::llc::err_t { ::sampleGUIControlThemeApply(app.GUI, id, iViewport); rtrn 0; }));
 	::llc::view<::llc::cid_t> actions = app.ViewportActions[iViewport];
 	if_fail_fe(actions.for_each([&app, iViewport](cnst ::llc::cid_t & id) -> ::llc::err_t { ::sampleGUIControlThemeApply(app.GUI, id, iViewport); rtrn 0; }));
-	app.UnfoldedSize[iViewport] = area.Size;
+	app.Viewports[iViewport].UnfoldedSize = area.Size;
 	rtrn ::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl);
 }
 
-sttc ::llc::err_t sampleGUIViewportFold(SSampleGUIViewport & app, ::llc::u0_t iViewport) {
-	if_true_fe(iViewport >= app.Viewports.size());
-	::llc::SViewport & viewport = app.Viewports[iViewport];
-	::llc::SControlPlacement & root = app.GUI.Controls.Placement[viewport.IdControl];
-	cnst ::llc::cid_t idClient = viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	if(app.Folded[iViewport]) {
-		root.Area.Size = app.UnfoldedSize[iViewport];
-		app.GUI.Controls.SetHidden(idClient, false);
-	}
-	else {
-		app.UnfoldedSize[iViewport] = root.Area.Size;
-		root.Area.Size.y = 30;
-		app.GUI.Controls.SetHidden(idClient, true);
-	}
-	app.Folded[iViewport] = false == app.Folded[iViewport];
-	rtrn ::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl);
-}
+
 
 sttc ::llc::err_t sampleGUIViewportPerformanceUpdate(SSampleGUIViewport & app, double secondsLastFrame) {
 	if(secondsLastFrame <= 0)
@@ -2063,7 +2047,7 @@ sttc ::llc::err_t fileIndexSearchSharded(SFileSearchWork & work) {
 			cnst ::llc::n2s1_t delta = {(::llc::s1_t)app.Window.Input->MouseCurrent.Deltas.x, (::llc::s1_t)app.Window.Input->MouseCurrent.Deltas.y};
 			app.GUI.Controls.Placement[viewport.IdControl].Area.Size += delta;
 			app.GUI.Controls.Placement[viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET]].Area.Size += delta;
-			app.UnfoldedSize[iViewport] = app.GUI.Controls.Placement[viewport.IdControl].Area.Size;
+			app.Viewports[iViewport].UnfoldedSize = app.GUI.Controls.Placement[viewport.IdControl].Area.Size;
 			if_fail_fe(::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl));
 		}
 		if(app.GUI.Controls.IsHovered(idTitle))
@@ -2071,7 +2055,7 @@ sttc ::llc::err_t fileIndexSearchSharded(SFileSearchWork & work) {
 		rtrn 0;
 	}));
 	if(doubleClick && hoveredViewport < app.Viewports.size())
-		if_fail_fe(::sampleGUIViewportFold(app, (::llc::u0_t)hoveredViewport));
+		if_fail_fe(::llc::viewportFold(app.GUI, app.Viewports[hoveredViewport]));
 	cnst ::llc::s2_t wheel = app.Window.Input->MouseCurrent.Deltas.z;
 	if(wheel) {
 		cnst ::llc::cid_t idFolder = app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
