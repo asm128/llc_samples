@@ -53,6 +53,7 @@
   </Project>
   <Project Path="lld/lld.vcxproj" Id="e116d76b-034e-456c-a96b-d06c6477664c">
     <BuildDependency Project="../llc/llc/llc.vcxproj" />
+    <BuildDependency Project="../llc/llc_engine/llc_engine.vcxproj" />
   </Project>
   <Project Path="lld/lld_core_test.vcxproj" Id="8f202c51-cd8f-4196-a501-1e156c6f2922">
     <BuildDependency Project="../llc/llc/llc.vcxproj" />

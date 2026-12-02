@@ -1,4 +1,5 @@
 #include "lld_core.h"
+#include "llc_ide.h"
 #include "llc_app_impl.h"
 #include "llc_cstring.h"
 #include "llc_file.h"
@@ -13,6 +14,9 @@ static constexpr llc::u2_t VISIBLE_STEPS = 12;
 
 struct SApplication {
     llc::SFramework Framework;
+    SSampleGUIViewport Browser;
+    llc::img8bgra ClientImages[SAMPLE_GUI_VIEWPORT_COUNT] = {};
+    llc::u2_t FrameIndex = 0;
     lld::SPlan Plan;
     lld::SBundle Bundle;
     llc::aobj<llc::string> TreeRows = {};
@@ -34,13 +38,16 @@ struct SApplication {
     std::atomic<llc::s2_t> ExitCode = -1;
     bool BuildRequested = false;
 
-    SApplication(llc::SRuntimeValues & runtime) : Framework(runtime, {}) {}
+    SApplication(llc::SRuntimeValues & runtime) : Framework(runtime, {}), Browser(Framework.RootWindow, *Framework.GUI) {
+        if_fail_e(llc::rasterFontDefaults(Browser.Engine.Scene->Graphics->Fonts));
+    }
 };
 
 static llc::err_t controlAdd(SApplication & app, llc::cid_t & id, llc::vcst_t label, llc::rect2s1_t area) {
     id = llc::controlCreate(*app.Framework.GUI);
     if_true_fe(id < 0);
     llc::SGUI & gui = *app.Framework.GUI;
+    gui.Controls.Draw[id].UseNewPalettes = true;
     gui.Controls.Placement[id].Area = area;
     gui.Controls.Placement[id].Border = {2, 2, 2, 2};
     gui.Controls.Placement[id].Margin = {2, 2, 2, 2};
@@ -103,23 +110,24 @@ static llc::err_t treeBuild(SApplication & app) {
 
 llc::err_t setup(SApplication & app) {
     llc::SWindow & window = app.Framework.RootWindow;
-    window.Size = {1100, 700};
+    window.Size = {1920, 900};
     if_null_ve(-1, window.BackBuffer.create());
     if_fail_fe(window.BackBuffer->resize(window.Size.u2()));
     if_fail_fe(llc::mainWindowCreate(window, app.Framework.RuntimeValues.PlatformDetail, window.Input));
+    if_fail_fe(sampleGUIViewportSetup(app.Browser));
     llc::SRasterFontManager fonts = {};
     if_fail_fe(llc::rasterFontDefaults(fonts));
     app.Framework.GUI->Fonts = fonts.Fonts;
-    if_fail_fe(controlAdd(app, app.Title, "LLD | PROJECT / DEBUG / BUILD", {{24, 20}, {800, 42}}));
-    if_fail_fe(controlAdd(app, app.Status, "Loading lld_plan.json", {{24, 76}, {1030, 54}}));
-    if_fail_fe(controlAdd(app, app.Preview, "Tool output will appear here", {{24, 580}, {1030, 28}}));
-    if_fail_fe(controlAdd(app, app.Run, "RUN BUILD", {{24, 610}, {180, 52}}));
-    if_fail_fe(controlAdd(app, app.Exit, "EXIT", {{220, 610}, {140, 52}}));
-    if_fail_fe(controlAdd(app, app.TreePrevious, "FILES UP", {{24, 540}, {150, 32}}));
-    if_fail_fe(controlAdd(app, app.TreeNext, "FILES DOWN", {{190, 540}, {164, 32}}));
+    if_fail_fe(controlAdd(app, app.Title, "LLD | PROJECT / DEBUG / BUILD", {{1280, 20}, {600, 42}}));
+    if_fail_fe(controlAdd(app, app.Status, "Loading lld_plan.json", {{1280, 76}, {600, 54}}));
+    if_fail_fe(controlAdd(app, app.Preview, "Tool output will appear here", {{24, 740}, {1230, 40}}));
+    if_fail_fe(controlAdd(app, app.Run, "RUN BUILD", {{1280, 620}, {180, 52}}));
+    if_fail_fe(controlAdd(app, app.Exit, "EXIT", {{1480, 620}, {140, 52}}));
+    if_fail_fe(controlAdd(app, app.TreePrevious, "FILES UP", {{1280, 580}, {135, 32}}));
+    if_fail_fe(controlAdd(app, app.TreeNext, "FILES DOWN", {{1430, 580}, {150, 32}}));
     for(llc::u2_t i = 0; i < VISIBLE_STEPS; ++i) {
-        if_fail_fe(controlAdd(app, app.FileControls[i], "", {{24, (llc::s1_t)(146 + i * 36)}, {330, 32}}));
-        if_fail_fe(controlAdd(app, app.StepControls[i], "", {{374, (llc::s1_t)(146 + i * 36)}, {680, 32}}));
+        if_fail_fe(controlAdd(app, app.FileControls[i], "", {{1280, (llc::s1_t)(146 + i * 36)}, {280, 32}}));
+        if_fail_fe(controlAdd(app, app.StepControls[i], "", {{1580, (llc::s1_t)(146 + i * 36)}, {300, 32}}));
     }
     if(0 > lld::bundleLoad("lld_bundle.json", app.Bundle)) {
         if_fail_fe(llc::controlTextSet(*app.Framework.GUI, app.FileControls[0], "No valid lld_bundle.json"));
@@ -148,6 +156,8 @@ llc::err_t update(SApplication & app, bool systemRequestedExit) {
         return llc::APPLICATION_STATE_EXIT;
     const llc::err_t frameworkResult = llc::updateFramework(app.Framework);
     if(frameworkResult) return frameworkResult;
+    const llc::err_t browserResult = sampleGUIViewportUpdate(app.Browser, false, app.Framework.FrameInfo.Seconds.LastFrame);
+    if(browserResult) return browserResult;
     llc::SGUI & gui = *app.Framework.GUI;
     if(gui.Controls.IsAction(app.Exit)) return llc::APPLICATION_STATE_EXIT;
     if(gui.Controls.IsAction(app.TreePrevious) && app.TreeOffset) {
@@ -212,8 +222,7 @@ llc::err_t draw(SApplication & app) {
     llc::SWindow & window = app.Framework.RootWindow;
     if(window.NoDraw) return 0;
     if_fail_fe(window.BackBuffer->resize(window.Size.u2()));
-    if_fail_fe(window.BackBuffer->Color.View.fill(llc::SColorBGRA{20, 20, 24}));
-    return llc::guiDraw(*app.Framework.GUI, window.BackBuffer->Color.View);
+    return sampleGUIViewportDraw(app.Browser, app.ClientImages, app.FrameIndex++, window.BackBuffer->Color.View);
 }
 
 LLC_DEFINE_APPLICATION_ENTRY_POINT(SApplication, "LLD")

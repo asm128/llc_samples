@@ -2,6 +2,8 @@
 
 `lld` is a separate GUI application. It reads `lld_bundle.json` for the bundle/package/project tree and file list, and currently reads `lld_plan.json` for execution. Select **RUN BUILD** in the window to run the complete plan. Each step must finish with exit code 0 before the next tool starts; a failed step stops the build. The window shows the tree, current step, exit status, and beginning of its output log. `llc_ide` is unchanged.
 
+The left browser and file-content view come from the verified `llc_ide` file-action implementation at `llc_samples` commit `e234cc1c8926548792cba9efff73a2cb414b7749`. Browse folders, select a configuration `.json` file, and use its **O** action to open it in the file-content viewport. This copied browser is compiled into `lld`; the source `llc_ide` project is unchanged.
+
 The bundle document contains no tool or command arguments. Packages contain projects; a project dependency names the package and project it requires:
 
 ```json
