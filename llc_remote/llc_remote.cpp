@@ -704,7 +704,7 @@ sttc ::llc::err_t consoleControlsSetup(SApplication & app) {
 sttc void consoleBrokerThread(void * workReference) {
 	::llc::pobj<SConsoleWork> work = {};
 	work.set_ref((::llc::gref<SConsoleWork>*)workReference);
-	cnst ::llc::err_t result = ::llc::processBrokerRun(work->Job);
+	cnst ::llc::err_t result = ::llc::processBrokerRun(*work->Broker, work->Job);
 	llc_sync_exchange(work->Status, ::llc::failed(result) ? -1 : 1);
 }
 
@@ -712,20 +712,21 @@ sttc ::llc::err_t consoleBrokerRun(SApplication & app, ::llc::vcst_t command) {
 	if(app.PendingConsole)
 		rtrn ::consoleWrite(app, "Previous command is still running.");
 	if_null_fe(app.PendingConsole.create());
-	::llc::SProcessBrokerJob & job = app.PendingConsole->Job;
-	job.CommandLineApp = app.ProcessBroker.CommandLineApp;
-	job.CommandLine = app.ProcessBroker.CommandLine;
+	app.PendingConsole->Broker = &app.ProcessBroker;
 	::llc::aobj<::llc::vcst_t> environmentViews = {};
 	if_fail_fe(::llc::viewsFromEnvp(environmentViews, environ));
 	::llc::as0_t environment = {};
 	if_fail_fe(::llc::environmentBlock(environment, environmentViews));
-	if_fail_fe(job.Request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)environment.begin(), environment.size()}));
-	if_fail_fe(job.Request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)command.begin(), command.size()}));
+	::llc::au0_t request;
+	if_fail_fe(request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)environment.begin(), environment.size()}));
+	if_fail_fe(request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)command.begin(), command.size()}));
 	stxp char tail[] = "\r\nexit\r\n";
-	if_fail_fe(job.Request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)tail, ::llc::size(tail) - 1}));
+	if_fail_fe(request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)tail, ::llc::size(tail) - 1}));
+	if_fail_fe(app.PendingConsole->Job = ::llc::processBrokerCreate(app.ProcessBroker, request, app.ProcessBroker.CommandLineApp, app.ProcessBroker.CommandLine));
 	::llc::gref<SConsoleWork> * workReference = ::llc::ref_acquire(*&app.PendingConsole);
 	if((::llc::uP_t)-1L == ::_beginthread(::consoleBrokerThread, 0, workReference)) {
 		if_fail_fe(::llc::ref_release(&workReference));
+		if_fail_fe(::llc::processBrokerClose(app.ProcessBroker, app.PendingConsole->Job));
 		if_fail_fe(app.PendingConsole.clear());
 		rtrn ::consoleWrite(app, "Process launch failed.");
 	}
@@ -740,9 +741,12 @@ sttc ::llc::err_t consoleUpdate(SApplication & app) {
 	if(status) {
 		::llc::pobj<SConsoleWork> completed = app.PendingConsole;
 		if_fail_fe(app.PendingConsole.clear());
-		if_fail_fe(::consoleOutputAppend(app, completed->Job.Response));
-		if(completed->Job.ErrorOutput.size())
-			warning_printf("Process error: %.*s", (int)completed->Job.ErrorOutput.size(), completed->Job.ErrorOutput.begin());
+		::llc::vcu0_t response, errorOutput;
+		if_fail_fe(::llc::processBrokerRead(app.ProcessBroker, completed->Job, response, errorOutput));
+		if_fail_fe(::consoleOutputAppend(app, response));
+		if(errorOutput.size())
+			warning_printf("Process error: %.*s", (int)errorOutput.size(), errorOutput.begin());
+		if_fail_fe(::llc::processBrokerClose(app.ProcessBroker, completed->Job));
 		if(status < 0)
 			if_fail_fe(::consoleWrite(app, "Process launch failed."));
 	}
