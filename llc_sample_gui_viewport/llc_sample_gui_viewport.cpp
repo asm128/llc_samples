@@ -240,23 +240,11 @@ sttc ::llc::err_t sampleGUIViewportPerformanceUpdate(SSampleGUIViewport & app, d
 		::llc::SViewport & viewport = app.Viewports[iViewport];
 		cnst ::llc::cid_t idTitle = viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE];
 		cnst ::llc::cid_t idClose = viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE];
-		cnst ::llc::cid_t idResize = viewport.IdControls[::llc::VIEWPORT_CONTROL_RESIZE_BOTTOM_RIGHT];
 		if(::sampleGUIViewportPressed(app, viewport))
 			if_fail_fe(::sampleGUIViewportActivate(app, iViewport));
 		if(app.GUI.Controls.IsAction(idClose))
 			app.GUI.Controls.SetHidden(viewport.IdControl, true);
-		if(app.GUI.Controls.IsPressed(idTitle) && (app.Window.Input->MouseCurrent.Deltas.x || app.Window.Input->MouseCurrent.Deltas.y)) {
-			cnst ::llc::n2s1_t delta = {(::llc::s1_t)app.Window.Input->MouseCurrent.Deltas.x, (::llc::s1_t)app.Window.Input->MouseCurrent.Deltas.y};
-			app.GUI.Controls.Placement[viewport.IdControl].Area.Offset += delta;
-			if_fail_fe(::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl));
-		}
-		if(app.GUI.Controls.IsPressed(idResize) && (app.Window.Input->MouseCurrent.Deltas.x || app.Window.Input->MouseCurrent.Deltas.y)) {
-			cnst ::llc::n2s1_t delta = {(::llc::s1_t)app.Window.Input->MouseCurrent.Deltas.x, (::llc::s1_t)app.Window.Input->MouseCurrent.Deltas.y};
-			app.GUI.Controls.Placement[viewport.IdControl].Area.Size += delta;
-			app.GUI.Controls.Placement[viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET]].Area.Size += delta;
-			app.Viewports[iViewport].UnfoldedSize = app.GUI.Controls.Placement[viewport.IdControl].Area.Size;
-			if_fail_fe(::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl));
-		}
+		if_fail_fe(::llc::viewportUpdate(app.GUI, *app.Window.Input, viewport));
 		if(app.GUI.Controls.IsHovered(idTitle))
 			hoveredViewport = iViewport;
 	}
