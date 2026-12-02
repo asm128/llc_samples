@@ -1,4 +1,4 @@
-#include "llc_sample_gui_components.h"
+#include "application.h"
 
 #include "llc_app_impl.h"
 #include "llc_apod_serialize.h"
@@ -8,6 +8,10 @@
 #include "llc_system_key.h"
 
 #include <limits.h>
+
+#define LLC_SAMPLE_GUI_COMPONENTS_TITLE "LLC GUI components"
+
+LLC_DEFINE_APPLICATION_ENTRY_POINT(SApplication, LLC_SAMPLE_GUI_COMPONENTS_TITLE)
 
 stxp ::llc::u0_t SAMPLE_GUI_THEME_COUNT = 3;
 stxp ::llc::u0_t PALETTE_SHADE_COUNT = 16;
@@ -248,12 +252,11 @@ static_assert(::sampleDragDelta(::llc::ALIGN_TOP_RIGHT   , {3, 5}) == ::llc::n2s
 static_assert(::sampleDragDelta(::llc::ALIGN_CENTER      , {3, 5}) == ::llc::n2s1_t{ 3,  5});
 static_assert(::sampleDragDelta(::llc::ALIGN_BOTTOM_LEFT , {3, 5}) == ::llc::n2s1_t{ 3, -5});
 
-sttc ::llc::err_t sampleVirtualKeyboardUpdate(SSampleGUIComponents & app, bool & dragCanceled) {
+sttc ::llc::err_t sampleVirtualKeyboardUpdate(SApplication & app, ::llc::SGUI & gui, cnst ::llc::SInput & input, bool & dragCanceled) {
 	dragCanceled = false;
-	cnst ::llc::SInput & input = *app.Window.Input;
 	cnst ::llc::cid_t idKeyboard = app.InputBox.VirtualKeyboard.IdRoot;
 	cnst ::llc::cid_t idInputBox = app.InputBox.IdRoot;
-	::llc::SControlPlacement & placement = app.GUI.Controls.Placement[idInputBox];
+	::llc::SControlPlacement & placement = gui.Controls.Placement[idInputBox];
 	if(input.ButtonUp(0)) {
 		app.InputBoxDragging = false;
 		app.InputBoxDragCanceled = false;
@@ -263,19 +266,19 @@ sttc ::llc::err_t sampleVirtualKeyboardUpdate(SSampleGUIComponents & app, bool &
 		app.InputBoxDragging = false;
 		app.InputBoxDragCanceled = true;
 		dragCanceled = true;
-		rtrn ::llc::controlMetricsInvalidate(app.GUI, idInputBox);
+		rtrn ::llc::controlMetricsInvalidate(gui, idInputBox);
 	}
-	if(false == app.InputBoxDragging && false == app.InputBoxDragCanceled && input.MouseCurrent.ButtonState[0] && app.GUI.Controls.IsPressed(idKeyboard)) {
+	if(false == app.InputBoxDragging && false == app.InputBoxDragCanceled && input.MouseCurrent.ButtonState[0] && gui.Controls.IsPressed(idKeyboard)) {
 		app.InputBoxDragOrigin = placement.Area.Offset;
 		app.InputBoxDragging = true;
 	}
 	if(false == app.InputBoxDragging || (0 == input.MouseCurrent.Deltas.x && 0 == input.MouseCurrent.Deltas.y))
 		rtrn 0;
-	cnst ::llc::n2f3_t scale = app.GUI.Zoom.DPI * app.GUI.Zoom.ZoomLevel;
+	cnst ::llc::n2f3_t scale = gui.Zoom.DPI * gui.Zoom.ZoomLevel;
 	if_zero_fef(scale.x && scale.y, "Invalid GUI scale:{%f, %f}.", scale.x, scale.y);
 	cnst ::llc::n2s1_t delta = ::sampleDragDelta(placement.Align, ::llc::n2s2_t{input.MouseCurrent.Deltas.x, input.MouseCurrent.Deltas.y}.f3().GetScaled(1.0 / scale.x, 1.0 / scale.y).s1());
 	placement.Area.Offset += delta;
-	rtrn ::llc::controlMetricsInvalidate(app.GUI, idInputBox);
+	rtrn ::llc::controlMetricsInvalidate(gui, idInputBox);
 }
 
 sttc ::llc::err_t sampleGUIComponentsDoubleClick(cnst ::llc::TQueueSystemEvent & events, bool & doubleClick) {
@@ -298,17 +301,17 @@ sttc ::llc::err_t sampleGUIComponentsDoubleClick(cnst ::llc::TQueueSystemEvent &
 	rtrn 0;
 }
 
-sttc bool sampleGUIComponentsPressed(cnst SSampleGUIComponents & app, cnst ::llc::SViewport & viewport) nxpt {
-	rtrn app.GUI.Controls.IsPressed(viewport.IdControl)
-		|| app.GUI.Controls.IsPressed(viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE])
-		|| app.GUI.Controls.IsPressed(viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET])
+sttc bool sampleGUIComponentsPressed(cnst ::llc::SGUI & gui, cnst ::llc::SViewport & viewport) nxpt {
+	rtrn gui.Controls.IsPressed(viewport.IdControl)
+		|| gui.Controls.IsPressed(viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE])
+		|| gui.Controls.IsPressed(viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET])
 		;
 }
 
-sttc ::llc::err_t sampleGUIComponentsActivate(SSampleGUIComponents & app, ::llc::u0_t iViewport) {
+sttc ::llc::err_t sampleGUIComponentsActivate(SApplication & app, ::llc::SGUI & gui, ::llc::u0_t iViewport) {
 	if_true_fe(iViewport >= app.Viewports.size());
 	cnst ::llc::cid_t idRoot = app.Viewports[iViewport].IdControl;
-	::llc::acid & desktopChildren = app.GUI.Controls.Children[app.Desktop];
+	::llc::acid & desktopChildren = gui.Controls.Children[app.Desktop];
 	if(0 == desktopChildren.size() || desktopChildren[desktopChildren.size() - 1] != idRoot) {
 		cnst ::llc::err_t iChild = desktopChildren.find(idRoot);
 		if(iChild >= 0)
@@ -317,8 +320,8 @@ sttc ::llc::err_t sampleGUIComponentsActivate(SSampleGUIComponents & app, ::llc:
 	}
 	for(::llc::u0_t iOther = 0; iOther < app.Viewports.size(); ++iOther) {
 		cnst bool active = iOther == iViewport;
-		app.GUI.Controls.SetSelected(app.Viewports[iOther].IdControl, active);
-		app.GUI.Controls.SetSelected(app.Viewports[iOther].IdControls[::llc::VIEWPORT_CONTROL_TITLE], active);
+		gui.Controls.SetSelected(app.Viewports[iOther].IdControl, active);
+		gui.Controls.SetSelected(app.Viewports[iOther].IdControls[::llc::VIEWPORT_CONTROL_TITLE], active);
 	}
 	rtrn 0;
 }
@@ -336,75 +339,75 @@ sttc void sampleGUIComponentsImageUpdate(::llc::img8bgra & image, ::llc::u0_t th
 	}
 }
 
-sttc ::llc::err_t sampleGUIComponentsCreate(SSampleGUIComponents & app, ::llc::u0_t iViewport, ::llc::vcst_t title, cnst ::llc::rect2s1_t & area) {
+sttc ::llc::err_t sampleGUIComponentsCreate(SApplication & app, ::llc::SGUI & gui, ::llc::u0_t iViewport, ::llc::vcst_t title, cnst ::llc::rect2s1_t & area) {
 	if_true_fe(iViewport >= app.Viewports.size());
 	::llc::SViewport & viewport = app.Viewports[iViewport];
-	if_fail_fe(::llc::viewportInitialize(app.GUI, viewport));
-	if_fail_fe(::llc::controlSetParent(app.GUI, viewport.IdControl, app.Desktop));
-	::llc::SControlPlacement & root = app.GUI.Controls.Placement[viewport.IdControl];
+	if_fail_fe(::llc::viewportInitialize(gui, viewport));
+	if_fail_fe(::llc::controlSetParent(gui, viewport.IdControl, app.Desktop));
+	::llc::SControlPlacement & root = gui.Controls.Placement[viewport.IdControl];
 	root.Area = area;
 	root.Border = {3, 3, 3, 3};
 	root.Margin = {1, 1, 1, 1};
 	cnst ::llc::cid_t idTitle = viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE];
 	cnst ::llc::cid_t idClient = viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	app.GUI.Controls.Text[idTitle].Text = title;
-	app.GUI.Controls.Text[idTitle].FontSelected = 2;
-	app.GUI.Controls.Placement[idTitle].Border = {2, 2, 2, 2};
-	app.GUI.Controls.Placement[idClient].Area.Size = {(::llc::s1_t)(area.Size.x - 8), (::llc::s1_t)(area.Size.y - 32)};
-	app.GUI.Controls.Placement[idClient].Border = {1, 1, 1, 1};
-	::sampleGUIControlThemeApply(app.GUI, viewport.IdControl, iViewport);
+	gui.Controls.Text[idTitle].Text = title;
+	gui.Controls.Text[idTitle].FontSelected = 2;
+	gui.Controls.Placement[idTitle].Border = {2, 2, 2, 2};
+	gui.Controls.Placement[idClient].Area.Size = {(::llc::s1_t)(area.Size.x - 8), (::llc::s1_t)(area.Size.y - 32)};
+	gui.Controls.Placement[idClient].Border = {1, 1, 1, 1};
+	::sampleGUIControlThemeApply(gui, viewport.IdControl, iViewport);
 	for(::llc::u0_t iControl = 0; iControl < viewport.IdControls.size(); ++iControl)
-		::sampleGUIControlThemeApply(app.GUI, viewport.IdControls[iControl], iViewport);
+		::sampleGUIControlThemeApply(gui, viewport.IdControls[iControl], iViewport);
 	app.UnfoldedSize[iViewport] = area.Size;
-	rtrn ::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl);
+	rtrn ::llc::controlMetricsInvalidate(gui, viewport.IdControl);
 }
 
-sttc ::llc::err_t sampleGUIComponentsFold(SSampleGUIComponents & app, ::llc::u0_t iViewport) {
+sttc ::llc::err_t sampleGUIComponentsFold(SApplication & app, ::llc::SGUI & gui, ::llc::u0_t iViewport) {
 	if_true_fe(iViewport >= app.Viewports.size());
 	::llc::SViewport & viewport = app.Viewports[iViewport];
-	::llc::SControlPlacement & root = app.GUI.Controls.Placement[viewport.IdControl];
+	::llc::SControlPlacement & root = gui.Controls.Placement[viewport.IdControl];
 	cnst ::llc::cid_t idClient = viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
 	if(app.Folded[iViewport]) {
 		root.Area.Size = app.UnfoldedSize[iViewport];
-		app.GUI.Controls.SetHidden(idClient, false);
+		gui.Controls.SetHidden(idClient, false);
 	}
 	else {
 		app.UnfoldedSize[iViewport] = root.Area.Size;
 		root.Area.Size.y = 30;
-		app.GUI.Controls.SetHidden(idClient, true);
+		gui.Controls.SetHidden(idClient, true);
 	}
 	app.Folded[iViewport] = false == app.Folded[iViewport];
-	rtrn ::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl);
+	rtrn ::llc::controlMetricsInvalidate(gui, viewport.IdControl);
 }
 
-sttc ::llc::err_t sampleGUIComponentsPerformanceUpdate(SSampleGUIComponents & app, double secondsLastFrame) {
+sttc ::llc::err_t sampleGUIComponentsPerformanceUpdate(SApplication & app, ::llc::SGUI & gui, double secondsLastFrame) {
 	if(secondsLastFrame <= 0)
 		rtrn 0;
 	cnst ::llc::err_t textLength = ::llc::sprintf_s(app.PerformanceText.Storage, "FPS %.2f    Frame %.2f ms", 1.0 / secondsLastFrame, secondsLastFrame * 1000.0);
 	if_fail_fe(textLength);
-	app.GUI.Controls.Text[app.Performance].Text = {app.PerformanceText.Storage, (::llc::u2_t)textLength};
-	app.GUI.Controls.SetUpdated(app.Performance, false);
+	gui.Controls.Text[app.Performance].Text = {app.PerformanceText.Storage, (::llc::u2_t)textLength};
+	gui.Controls.SetUpdated(app.Performance, false);
 	rtrn 0;
 }
 
-sttc ::llc::cid_t sampleGUIComponentsControlCreate(SSampleGUIComponents & app, ::llc::vcst_t text, cnst ::llc::rect2s1_t & area) {
-	cnst ::llc::cid_t idControl = ::llc::controlCreateChild(app.GUI, app.ComponentsPanel);
+sttc ::llc::cid_t sampleGUIComponentsControlCreate(SApplication & app, ::llc::SGUI & gui, ::llc::vcst_t text, cnst ::llc::rect2s1_t & area) {
+	cnst ::llc::cid_t idControl = ::llc::controlCreateChild(gui, app.ComponentsPanel);
 	if(idControl < 0)
 		rtrn idControl;
-	::llc::SControlPlacement & placement = app.GUI.Controls.Placement[idControl];
+	::llc::SControlPlacement & placement = gui.Controls.Placement[idControl];
 	placement.Area = area;
 	placement.Margin = {1, 1, 1, 1};
 	placement.Border = {2, 2, 2, 2};
-	app.GUI.Controls.Text[idControl].Align = ::llc::ALIGN_CENTER;
-	app.GUI.Controls.Text[idControl].FontSelected = 2;
-	if(::llc::failed(::llc::controlTextSet(app.GUI, idControl, text))) {
-		::llc::controlDelete(app.GUI, idControl);
+	gui.Controls.Text[idControl].Align = ::llc::ALIGN_CENTER;
+	gui.Controls.Text[idControl].FontSelected = 2;
+	if(::llc::failed(::llc::controlTextSet(gui, idControl, text))) {
+		::llc::controlDelete(gui, idControl);
 		rtrn -1;
 	}
 	rtrn idControl;
 }
 
-sttc ::llc::err_t sampleGUIComponentsKeyboardAppend(SSampleGUIComponents & app) {
+sttc ::llc::err_t sampleGUIComponentsKeyboardAppend(SApplication & app) {
 	if_fail_fe(app.ControlsKeyboard.push_back(app.CheckBox.IdControl));
 	if_fail_fe(app.ControlsKeyboard.push_back(app.SliderHorizontal.IdRoot));
 	if_fail_fe(app.ControlsKeyboard.push_back(app.SliderVertical.IdRoot));
@@ -416,182 +419,171 @@ sttc ::llc::err_t sampleGUIComponentsKeyboardAppend(SSampleGUIComponents & app) 
 	rtrn app.ControlsKeyboard.push_back(app.ControlExit);
 }
 
-sttc void sampleGUIComponentsThemeApply(SSampleGUIComponents & app) nxpt {
-	::sampleGUIControlThemeApply(app.GUI, app.CheckBox.IdControl, 0);
-	::sampleGUIControlThemeApply(app.GUI, app.SliderHorizontal.IdRoot, 1);
-	::sampleGUIControlThemeApply(app.GUI, app.SliderHorizontal.IdThumb, 1);
-	::sampleGUIControlThemeApply(app.GUI, app.SliderVertical.IdRoot, 2);
-	::sampleGUIControlThemeApply(app.GUI, app.SliderVertical.IdThumb, 2);
-	::sampleGUIControlThemeApply(app.GUI, app.ControlEdit, 0);
-	::sampleGUIControlThemeApply(app.GUI, app.ControlExit, 1);
-	::sampleGUIControlThemeApply(app.GUI, app.InputBox.IdRoot, 2);
-	::sampleGUIControlThemeApply(app.GUI, app.InputBox.IdText, 2);
-	::sampleGUIControlThemeApply(app.GUI, app.InputBox.VirtualKeyboard.IdRoot, 2);
+sttc void sampleGUIComponentsThemeApply(SApplication & app, ::llc::SGUI & gui) nxpt {
+	::sampleGUIControlThemeApply(gui, app.CheckBox.IdControl, 0);
+	::sampleGUIControlThemeApply(gui, app.SliderHorizontal.IdRoot, 1);
+	::sampleGUIControlThemeApply(gui, app.SliderHorizontal.IdThumb, 1);
+	::sampleGUIControlThemeApply(gui, app.SliderVertical.IdRoot, 2);
+	::sampleGUIControlThemeApply(gui, app.SliderVertical.IdThumb, 2);
+	::sampleGUIControlThemeApply(gui, app.ControlEdit, 0);
+	::sampleGUIControlThemeApply(gui, app.ControlExit, 1);
+	::sampleGUIControlThemeApply(gui, app.InputBox.IdRoot, 2);
+	::sampleGUIControlThemeApply(gui, app.InputBox.IdText, 2);
+	::sampleGUIControlThemeApply(gui, app.InputBox.VirtualKeyboard.IdRoot, 2);
 	for(::llc::u2_t iCharacter = 0; iCharacter < app.InputBox.VirtualKeyboard.Characters.size(); ++iCharacter)
-		::sampleGUIControlThemeApply(app.GUI, app.InputBox.VirtualKeyboard.Characters[iCharacter].IdControl, 2);
+		::sampleGUIControlThemeApply(gui, app.InputBox.VirtualKeyboard.Characters[iCharacter].IdControl, 2);
 	for(::llc::u2_t iCommand = 0; iCommand < app.InputBox.VirtualKeyboard.Commands.size(); ++iCommand)
-		::sampleGUIControlThemeApply(app.GUI, app.InputBox.VirtualKeyboard.Commands[iCommand].IdControl, 2);
+		::sampleGUIControlThemeApply(gui, app.InputBox.VirtualKeyboard.Commands[iCommand].IdControl, 2);
 }
 
-sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
-	app.ComponentsPanel = ::llc::controlCreateChild(app.GUI, app.Desktop);
+sttc ::llc::err_t sampleGUIComponentsControlsSetup(SApplication & app, ::llc::SGUI & gui) {
+	app.ComponentsPanel = ::llc::controlCreateChild(gui, app.Desktop);
 	if_true_fe(app.ComponentsPanel < 0);
-	::llc::SControlPlacement & panelPlacement = app.GUI.Controls.Placement[app.ComponentsPanel];
+	::llc::SControlPlacement & panelPlacement = gui.Controls.Placement[app.ComponentsPanel];
 	panelPlacement.Area = {{18, 18}, {500, 112}};
 	panelPlacement.Align = ::llc::ALIGN_BOTTOM_LEFT;
 	panelPlacement.Margin = {};
 	panelPlacement.Border = {};
-	app.GUI.Controls.Draw[app.ComponentsPanel].NoBorder = true;
-	app.GUI.Controls.Draw[app.ComponentsPanel].NoClient = true;
-	::sampleGUIControlThemeApply(app.GUI, app.ComponentsPanel, 2);
+	gui.Controls.Draw[app.ComponentsPanel].NoBorder = true;
+	gui.Controls.Draw[app.ComponentsPanel].NoClient = true;
+	::sampleGUIControlThemeApply(gui, app.ComponentsPanel, 2);
 
-	if_fail_fe(::sampleCheckBoxCreate(app.CheckBox, app.GUI, app.ComponentsPanel, {{0, 0}, {32, 32}}));
-	cnst ::llc::cid_t idCheckBoxLabel = ::sampleGUIComponentsControlCreate(app, "CHECK BOX | ENTER / SPACE", {{38, 0}, {212, 32}});
+	if_fail_fe(::sampleCheckBoxCreate(app.CheckBox, gui, app.ComponentsPanel, {{0, 0}, {32, 32}}));
+	cnst ::llc::cid_t idCheckBoxLabel = ::sampleGUIComponentsControlCreate(app, gui, "CHECK BOX | ENTER / SPACE", {{38, 0}, {212, 32}});
 	if_true_fe(idCheckBoxLabel < 0);
-	app.GUI.Controls.Draw[idCheckBoxLabel].NoBorder = true;
-	app.GUI.Controls.Draw[idCheckBoxLabel].NoClient = true;
-	app.GUI.Controls.Text[idCheckBoxLabel].Align = ::llc::ALIGN_CENTER_LEFT;
-	::sampleGUIControlThemeApply(app.GUI, idCheckBoxLabel, 0);
+	gui.Controls.Draw[idCheckBoxLabel].NoBorder = true;
+	gui.Controls.Draw[idCheckBoxLabel].NoClient = true;
+	gui.Controls.Text[idCheckBoxLabel].Align = ::llc::ALIGN_CENTER_LEFT;
+	::sampleGUIControlThemeApply(gui, idCheckBoxLabel, 0);
 
-	if_fail_fe(::sampleSliderCreate(app.SliderHorizontal, app.GUI, app.ComponentsPanel, {{0, 40}, {250, 30}}, false, 35));
-	if_fail_fe(::sampleSliderCreate(app.SliderVertical, app.GUI, app.ComponentsPanel, {{260, 0}, {40, 108}}, true, 65));
+	if_fail_fe(::sampleSliderCreate(app.SliderHorizontal, gui, app.ComponentsPanel, {{0, 40}, {250, 30}}, false, 35));
+	if_fail_fe(::sampleSliderCreate(app.SliderVertical, gui, app.ComponentsPanel, {{260, 0}, {40, 108}}, true, 65));
 
-	app.ControlEdit = ::sampleGUIComponentsControlCreate(app, "EDIT TEXT / CP437 KEYBOARD", {{310, 0}, {190, 32}});
+	app.ControlEdit = ::sampleGUIComponentsControlCreate(app, gui, "EDIT TEXT / CP437 KEYBOARD", {{310, 0}, {190, 32}});
 	if_true_fe(app.ControlEdit < 0);
-	app.ControlExit = ::sampleGUIComponentsControlCreate(app, "EXIT", {{310, 40}, {190, 32}});
+	app.ControlExit = ::sampleGUIComponentsControlCreate(app, gui, "EXIT", {{310, 40}, {190, 32}});
 	if_true_fe(app.ControlExit < 0);
 
-	if_fail_fe(::llc::inputBoxCreate(app.InputBox, app.GUI, app.Desktop));
-	app.GUI.Controls.Placement[app.InputBox.IdRoot].Align = ::llc::ALIGN_CENTER_BOTTOM;
-	app.GUI.Controls.Placement[app.InputBox.IdRoot].Area.Offset.y = 70;
-	app.GUI.Controls.Text[app.InputBox.IdText].FontSelected = 2;
+	if_fail_fe(::llc::inputBoxCreate(app.InputBox, gui, app.Desktop));
+	gui.Controls.Placement[app.InputBox.IdRoot].Align = ::llc::ALIGN_CENTER_BOTTOM;
+	gui.Controls.Placement[app.InputBox.IdRoot].Area.Offset.y = 70;
+	gui.Controls.Text[app.InputBox.IdText].FontSelected = 2;
 	if_fail_fe(::sampleGUIComponentsKeyboardAppend(app));
-	::sampleGUIComponentsThemeApply(app);
+	::sampleGUIComponentsThemeApply(app, gui);
 	rtrn 0;
 }
 
-::llc::err_t sampleGUIComponentsSetup(SSampleGUIComponents & app) {
-	app.GUI.SelectedFont = 2;
-	app.GUI.ColorModeDefault = ::llc::GUI_COLOR_MODE_3D;
-	if_fail_fe(::sampleGUIResourcesCreate(app.GUI));
-	app.Desktop = ::llc::controlCreate(app.GUI);
+sttc ::llc::err_t sampleGUIComponentsSetup(SApplication & app) {
+	::llc::SGUI & gui = *app.Framework.GUI;
+	gui.SelectedFont = 2;
+	gui.ColorModeDefault = ::llc::GUI_COLOR_MODE_3D;
+	if_fail_fe(::sampleGUIResourcesCreate(gui));
+	app.Desktop = ::llc::controlCreate(gui);
 	if_true_fe(app.Desktop < 0);
-	app.GUI.Controls.Draw[app.Desktop].NoBorder = true;
-	app.GUI.Controls.Draw[app.Desktop].NoClient = true;
-	app.GUI.Controls.Constraints[app.Desktop].AttachSizeToControl = {app.Desktop, app.Desktop};
-	::sampleGUIControlThemeApply(app.GUI, app.Desktop, 2);
-	app.Help = ::llc::controlCreateChild(app.GUI, app.Desktop);
+	gui.Controls.Draw[app.Desktop].NoBorder = true;
+	gui.Controls.Draw[app.Desktop].NoClient = true;
+	gui.Controls.Constraints[app.Desktop].AttachSizeToControl = {app.Desktop, app.Desktop};
+	::sampleGUIControlThemeApply(gui, app.Desktop, 2);
+	app.Help = ::llc::controlCreateChild(gui, app.Desktop);
 	if_true_fe(app.Help < 0);
-	app.GUI.Controls.Placement[app.Help].Area = {{18, 18}, {1040, 42}};
-	app.GUI.Controls.Placement[app.Help].Border = {2, 2, 2, 2};
-	app.GUI.Controls.Placement[app.Help].Margin = {1, 1, 1, 1};
-	app.GUI.Controls.Text[app.Help].Text = "DRAG / FOLD VIEWPORTS | TAB / SHIFT+TAB FOCUS | ENTER / SPACE ACTIVATE | ARROWS / PAGE / HOME / END SLIDE | ESC CLOSES / EXITS";
-	app.GUI.Controls.Text[app.Help].Align = ::llc::ALIGN_CENTER_LEFT;
-	app.GUI.Controls.Text[app.Help].FontSelected = 1;
-	::sampleGUIControlThemeApply(app.GUI, app.Help, 2);
-	if_fail_fe(::sampleGUIComponentsCreate(app, 0, "AZURE CPU SURFACE", {{80, 92}, {420, 250}}));
-	if_fail_fe(::sampleGUIComponentsCreate(app, 1, "AMBER CPU SURFACE", {{408, 184}, {430, 280}}));
-	if_fail_fe(::sampleGUIComponentsCreate(app, 2, "MONO CPU SURFACE", {{754, 104}, {360, 230}}));
-	if_fail_fe(::sampleGUIComponentsActivate(app, 2));
-	if_fail_fe(::sampleGUIComponentsControlsSetup(app));
-	app.Performance = ::llc::controlCreate(app.GUI);
+	gui.Controls.Placement[app.Help].Area = {{18, 18}, {1040, 42}};
+	gui.Controls.Placement[app.Help].Border = {2, 2, 2, 2};
+	gui.Controls.Placement[app.Help].Margin = {1, 1, 1, 1};
+	gui.Controls.Text[app.Help].Text = "DRAG / FOLD VIEWPORTS | TAB / SHIFT+TAB FOCUS | ENTER / SPACE ACTIVATE | ARROWS / PAGE / HOME / END SLIDE | ESC CLOSES / EXITS";
+	gui.Controls.Text[app.Help].Align = ::llc::ALIGN_CENTER_LEFT;
+	gui.Controls.Text[app.Help].FontSelected = 1;
+	::sampleGUIControlThemeApply(gui, app.Help, 2);
+	if_fail_fe(::sampleGUIComponentsCreate(app, gui, 0, "AZURE CPU SURFACE", {{80, 92}, {420, 250}}));
+	if_fail_fe(::sampleGUIComponentsCreate(app, gui, 1, "AMBER CPU SURFACE", {{408, 184}, {430, 280}}));
+	if_fail_fe(::sampleGUIComponentsCreate(app, gui, 2, "MONO CPU SURFACE", {{754, 104}, {360, 230}}));
+	if_fail_fe(::sampleGUIComponentsActivate(app, gui, 2));
+	if_fail_fe(::sampleGUIComponentsControlsSetup(app, gui));
+	app.Performance = ::llc::controlCreate(gui);
 	if_true_fe(app.Performance < 0);
-	app.GUI.Controls.Placement[app.Performance].Area = {{0, 14}, {360, 36}};
-	app.GUI.Controls.Placement[app.Performance].Align = ::llc::ALIGN_CENTER_BOTTOM;
-	app.GUI.Controls.Placement[app.Performance].Border = {1, 1, 1, 1};
-	app.GUI.Controls.Placement[app.Performance].Margin = {1, 1, 1, 1};
-	app.GUI.Controls.Text[app.Performance].Text = "FPS --    Frame -- ms";
-	app.GUI.Controls.Text[app.Performance].FontSelected = 2;
-	::sampleGUIControlThemeApply(app.GUI, app.Performance, 2);
-	rtrn ::llc::guiUpdateMetrics(app.GUI, app.Window.Size, false);
+	gui.Controls.Placement[app.Performance].Area = {{0, 14}, {360, 36}};
+	gui.Controls.Placement[app.Performance].Align = ::llc::ALIGN_CENTER_BOTTOM;
+	gui.Controls.Placement[app.Performance].Border = {1, 1, 1, 1};
+	gui.Controls.Placement[app.Performance].Margin = {1, 1, 1, 1};
+	gui.Controls.Text[app.Performance].Text = "FPS --    Frame -- ms";
+	gui.Controls.Text[app.Performance].FontSelected = 2;
+	::sampleGUIControlThemeApply(gui, app.Performance, 2);
+	rtrn 0;
 }
 
-::llc::err_t sampleGUIComponentsUpdate(SSampleGUIComponents & app, bool systemRequestedExit, double secondsLastFrame) {
-	if(systemRequestedExit || app.Window.Closed)
-		rtrn ::llc::APPLICATION_STATE_EXIT;
+sttc ::llc::err_t sampleGUIComponentsUpdate(SApplication & app, double secondsLastFrame) {
+	::llc::SGUI & gui = *app.Framework.GUI;
+	::llc::SInput & input = *app.Framework.RootWindow.Input;
+	::llc::TQueueSystemEvent & eventQueue = app.Framework.RootWindow.EventQueue;
 	cnst bool editingAtFrameStart = app.InputBox.Editing;
-	if_fail_fe(::sampleCheckBoxUpdate(app.CheckBox, app.GUI));
-	if_fail_fe(::sampleSliderUpdate(app.SliderHorizontal, app.GUI, *app.Window.Input));
-	if_fail_fe(::sampleSliderUpdate(app.SliderVertical, app.GUI, *app.Window.Input));
-	if(app.GUI.Controls.IsAction(app.ControlEdit))
-		app.InputBox.Edit(app.GUI, true);
+	if_fail_fe(::sampleCheckBoxUpdate(app.CheckBox, gui));
+	if_fail_fe(::sampleSliderUpdate(app.SliderHorizontal, gui, input));
+	if_fail_fe(::sampleSliderUpdate(app.SliderVertical, gui, input));
+	if(gui.Controls.IsAction(app.ControlEdit))
+		app.InputBox.Edit(gui, true);
 	if(editingAtFrameStart) {
 		bool dragCanceled = false;
-		if_fail_fe(::sampleVirtualKeyboardUpdate(app, dragCanceled));
+		if_fail_fe(::sampleVirtualKeyboardUpdate(app, gui, input, dragCanceled));
 		if(false == dragCanceled) {
-			cnst ::llc::err_t inputResult = app.InputBox.Update(app.GUI, app.InputBox.VirtualKeyboard, app.Window.EventQueue, app.ControlsKeyboard);
+			cnst ::llc::err_t inputResult = app.InputBox.Update(gui, app.InputBox.VirtualKeyboard, eventQueue, app.ControlsKeyboard);
 			if_fail_fe(inputResult);
 			if(INT_MAX == inputResult)
-				app.InputBox.Edit(app.GUI, false);
+				app.InputBox.Edit(gui, false);
 		}
 	}
-	else if(app.Window.Input->KeyDown(::llc::SYSTEM_KEY_Escape))
+	else if(input.KeyDown(::llc::SYSTEM_KEY_Escape))
 		rtrn ::llc::APPLICATION_STATE_EXIT;
-	if(app.GUI.Controls.IsAction(app.ControlExit))
+	if(gui.Controls.IsAction(app.ControlExit))
 		rtrn ::llc::APPLICATION_STATE_EXIT;
-	if_fail_fe(::sampleGUIComponentsPerformanceUpdate(app, secondsLastFrame));
+	if_fail_fe(::sampleGUIComponentsPerformanceUpdate(app, gui, secondsLastFrame));
 	bool doubleClick = false;
-	if_fail_fe(::sampleGUIComponentsDoubleClick(app.Window.EventQueue, doubleClick));
+	if_fail_fe(::sampleGUIComponentsDoubleClick(eventQueue, doubleClick));
 	::llc::u2_t hoveredViewport = app.Viewports.size();
 	for(::llc::u0_t iViewport = 0; iViewport < app.Viewports.size(); ++iViewport) {
 		::llc::SViewport & viewport = app.Viewports[iViewport];
 		cnst ::llc::cid_t idTitle = viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE];
 		cnst ::llc::cid_t idClose = viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE];
 		cnst ::llc::cid_t idResize = viewport.IdControls[::llc::VIEWPORT_CONTROL_RESIZE_BOTTOM_RIGHT];
-		if(::sampleGUIComponentsPressed(app, viewport))
-			if_fail_fe(::sampleGUIComponentsActivate(app, iViewport));
-		if(app.GUI.Controls.IsAction(idClose))
-			app.GUI.Controls.SetHidden(viewport.IdControl, true);
-		if(app.GUI.Controls.IsPressed(idTitle) && (app.Window.Input->MouseCurrent.Deltas.x || app.Window.Input->MouseCurrent.Deltas.y)) {
-			::llc::SControlPlacement & placement = app.GUI.Controls.Placement[viewport.IdControl];
-			cnst ::llc::n2f3_t scale = app.GUI.Zoom.DPI * app.GUI.Zoom.ZoomLevel;
+		if(::sampleGUIComponentsPressed(gui, viewport))
+			if_fail_fe(::sampleGUIComponentsActivate(app, gui, iViewport));
+		if(gui.Controls.IsAction(idClose))
+			gui.Controls.SetHidden(viewport.IdControl, true);
+		if(gui.Controls.IsPressed(idTitle) && (input.MouseCurrent.Deltas.x || input.MouseCurrent.Deltas.y)) {
+			::llc::SControlPlacement & placement = gui.Controls.Placement[viewport.IdControl];
+			cnst ::llc::n2f3_t scale = gui.Zoom.DPI * gui.Zoom.ZoomLevel;
 			if_zero_fef(scale.x && scale.y, "Invalid GUI scale:{%f, %f}.", scale.x, scale.y);
-			cnst ::llc::n2s1_t delta = ::sampleDragDelta(placement.Align, ::llc::n2s2_t{app.Window.Input->MouseCurrent.Deltas.x, app.Window.Input->MouseCurrent.Deltas.y}.f3().GetScaled(1.0 / scale.x, 1.0 / scale.y).s1());
+			cnst ::llc::n2s1_t delta = ::sampleDragDelta(placement.Align, ::llc::n2s2_t{input.MouseCurrent.Deltas.x, input.MouseCurrent.Deltas.y}.f3().GetScaled(1.0 / scale.x, 1.0 / scale.y).s1());
 			placement.Area.Offset += delta;
-			if_fail_fe(::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl));
+			if_fail_fe(::llc::controlMetricsInvalidate(gui, viewport.IdControl));
 		}
-		if(app.GUI.Controls.IsPressed(idResize) && (app.Window.Input->MouseCurrent.Deltas.x || app.Window.Input->MouseCurrent.Deltas.y)) {
-			cnst ::llc::n2s1_t delta = {(::llc::s1_t)app.Window.Input->MouseCurrent.Deltas.x, (::llc::s1_t)app.Window.Input->MouseCurrent.Deltas.y};
-			app.GUI.Controls.Placement[viewport.IdControl].Area.Size += delta;
-			app.GUI.Controls.Placement[viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET]].Area.Size += delta;
-			app.UnfoldedSize[iViewport] = app.GUI.Controls.Placement[viewport.IdControl].Area.Size;
-			if_fail_fe(::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl));
+		if(gui.Controls.IsPressed(idResize) && (input.MouseCurrent.Deltas.x || input.MouseCurrent.Deltas.y)) {
+			cnst ::llc::n2s1_t delta = {(::llc::s1_t)input.MouseCurrent.Deltas.x, (::llc::s1_t)input.MouseCurrent.Deltas.y};
+			gui.Controls.Placement[viewport.IdControl].Area.Size += delta;
+			gui.Controls.Placement[viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET]].Area.Size += delta;
+			app.UnfoldedSize[iViewport] = gui.Controls.Placement[viewport.IdControl].Area.Size;
+			if_fail_fe(::llc::controlMetricsInvalidate(gui, viewport.IdControl));
 		}
-		if(app.GUI.Controls.IsHovered(idTitle))
+		if(gui.Controls.IsHovered(idTitle))
 			hoveredViewport = iViewport;
 	}
 	if(doubleClick && hoveredViewport < app.Viewports.size())
-		if_fail_fe(::sampleGUIComponentsFold(app, (::llc::u0_t)hoveredViewport));
-	rtrn ::llc::guiUpdateMetrics(app.GUI, app.Window.Size, false);
+		if_fail_fe(::sampleGUIComponentsFold(app, gui, (::llc::u0_t)hoveredViewport));
+	rtrn 0;
 }
 
-::llc::err_t sampleGUIComponentsDraw(SSampleGUIComponents & app, ::llc::img8bgra (&clientImages)[SAMPLE_GUI_COMPONENTS_COUNT], ::llc::u2_t frameIndex, ::llc::g8bgra target) {
+sttc ::llc::err_t sampleGUIComponentsDraw(SApplication & app, ::llc::g8bgra target) {
+	::llc::SGUI & gui = *app.Framework.GUI;
 	if_fail_fe(target.fill(::llc::SColorBGRA{16, 14, 12}));
 	for(::llc::u0_t iViewport = 0; iViewport < SAMPLE_GUI_COMPONENTS_COUNT; ++iViewport) {
 		cnst ::llc::cid_t idClient = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-		cnst ::llc::n2u2_t imageSize = app.GUI.Controls.Area[idClient].Client.Global.Size.u2();
-		if(clientImages[iViewport].metrics() != imageSize)
-			if_fail_fe(clientImages[iViewport].resize(imageSize));
-		::sampleGUIComponentsImageUpdate(clientImages[iViewport], iViewport, frameIndex);
-		app.GUI.Controls.Images[idClient].Image = clientImages[iViewport].View;
-		app.GUI.Controls.Images[idClient].ImageAlign = ::llc::ALIGN_CENTER;
+		cnst ::llc::n2u2_t imageSize = gui.Controls.Area[idClient].Client.Global.Size.u2();
+		if(app.ClientImages[iViewport].metrics() != imageSize)
+			if_fail_fe(app.ClientImages[iViewport].resize(imageSize));
+		::sampleGUIComponentsImageUpdate(app.ClientImages[iViewport], iViewport, app.FrameIndex);
+		gui.Controls.Images[idClient].Image = app.ClientImages[iViewport].View;
+		gui.Controls.Images[idClient].ImageAlign = ::llc::ALIGN_CENTER;
 	}
-	rtrn ::llc::guiDraw(app.GUI, target);
+	rtrn ::llc::guiDraw(gui, target);
 }
-
-#define LLC_SAMPLE_GUI_COMPONENTS_TITLE "LLC GUI components"
-
-stct SApplication {
-	::llc::SFramework	Framework;
-	SSampleGUIComponents	Sample;
-	::llc::img8bgra	ClientImages[SAMPLE_GUI_COMPONENTS_COUNT] = {};
-	::llc::u2_t		FrameIndex = 0;
-
-	SApplication(::llc::SRuntimeValues & runtimeValues)
-		: Framework(runtimeValues, {}), Sample(Framework.RootWindow, *Framework.GUI) {
-		if_fail_e(::llc::rasterFontDefaults(Sample.Engine.Scene->Graphics->Fonts));
-	}
-};
 
 ::llc::err_t setup(SApplication & app) {
 	::llc::SWindow & window = app.Framework.RootWindow;
@@ -599,7 +591,8 @@ stct SApplication {
 	if_null_ve(-1, window.BackBuffer.create());
 	if_fail_fe(window.BackBuffer->resize(window.Size.u2()));
 	if_fail_fe(::llc::mainWindowCreate(window, app.Framework.RuntimeValues.PlatformDetail, window.Input));
-	rtrn ::sampleGUIComponentsSetup(app.Sample);
+	if_fail_fe(::llc::rasterFontDefaults(app.Engine.Scene->Graphics->Fonts));
+	rtrn ::sampleGUIComponentsSetup(app);
 }
 
 ::llc::err_t cleanup(SApplication & app) {
@@ -612,7 +605,7 @@ stct SApplication {
 	cnst ::llc::err_t result = ::llc::updateFramework(app.Framework);
 	if(result)
 		rtrn result;
-	cnst ::llc::err_t resultSample = ::sampleGUIComponentsUpdate(app.Sample, false, app.Framework.FrameInfo.Seconds.LastFrame);
+	cnst ::llc::err_t resultSample = ::sampleGUIComponentsUpdate(app, app.Framework.FrameInfo.Seconds.LastFrame);
 	::llc::sleep(1);
 	rtrn resultSample;
 }
@@ -622,7 +615,8 @@ stct SApplication {
 	if(window.NoDraw)
 		rtrn 0;
 	if_fail_fe(window.BackBuffer->resize(window.Size.u2()));
-	rtrn ::sampleGUIComponentsDraw(app.Sample, app.ClientImages, app.FrameIndex++, window.BackBuffer->Color.View);
+	cnst ::llc::err_t result = ::sampleGUIComponentsDraw(app, window.BackBuffer->Color.View);
+	++app.FrameIndex;
+	rtrn result;
 }
 
-LLC_DEFINE_APPLICATION_ENTRY_POINT(SApplication, LLC_SAMPLE_GUI_COMPONENTS_TITLE)

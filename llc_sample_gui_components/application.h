@@ -1,11 +1,11 @@
+#include "llc_framework.h"
 #include "llc_engine.h"
-#include "llc_window.h"
 #include "llc_gui_inputbox.h"
 #include "llc_gui_viewport.h"
 #include "llc_minmax.h"
 
-#ifndef LLC_SAMPLE_GUI_COMPONENTS_H_23627
-#define LLC_SAMPLE_GUI_COMPONENTS_H_23627
+#ifndef APPLICATION_H_23627
+#define APPLICATION_H_23627
 
 stxp ::llc::u0_t SAMPLE_GUI_COMPONENTS_COUNT = 3;
 
@@ -25,10 +25,9 @@ stct SSampleSlider {
 	::llc::astsc_t<64>	ValueText	= {};
 };
 
-stct SSampleGUIComponents {
+stct SApplication {
+	::llc::SFramework	Framework;
 	::llc::SEngine		Engine			= {};
-	::llc::SWindow		& Window;
-	::llc::SGUI			& GUI;
 	::llc::cid_t			Desktop			= ::llc::CID_INVALID;
 	::llc::cid_t			Help			= ::llc::CID_INVALID;
 	::llc::cid_t			Performance		= ::llc::CID_INVALID;
@@ -50,12 +49,10 @@ stct SSampleGUIComponents {
 						UnfoldedSize		= {};
 	::llc::astatic<bool, SAMPLE_GUI_COMPONENTS_COUNT>
 						Folded			= {};
+	::llc::img8bgra		ClientImages[SAMPLE_GUI_COMPONENTS_COUNT] = {};
+	::llc::u2_t			FrameIndex		= 0;
 
-	SSampleGUIComponents(::llc::SWindow & window, ::llc::SGUI & gui) : Window(window), GUI(gui) {}
+	SApplication(::llc::SRuntimeValues & runtimeValues) : Framework(runtimeValues, {}) {}
 };
 
-::llc::err_t	sampleGUIComponentsSetup				(SSampleGUIComponents & app);
-::llc::err_t	sampleGUIComponentsUpdate				(SSampleGUIComponents & app, bool systemRequestedExit, double secondsLastFrame);
-::llc::err_t	sampleGUIComponentsDraw					(SSampleGUIComponents & app, ::llc::img8bgra (&clientImages)[SAMPLE_GUI_COMPONENTS_COUNT], ::llc::u2_t frameIndex, ::llc::g8bgra target);
-
-#endif // LLC_SAMPLE_GUI_COMPONENTS_H_23627
+#endif // APPLICATION_H_23627
