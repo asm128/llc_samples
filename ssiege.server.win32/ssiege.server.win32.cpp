@@ -18,12 +18,6 @@
 LLC_DEFINE_APPLICATION_ENTRY_POINT(::SApplication, "SSiege Server v0.1");
 LLC_USING_TYPEINT();
 
-static	llc::err_t	loadNetworkConfig		(const ::llc::SJSONReader & jsonConfig, ::llc::vcst_t & port, ::llc::vcst_t & adapter) {
-	llc::err_t				appNodeIndex;
-	if_fail_fe(appNodeIndex = ::llc::jsonExpressionResolve("application.test_udp_server", jsonConfig, 0));
-	return ::llc::loadServerConfig(jsonConfig, appNodeIndex, port, adapter);
-}
-
 // --- Cleanup application resources.
 llc::err_t			cleanup					(::SApplication & app)											{
 	::llc::SFramework			& framework				= app.Framework;
@@ -91,7 +85,9 @@ llc::err_t			setup					(::SApplication& app)											{
 
 	if_fail_fe(::llc::tcpipInitialize());
 
-	if_fail_w(::loadNetworkConfig(framework.JSONConfig.Reader, app.Server->Port, app.Server->Adapter));
+	llc::err_t				appNodeIndex;
+	if_fail_fe(appNodeIndex = ::llc::jsonExpressionResolve("application.test_udp_server", framework.JSONConfig.Reader, 0));
+	if_fail_w(::llc::loadServerConfig(framework.JSONConfig.Reader, appNodeIndex, *app.Server));
 	if_fail_e(::llc::serverStart(*app.Server, *framework.GUI));
 
 	return 0;
