@@ -25,6 +25,10 @@ stct SSampleGUIViewport {
 	::llc::string			FolderPath			= {};
 	::llc::SPathTree		FolderEntries		= {};
 	::llc::acid			FolderControls		= {};
+	::llc::aobj<::llc::acid> FolderActions = {};
+	::llc::au0_t FolderSelection = {};
+	::llc::SInputBox RenameInput = {};
+	::llc::string RenamePath = {};
 	::llc::u2_t			FolderOffset		= 0;
 	::llc::string			OpenFile			= {};
 	::llc::string			FileBytes			= {};

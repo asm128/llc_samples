@@ -204,11 +204,17 @@ sttc ::llc::err_t desktopFolderRowsRefresh(SSampleGUIViewport & app) {
 		cnst ::llc::u2_t entry = i ? app.FolderOffset + i - 1 : 0;
 		cnst bool visible = 0 == i || entry < app.FolderEntries.Name.size();
 		app.GUI.Controls.SetHidden(id, !visible);
+		if(i) {
+			app.GUI.Controls.SetSelected(id, visible && app.FolderSelection[entry]);
+			app.GUI.Controls.SetDisabled(app.FolderActions[i][1], visible && app.FolderEntries.Info[entry].Folder);
+			if_fail_fe(::llc::controlTextSet(app.GUI, app.FolderActions[i][2], visible && app.FolderSelection[entry] ? ::llc::vcst_t{"x"} : ::llc::vcst_t{" "}));
+			app.GUI.Controls.SetSelected(app.FolderActions[i][2], visible && app.FolderSelection[entry]);
+		}
 		if(!visible)
 			continue;
 		::llc::vcst_t label = 0 == i ? ::llc::vcst_t{".."} : app.FolderEntries.Name[entry];
 		if_fail_fe(label.slice(label, 0, ::llc::min(label.size(), (::llc::u2_t)38)));
-		app.GUI.Controls.Text[id].Text = label;
+		app.GUI.Controls.Text[app.FolderControls[i]].Text = label;
 		::sampleGUIControlThemeApply(app.GUI, id, 0 == i ? 2 : app.FolderEntries.Info[entry].Folder ? 1 : 0);
 	}
 	rtrn 0;
@@ -286,6 +292,8 @@ sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path
 	app.GUI.Controls.Text[app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = {};
 	app.FolderPath = path;
 	if_fail_fe(::llc::pathList(app.FolderEntries, app.FolderPath, [] (bool folder, ::llc::vcst_c &) -> ::llc::err_t { rtrn folder ? 2 : 0; }));
+	if_fail_fe(app.FolderSelection.resize(app.FolderEntries.Name.size()));
+	app.FolderSelection.fill(0);
 	app.FolderOffset = 0;
 	if_fail_fe(::desktopFolderRowsRefresh(app));
 	::llc::vcst_t folderName = {};
@@ -427,7 +435,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	app.GUI.Controls.Placement[app.Help].Area = {{18, 18}, {1040, 42}};
 	app.GUI.Controls.Placement[app.Help].Border = {2, 2, 2, 2};
 	app.GUI.Controls.Placement[app.Help].Margin = {1, 1, 1, 1};
-	app.GUI.Controls.Text[app.Help].Text = "OPEN OR EDIT FILE | W WRAP | A SELECT ALL | S SAVE | SHIFT+WHEEL HORIZONTAL | DRAG TITLES";
+	app.GUI.Controls.Text[app.Help].Text = "O OPEN | R RENAME | NAME / CHECKBOX SELECT | W WRAP | A SELECT ALL | S SAVE | SHIFT+WHEEL HORIZONTAL | DRAG TITLES";
 	app.GUI.Controls.Text[app.Help].Align = ::llc::ALIGN_CENTER_LEFT;
 	app.GUI.Controls.Text[app.Help].FontSelected = 7;
 	::sampleGUIControlThemeApply(app.GUI, app.Help, 2);
@@ -435,6 +443,33 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	if_fail_fe(::sampleGUIViewportCreate(app, 1, "FILE CONTENT", {{386, 92}, {490, 500}}));
 	if_fail_fe(::sampleGUIViewportCreate(app, 2, "MONO CPU SURFACE", {{890, 104}, {360, 230}}));
 	if_fail_fe(::desktopListCreate(app, 0, app.FolderControls));
+	if_fail_fe(app.FolderActions.resize(app.FolderControls.size()));
+	if_fail_fe(app.FolderControls.enumerate([&app](::llc::u2_t i, ::llc::cid_t & row) {
+		if(!i) rtrn 0;
+		cnst ::llc::vcst_t labels[] = {"O", "R", " "};
+		cnst ::llc::cid_t source = app.ViewportActions[0][::llc::GUI_VIEWPORT_ACTION_SAVE];
+		cnst ::llc::s1_t width = app.GUI.Controls.Placement[source].Area.Size.x;
+		app.GUI.Controls.Placement[row].Margin.Left += width * 3;
+		if_fail_fe(::llc::view<const ::llc::vcst_t>{labels}.enumerate([&app, row, i, width, source](::llc::u2_t button, cnst ::llc::vcst_t & label) {
+			cnst ::llc::cid_t id = ::llc::guiCloneControl(app.GUI, source, row);
+			if_fail_fe(id);
+			app.GUI.Controls.Constraints[id] = {};
+			app.GUI.Controls.Placement[id].Align = ::llc::ALIGN_TOP_LEFT;
+			app.GUI.Controls.Placement[id].Area.Offset = {(::llc::s1_t)(((::llc::s2_t)button - 3) * width), 0};
+			app.GUI.Controls.SetHidden(id, false);
+			app.GUI.Controls.SetDisabled(id, false);
+			if_fail_fe(::llc::controlTextSet(app.GUI, id, label));
+			rtrn app.FolderActions[i].push_back(id);
+		}));
+		rtrn 0;
+	}));
+	if_fail_fe(::llc::inputBoxCreate(app.RenameInput, app.GUI));
+	app.RenameInput.MaxLength = 255;
+	app.GUI.Controls.Placement[app.RenameInput.IdRoot].Align = ::llc::ALIGN_CENTER_BOTTOM;
+	if_fail_fe(app.GUI.Controls.Draw.enumerate([&app](::llc::u2_t i, ::llc::SControlDraw & draw) {
+		if(!draw.UseNewPalettes) ::sampleGUIControlThemeApply(app.GUI, (::llc::cid_t)i, 2);
+		rtrn 0;
+	}));
 	if_fail_fe(::desktopListCreate(app, 1, app.FileControls));
 	app.Editor.Lines.IdControls = app.FileControls;
 	app.Editor.Lines.IdRoot = app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
@@ -492,11 +527,51 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		rtrn ::llc::APPLICATION_STATE_EXIT;
 	if(app.GUI.Controls.IsAction(app.Exit))
 		rtrn ::llc::APPLICATION_STATE_EXIT;
+	if(app.RenameInput.Editing) {
+		::llc::acid controls = {};
+		if_fail_fe(::llc::guiGetProcessableControls(app.GUI, controls));
+		cnst ::llc::err_t action = app.RenameInput.Update(app.GUI, app.RenameInput.VirtualKeyboard, app.Window.EventQueue, controls);
+		if_fail_fe(action);
+		if(action == INT_MAX) {
+			cnst ::llc::vcst_t name = app.RenameInput.Text;
+			if(!name.size() || name == "." || name == ".." || name.find('/') >= 0 || name.find((sc_t)92) >= 0 || name.find(':') >= 0) {
+				if_fail_fe(::llc::controlTextSet(app.GUI, app.Help, "RENAME: enter a filename, without a path"));
+				rtrn 0;
+			}
+			::llc::string destination = {};
+			if_fail_fe(::llc::pathNameCompose(app.FolderPath, name, destination));
+			if(destination != app.RenamePath) {
+				::std::error_code error = {};
+				cnst auto target = ::std::filesystem::path((const char8_t*)destination.begin());
+				if(::std::filesystem::exists(target, error) || error) {
+					if_fail_fe(::llc::controlTextSet(app.GUI, app.Help, "RENAME: destination exists or cannot be inspected"));
+					rtrn 0;
+				}
+				::std::filesystem::rename(::std::filesystem::path((const char8_t*)app.RenamePath.begin()), target, error);
+				if(error) {
+					if_fail_fe(::llc::controlTextSet(app.GUI, app.Help, "RENAME FAILED: file left unchanged"));
+					rtrn 0;
+				}
+				if(app.OpenFile == app.RenamePath) {
+					app.OpenFile = destination;
+					app.Editor.FilePath = destination;
+					::llc::vcst_t title = {};
+					if_fail_fe(::llc::pathFilename(app.OpenFile, title));
+					if_fail_fe(::llc::controlTextSet(app.GUI, app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TITLE], title));
+				}
+				if_fail_fe(::llc::pathList(app.FolderEntries, app.FolderPath, [](bool folder, ::llc::vcst_c &) -> ::llc::err_t { rtrn folder ? 2 : 0; }));
+				app.FolderSelection.fill(0);
+				if_fail_fe(::desktopFolderRowsRefresh(app));
+			}
+			app.RenameInput.Edit(app.GUI, false);
+		}
+		rtrn 0;
+	}
 	if(app.Editor.CapsSelectionMode) {
 		if_fail_fe(::llc::controlTextSet(app.GUI, app.Help, "CAPS SELECT: CLICK START AND END FOR EACH RANGE | CAPS RETURNS TO TYPING | ESC CLEARS"));
 	}
 	else {
-		if_fail_fe(::llc::controlTextSet(app.GUI, app.Help, "OPEN OR EDIT FILE | W WRAP | A SELECT ALL | S SAVE | SHIFT+WHEEL HORIZONTAL | DRAG TITLES"));
+		if_fail_fe(::llc::controlTextSet(app.GUI, app.Help, "O OPEN | R RENAME | NAME / CHECKBOX SELECT | W WRAP | A SELECT ALL | S SAVE | SHIFT+WHEEL HORIZONTAL | DRAG TITLES"));
 	}
 	if_fail_fe(::sampleGUIViewportPerformanceUpdate(app, secondsLastFrame));
 	bool doubleClick = false;
@@ -553,30 +628,42 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 			if_fail_fe(::desktopFileRowsRefresh(app));
 		}
 	}
-	for(::llc::u2_t i = 0; i < app.FolderControls.size(); ++i)
-		if(app.GUI.Controls.IsAction(app.FolderControls[i])) {
-			::llc::string path = {};
-			if(0 == i) {
+	if_fail_fe(app.FolderControls.enumerate([&app](::llc::u2_t i, ::llc::cid_t & row) {
+		if(app.GUI.Controls.IsHidden(row)) rtrn 0;
+		cnst bool nameAction = app.GUI.Controls.IsAction(app.FolderControls[i]);
+		if(!i) {
+			if(nameAction) {
+				::llc::string path = {}, parent = {};
 				if_fail_fe(::llc::pathNameCompose(app.FolderPath, "..", path));
-				::llc::string parent = {};
 				if_fail_fe(::llc::pathAbsolute(path, parent));
 				if_fail_fe(::desktopFolderOpen(app, parent));
 			}
-			else {
-				cnst ::llc::u2_t entry = app.FolderOffset + i - 1;
-				if_true_fe(entry >= app.FolderEntries.Name.size());
-				cnst bool folder = app.FolderEntries.Info[entry].Folder;
-				if_fail_fe(::llc::pathNameCompose(app.FolderPath, app.FolderEntries.Name[entry], path));
-				if(folder) {
-					if_fail_fe(::desktopFolderOpen(app, path));
-				}
-				else {
-					if_fail_fe(::desktopFileOpen(app, path));
-					if_fail_fe(::sampleGUIViewportActivate(app, 1));
-				}
-			}
-			break;
+			rtrn 0;
 		}
+		cnst ::llc::u2_t entry = app.FolderOffset + i - 1;
+		if(nameAction || app.GUI.Controls.IsAction(app.FolderActions[i][2])) {
+			app.FolderSelection[entry] = !app.FolderSelection[entry];
+			if_fail_fe(::desktopFolderRowsRefresh(app));
+		}
+		if(app.GUI.Controls.IsAction(app.FolderActions[i][0])) {
+			::llc::string path = {};
+			if_fail_fe(::llc::pathNameCompose(app.FolderPath, app.FolderEntries.Name[entry], path));
+			if(app.FolderEntries.Info[entry].Folder) {
+				if_fail_fe(::desktopFolderOpen(app, path));
+			}
+			else {
+				if_fail_fe(::desktopFileOpen(app, path));
+				if_fail_fe(::sampleGUIViewportActivate(app, 1));
+			}
+		}
+		else if(app.GUI.Controls.IsAction(app.FolderActions[i][1])) {
+			if_fail_fe(::llc::pathNameCompose(app.FolderPath, app.FolderEntries.Name[entry], app.RenamePath));
+			if_fail_fe(app.RenameInput.SetText(app.GUI, app.FolderEntries.Name[entry]));
+			app.RenameInput.Edit(app.GUI, true);
+		}
+		rtrn 0;
+	}));
+	if(app.RenameInput.Editing) rtrn 0;
 	if(app.OpenFile.size() && app.FileBytes.find((sc_t)'\0') < 0) {
 		cnst ::llc::n2u2_t cursorBefore = app.Editor.Cursor;
 		if(app.GUI.Controls.IsAction(app.Editor.IdKeyboard))
