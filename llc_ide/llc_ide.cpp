@@ -414,8 +414,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	if_fail_fe(::sampleGUIResourcesCreate(app.GUI));
 	app.Desktop = ::llc::controlCreate(app.GUI);
 	if_true_fe(app.Desktop < 0);
-	app.GUI.Controls.Draw[app.Desktop].NoBorder = true;
-	app.GUI.Controls.Draw[app.Desktop].NoClient = true;
+	app.GUI.Controls.States[app.Desktop].Mask = ::llc::bit_clear(app.GUI.Controls.States[app.Desktop].Mask, ::llc::GUI_CONTROL_FLAG_DrawBorder | ::llc::GUI_CONTROL_FLAG_DrawClient);
 	app.GUI.Controls.Constraints[app.Desktop].AttachSizeToControl = {app.Desktop, app.Desktop};
 	::sampleGUIControlThemeApply(app.GUI, app.Desktop, 2);
 	app.Help = ::llc::controlCreateChild(app.GUI, app.Desktop);
@@ -784,8 +783,7 @@ stct SApplication {
 	if_fail_fe(panel);
 	gui.Controls.Placement[panel].Area = {{18, 350}, {360, 308}};
 	gui.Controls.Placement[panel].Align = ::llc::ALIGN_TOP_RIGHT;
-	gui.Controls.Draw[panel].NoClient = true;
-	gui.Controls.Draw[panel].NoBorder = true;
+	gui.Controls.States[panel].Mask = ::llc::bit_clear(gui.Controls.States[panel].Mask, ::llc::GUI_CONTROL_FLAG_DrawBorder | ::llc::GUI_CONTROL_FLAG_DrawClient);
 	::llc::SControlPlacement row = {};
 	row.Area.Size = {360, 22};
 	
