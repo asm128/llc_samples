@@ -131,19 +131,6 @@ sttc ::llc::err_t sampleGUIViewportActivate(SSampleGUIViewport & app, ::llc::u0_
 	rtrn ::llc::viewportActivate(app.GUI, app.Desktop, app.Viewports, iViewport);
 }
 
-sttc void sampleGUIViewportImageUpdate(::llc::img8bgra & image, ::llc::u0_t theme, ::llc::u2_t frameIndex) nxpt {
-	cnst ::llc::SColorBGRA tone = ::sampleGUIThemeColor(theme);
-	cnst ::llc::bgra background = ::sampleGUIShade(tone, 14);
-	cnst ::llc::bgra grid = ::sampleGUIShade(tone, 9);
-	cnst ::llc::bgra pulse = ::sampleGUIShade(tone, 2);
-	for(::llc::u2_t y = 0; y < image.metrics().y; ++y)
-	for(::llc::u2_t x = 0; x < image.metrics().x; ++x) {
-		cnst bool onGrid = 0 == x % 32 || 0 == y % 24;
-		cnst bool onPulse = ((x + y + frameIndex) % 160) < 3;
-		image[y][x] = onPulse ? pulse : onGrid ? grid : background;
-	}
-}
-
 sttc ::llc::err_t sampleGUIViewportCreate(SSampleGUIViewport & app, ::llc::u0_t iViewport, ::llc::vcst_t title, cnst ::llc::rect2s1_t & area) {
 	if_true_fe(iViewport >= app.Viewports.size());
 	::llc::SViewport & viewport = app.Viewports[iViewport];
@@ -442,7 +429,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	::sampleGUIControlThemeApply(app.GUI, app.Help, 2);
 	if_fail_fe(::sampleGUIViewportCreate(app, 0, "FOLDER", {{24, 92}, {350, 500}}));
 	if_fail_fe(::sampleGUIViewportCreate(app, 1, "FILE CONTENT", {{386, 92}, {490, 500}}));
-	if_fail_fe(::sampleGUIViewportCreate(app, 2, "MONO CPU SURFACE", {{890, 104}, {360, 230}}));
+	if_fail_fe(::sampleGUIViewportCreate(app, 2, "CONSOLE", {{890, 104}, {360, 500}}));
 	if_fail_fe(::desktopListCreate(app, 0, app.FolderControls));
 	if_fail_fe(app.FolderActions.resize(app.FolderControls.size()));
 	if_fail_fe(app.FolderControls.enumerate([&app](::llc::u2_t i, ::llc::cid_t & row) {
@@ -705,17 +692,8 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	rtrn ::llc::guiUpdateMetrics(app.GUI, app.Window.Size, false);
 }
 
-::llc::err_t sampleGUIViewportDraw(SSampleGUIViewport & app, ::llc::img8bgra (&clientImages)[SAMPLE_GUI_VIEWPORT_COUNT], ::llc::u2_t frameIndex, ::llc::g8bgra target) {
+::llc::err_t sampleGUIViewportDraw(SSampleGUIViewport & app, ::llc::img8bgra (&)[SAMPLE_GUI_VIEWPORT_COUNT], ::llc::u2_t, ::llc::g8bgra target) {
 	if_fail_fe(target.fill(::llc::SColorBGRA{16, 14, 12}));
-	for(::llc::u0_t iViewport = 2; iViewport < SAMPLE_GUI_VIEWPORT_COUNT; ++iViewport) {
-		cnst ::llc::cid_t idClient = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-		cnst ::llc::n2u2_t imageSize = app.GUI.Controls.Placement[idClient].Area.Size.u2();
-		if(clientImages[iViewport].metrics() != imageSize)
-			if_fail_fe(clientImages[iViewport].resize(imageSize));
-		::sampleGUIViewportImageUpdate(clientImages[iViewport], iViewport, frameIndex);
-		app.GUI.Controls.Images[idClient].Image = clientImages[iViewport].View;
-		app.GUI.Controls.Images[idClient].ImageAlign = ::llc::ALIGN_CENTER;
-	}
 	rtrn ::llc::guiDraw(app.GUI, target);
 }
 

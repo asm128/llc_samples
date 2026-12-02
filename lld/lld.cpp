@@ -7,10 +7,21 @@
 #include "llc_gui.h"
 #include "llc_runtime.h"
 #include "llc_window.h"
+#include "llc_args.h"
+#include "llc_gui_control_list.h"
+#include "llc_process_broker.h"
+#include "llc_string_compose.h"
 #include <atomic>
 #include <thread>
+#include <climits>
 
 static constexpr llc::u2_t VISIBLE_STEPS = 12;
+static constexpr llc::u2_t CONSOLE_ROWS = 9;
+
+struct SConsoleWork {
+    llc::SProcessBrokerJob Job = {};
+    std::atomic<int> Status = 0;
+};
 
 struct SApplication {
     llc::SFramework Framework;
@@ -32,6 +43,10 @@ struct SApplication {
     llc::cid_t Exit = llc::CID_INVALID;
     llc::astsc_t<256> StatusText = {};
     llc::string OutputPreview = {};
+    llc::SInputBox ConsoleInput = {};
+    llc::astcid<CONSOLE_ROWS> ConsoleControls = {};
+    llc::aobj<llc::string> ConsoleLines = {};
+    std::shared_ptr<SConsoleWork> PendingConsole = {};
     std::thread Worker;
     std::atomic<bool> Running = false;
     std::atomic<llc::err_t> RunResult = -1;
@@ -42,6 +57,127 @@ struct SApplication {
         if_fail_e(llc::rasterFontDefaults(Browser.Engine.Scene->Graphics->Fonts));
     }
 };
+
+static llc::err_t consoleRowsRefresh(SApplication & app) {
+    const llc::u2_t first = app.ConsoleLines.size() > app.ConsoleControls.size() ? app.ConsoleLines.size() - app.ConsoleControls.size() : 0;
+    return llc::view<llc::cid_t>{app.ConsoleControls}.enumerate([&app, first](llc::u2_t i, llc::cid_t & id) -> llc::err_t {
+        const bool visible = first + i < app.ConsoleLines.size();
+        app.Framework.GUI->Controls.SetHidden(id, !visible);
+        if(visible) {
+            llc::vcst_t line = app.ConsoleLines[first + i];
+            const llc::u2_t columns = llc::guiViewportTextColumns(*app.Framework.GUI, id);
+            if_fail_fe(line.slice(line, 0, llc::min(line.size(), columns)));
+            if_fail_fe(llc::controlTextSet(*app.Framework.GUI, id, line));
+            if_fail_fe(app.Framework.GUI->Controls.TextState[id].resize(line.size(), llc::STextState{}));
+        }
+        return 0;
+    });
+}
+
+static llc::err_t consoleWrite(SApplication & app, llc::vcst_t message) {
+    llc::string & line = app.ConsoleLines[app.ConsoleLines.push_back({})];
+    if_fail_fe(llc::append_strings(line, message));
+    if(app.ConsoleLines.size() > 512)
+        if_fail_fe(app.ConsoleLines.remove(0));
+    return consoleRowsRefresh(app);
+}
+
+static llc::err_t consoleOutputAppend(SApplication & app, llc::vcu0_t output) {
+    llc::vcst_t remaining = {(const char*)output.begin(), llc::min(output.size(), (llc::u2_t)(64 * 1024))};
+    while(remaining.size()) {
+        llc::vcst_t line = {}, next = {};
+        const llc::err_t found = llc::split('\n', remaining, line, next);
+        if(line.size() && line[line.size() - 1] == '\r')
+            if_fail_fe(line.slice(line, 0, line.size() - 1));
+        if_fail_fe(consoleWrite(app, line));
+        remaining = found < 0 ? llc::vcst_t{} : next;
+    }
+    return 0;
+}
+
+static llc::err_t consoleBrokerRun(SApplication & app, llc::vcst_t command) {
+    if(app.PendingConsole) return consoleWrite(app, "Previous command is still running.");
+    app.PendingConsole = std::make_shared<SConsoleWork>();
+    llc::SProcessBrokerJob & job = app.PendingConsole->Job;
+#if defined(_WIN32)
+    char systemDirectory[MAX_PATH] = {};
+    const UINT directoryLength = ::GetSystemDirectoryA(systemDirectory, llc::size(systemDirectory));
+    if_zero_fe(directoryLength && directoryLength < llc::size(systemDirectory));
+    if_fail_fe(llc::pathNameCompose(llc::vcst_t{systemDirectory, directoryLength}, "cmd.exe", job.CommandLineApp));
+    job.CommandLine = "cmd.exe /Q /D";
+#else
+    job.CommandLineApp = "/bin/sh";
+    job.CommandLine = "sh -s";
+#endif
+    llc::as0_t environment = {};
+    llc::aobj<llc::vcst_t> environmentViews = {};
+    if_fail_fe(llc::viewsFromEnvp(environmentViews, environ));
+    if_fail_fe(llc::environmentBlock(environment, environmentViews));
+    if_fail_fe(job.Request.append(llc::vcu0_t{(const llc::u0_t*)environment.begin(), environment.size()}));
+#if defined(_WIN32)
+    llc::string directoryCommand = {};
+    if_fail_fe(llc::append_strings(directoryCommand, "cd /D \"", app.Browser.FolderPath, "\"\r\n"));
+    if_fail_fe(job.Request.append(llc::vcu0_t{(const llc::u0_t*)directoryCommand.begin(), directoryCommand.size()}));
+#endif
+    if_fail_fe(job.Request.append(llc::vcu0_t{(const llc::u0_t*)command.begin(), command.size()}));
+#if defined(_WIN32)
+    static constexpr char tail[] = "\r\nexit\r\n";
+#else
+    static constexpr char tail[] = "\nexit\n";
+#endif
+    if_fail_fe(job.Request.append(llc::vcu0_t{(const llc::u0_t*)tail, llc::size(tail) - 1}));
+    std::shared_ptr<SConsoleWork> work = app.PendingConsole;
+    std::thread([work] {
+        const llc::err_t result = llc::processBrokerRun(work->Job);
+        work->Status.store(llc::failed(result) ? -1 : 1, std::memory_order_release);
+    }).detach();
+    llc::string prompt = {};
+    if_fail_fe(llc::append_strings(prompt, app.Browser.FolderPath, "> ", command));
+    if_fail_fe(consoleWrite(app, prompt));
+    return consoleWrite(app, "Command running...");
+}
+
+static llc::err_t consoleUpdate(SApplication & app) {
+    if(app.PendingConsole && app.PendingConsole->Status.load(std::memory_order_acquire)) {
+        std::shared_ptr<SConsoleWork> completed = app.PendingConsole;
+        app.PendingConsole.reset();
+        if_fail_fe(consoleOutputAppend(app, completed->Job.Response));
+        if_fail_fe(consoleOutputAppend(app, completed->Job.ErrorOutput));
+        if(completed->Status.load(std::memory_order_relaxed) < 0) {
+            if_fail_fe(consoleWrite(app, "Process launch failed."));
+        }
+        else {
+            if_fail_fe(consoleWrite(app, "Command complete."));
+        }
+    }
+    return 0;
+}
+
+static llc::err_t consoleSetup(SApplication & app) {
+    llc::SGUI & gui = *app.Framework.GUI;
+    llc::vcst_t labels[CONSOLE_ROWS] = {};
+    llc::SControlPlacement row = {};
+    row.Area.Size = {0, 21};
+    row.Margin = {3, 1, 3, 1};
+    const llc::cid_t target = app.Browser.Viewports[2].IdControls[llc::VIEWPORT_CONTROL_TARGET];
+    if_fail_fe(llc::guiCreateControlList(gui, llc::DIRECTION_DOWN, {labels, llc::size(labels)}, target, row, llc::ALIGN_CENTER_LEFT, app.ConsoleControls));
+    if_fail_fe(llc::view<llc::cid_t>{app.ConsoleControls}.for_each([&gui](const llc::cid_t & id) -> llc::err_t {
+        gui.Controls.Text[id].FontSelected = 7;
+        gui.Controls.Draw[id].UseNewPalettes = true;
+        return 0;
+    }));
+    if_fail_fe(llc::inputBoxCreate(app.ConsoleInput, gui, target));
+    app.ConsoleInput.MaxLength = 4096;
+    app.ConsoleInput.Edit(gui, true);
+    gui.Controls.SetHidden(app.ConsoleInput.VirtualKeyboard.IdRoot, true);
+    gui.Controls.Placement[app.ConsoleInput.IdRoot].Area = {{5, 395}, {340, 26}};
+    gui.Controls.Placement[app.ConsoleInput.IdText].Area.Size = {334, 22};
+    gui.Controls.Text[app.ConsoleInput.IdText].Align = llc::ALIGN_CENTER_LEFT;
+    gui.Controls.Text[app.ConsoleInput.IdText].FontSelected = 7;
+    gui.Controls.Draw[app.ConsoleInput.IdRoot].UseNewPalettes = true;
+    gui.Controls.Draw[app.ConsoleInput.IdText].UseNewPalettes = true;
+    return consoleWrite(app, "Console ready. Enter a command below.");
+}
 
 static llc::err_t controlAdd(SApplication & app, llc::cid_t & id, llc::vcst_t label, llc::rect2s1_t area) {
     id = llc::controlCreate(*app.Framework.GUI);
@@ -115,6 +251,7 @@ llc::err_t setup(SApplication & app) {
     if_fail_fe(window.BackBuffer->resize(window.Size.u2()));
     if_fail_fe(llc::mainWindowCreate(window, app.Framework.RuntimeValues.PlatformDetail, window.Input));
     if_fail_fe(sampleGUIViewportSetup(app.Browser));
+    if_fail_fe(consoleSetup(app));
     llc::SRasterFontManager fonts = {};
     if_fail_fe(llc::rasterFontDefaults(fonts));
     app.Framework.GUI->Fonts = fonts.Fonts;
@@ -159,6 +296,27 @@ llc::err_t update(SApplication & app, bool systemRequestedExit) {
     const llc::err_t browserResult = sampleGUIViewportUpdate(app.Browser, false, app.Framework.FrameInfo.Seconds.LastFrame);
     if(browserResult) return browserResult;
     llc::SGUI & gui = *app.Framework.GUI;
+    if_fail_fe(consoleUpdate(app));
+    if(!app.Browser.RenameInput.Editing) {
+        llc::acid controls = {};
+        if_fail_fe(llc::guiGetProcessableControls(gui, controls));
+        const llc::err_t consoleInput = app.ConsoleInput.Update(gui, app.ConsoleInput.VirtualKeyboard, app.Framework.RootWindow.EventQueue, controls);
+        if_fail_fe(consoleInput);
+        if(consoleInput == INT_MAX && app.ConsoleInput.Text.size()) {
+            llc::string command = app.ConsoleInput.Text;
+            if(command == "clear") {
+                if_fail_fe(app.ConsoleLines.clear());
+                if_fail_fe(consoleRowsRefresh(app));
+            }
+            else if(command == "pwd") {
+                if_fail_fe(consoleWrite(app, app.Browser.FolderPath));
+            }
+            else {
+                if_fail_fe(consoleBrokerRun(app, command));
+            }
+            if_fail_fe(app.ConsoleInput.SetText(gui, {}));
+        }
+    }
     if(gui.Controls.IsAction(app.Exit)) return llc::APPLICATION_STATE_EXIT;
     if(gui.Controls.IsAction(app.TreePrevious) && app.TreeOffset) {
         app.TreeOffset = app.TreeOffset > VISIBLE_STEPS ? app.TreeOffset - VISIBLE_STEPS : 0;
