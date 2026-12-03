@@ -401,37 +401,40 @@ sttc ::llc::err_t consoleBrokerRun(SSampleGUIViewport & app, ::llc::vcst_t comma
 	if(app.PendingConsole)
 		rtrn ::consoleWrite(app, "Previous command is still running.");
 	app.PendingConsole = ::std::make_shared<SConsoleWork>();
-	::llc::SProcessBrokerJob & job = app.PendingConsole->Job;
+	::llc::string commandLineApp, commandLine;
 #if defined(_WIN32)
 	char systemDirectory[MAX_PATH] = {};
 	cnst UINT directoryLength = ::GetSystemDirectoryA(systemDirectory, ::llc::size(systemDirectory));
 	if_zero_fef(directoryLength && directoryLength < ::llc::size(systemDirectory), "GetSystemDirectoryA size:%u.", directoryLength);
-	if_fail_fe(::llc::pathNameCompose(::llc::vcst_t{systemDirectory, directoryLength}, "cmd.exe", job.CommandLineApp));
-	job.CommandLine = "cmd.exe /Q /D";
+	if_fail_fe(::llc::pathNameCompose(::llc::vcst_t{systemDirectory, directoryLength}, "cmd.exe", commandLineApp));
+	commandLine = "cmd.exe /Q /D";
 #else
-	job.CommandLineApp = "/bin/sh";
-	job.CommandLine = "sh -s";
+	commandLineApp = "/bin/sh";
+	commandLine = "sh -s";
 #endif
 	::llc::aobj<::llc::vcst_t> environmentViews = {};
 	if_fail_fe(::llc::viewsFromEnvp(environmentViews, environ));
 	::llc::as0_t environment = {};
 	if_fail_fe(::llc::environmentBlock(environment, environmentViews));
-	if_fail_fe(job.Request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)environment.begin(), environment.size()}));
+	::llc::au0_t request;
+	if_fail_fe(request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)environment.begin(), environment.size()}));
 #if defined(_WIN32)
 	::llc::string directoryCommand = {};
 	if_fail_fef(::llc::append_strings(directoryCommand, "cd /D \"", app.FolderPath, "\"\r\n"), "Console folder:%.*s.", LLC_VIEW_ARGS(app.FolderPath));
-	if_fail_fef(job.Request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)directoryCommand.begin(), directoryCommand.size()}), "Console folder:%.*s.", LLC_VIEW_ARGS(app.FolderPath));
+	if_fail_fef(request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)directoryCommand.begin(), directoryCommand.size()}), "Console folder:%.*s.", LLC_VIEW_ARGS(app.FolderPath));
 #endif
-	if_fail_fe(job.Request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)command.begin(), command.size()}));
+	if_fail_fe(request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)command.begin(), command.size()}));
 #if defined(_WIN32)
 	stxp char tail[] = "\r\nexit\r\n";
 #else
 	stxp char tail[] = "\nexit\n";
 #endif
-	if_fail_fe(job.Request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)tail, ::llc::size(tail) - 1}));
+	if_fail_fe(request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)tail, ::llc::size(tail) - 1}));
+	if_fail_fe(app.PendingConsole->Job = ::llc::processBrokerCreate(app.ProcessBroker, request, commandLineApp, commandLine));
 	::std::shared_ptr<SConsoleWork> work = app.PendingConsole;
-	::std::thread([work] {
-		cnst ::llc::err_t result = ::llc::processBrokerRun(work->Job);
+	::llc::SProcessBroker * broker = &app.ProcessBroker;
+	::std::thread([work, broker] {
+		cnst ::llc::err_t result = ::llc::processBrokerRun(*broker, work->Job);
 		work->Status.store(::llc::failed(result) ? -1 : 1, ::std::memory_order_release);
 	}).detach();
 	::llc::string prompt = {};
@@ -507,15 +510,20 @@ template<typename TCallback> sttc ::llc::err_t serviceList(TCallback && callback
 	if_fail_fef(result, "Service snapshot callback error:%i.", result);
 	rtrn 0;
 #elif defined(__linux__)
-	::llc::SProcessBrokerJob job = {};
-	job.CommandLineApp = "/usr/bin/systemctl";
-	job.CommandLine = "systemctl list-units --type=service --all --no-legend --plain --no-pager";
-	if_fail_fe(job.Request.push_back(0));
-	if_fail_fe(job.Request.push_back(0));
-	cnst ::llc::err_t listed = ::llc::processBrokerRun(job);
-	if(::llc::failed(listed) || job.ExitCode) rtrn 0;
+	::llc::SProcessBroker broker;
+	::llc::au0_t request;
+	if_fail_fe(request.push_back(0));
+	if_fail_fe(request.push_back(0));
+	cnst ::llc::err_t process = ::llc::processBrokerCreate(broker, request, "/usr/bin/systemctl", "systemctl list-units --type=service --all --no-legend --plain --no-pager");
+	if_fail_fe(process);
+	cnst ::llc::err_t listed = ::llc::processBrokerRun(broker, process);
+	::llc::u2_t processId = 0, exitCode = 0;
+	if_fail_fe(::llc::processBrokerInfo(broker, process, processId, exitCode));
+	if(::llc::failed(listed) || exitCode) rtrn 0;
+	::llc::vcu0_t response, errorOutput;
+	if_fail_fe(::llc::processBrokerRead(broker, process, response, errorOutput));
 	::llc::aobj<::llc::vcst_t> lines = {};
-	if_fail_fe(::llc::split(::llc::vcst_t{(cnst char*)job.Response.begin(), job.Response.size()}, '\n', lines));
+	if_fail_fe(::llc::split(::llc::vcst_t{(cnst char*)response.begin(), response.size()}, '\n', lines));
 	rtrn lines.for_each([&](cnst ::llc::vcst_t & line) -> ::llc::err_t {
 		::llc::aobj<::llc::vcst_t> fields = {};
 		if_fail_fe(::llc::split(line, ' ', fields));
@@ -1827,8 +1835,11 @@ sttc ::llc::err_t fileIndexSearchSharded(SFileSearchWork & work) {
 	if(app.PendingConsole && app.PendingConsole->Status.load(::std::memory_order_acquire)) {
 		::std::shared_ptr<SConsoleWork> completed = app.PendingConsole;
 		app.PendingConsole.reset();
-		if_fail_fe(::consoleOutputAppend(app, completed->Job.Response));
-		if_fail_fe(::consoleOutputAppend(app, completed->Job.ErrorOutput));
+		::llc::vcu0_t response, errorOutput;
+		if_fail_fe(::llc::processBrokerRead(app.ProcessBroker, completed->Job, response, errorOutput));
+		if_fail_fe(::consoleOutputAppend(app, response));
+		if_fail_fe(::consoleOutputAppend(app, errorOutput));
+		if_fail_fe(::llc::processBrokerClose(app.ProcessBroker, completed->Job));
 		if(completed->Status.load(::std::memory_order_relaxed) < 0)
 			if_fail_fe(::consoleWrite(app, "Process launch failed."));
 	}

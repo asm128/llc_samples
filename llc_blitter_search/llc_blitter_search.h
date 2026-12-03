@@ -54,12 +54,13 @@ stct SFileSearchWork {
 };
 
 stct SConsoleWork {
-	::llc::SProcessBrokerJob Job = {};
+	::llc::err_t Job = -1;
 	::std::atomic<int> Status = 0;
 };
 
 stct SSampleGUIViewport {
 	::llc::SEngine		Engine			= {};
+	::llc::SProcessBroker ProcessBroker	= {};
 	::llc::SWindow		& Window;
 	::llc::SGUI			& GUI;
 

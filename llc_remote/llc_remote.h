@@ -29,7 +29,8 @@ stct SSampleSlider {
 };
 
 stct SConsoleWork {
-	::llc::SProcessBrokerJob	Job	= {};
+	::llc::SProcessBroker		* Broker = {};
+	::llc::err_t			Job	= -1;
 	::llc::refcount_t		Status	= 0;
 };
 
