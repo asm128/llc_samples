@@ -83,12 +83,16 @@ stct SApplication {
 						PendingConsole	= {};
 	::llc::img8bgra		ClientImages[SAMPLE_GUI_COMPONENTS_COUNT] = {};
 	::llc::u2_t			FrameIndex = 0;
+	bool				Closing = false;
 
 	SApplication(::llc::SRuntimeValues & runtimeValues)
 		: Framework(runtimeValues), Sample(Framework.RootWindow, *Framework.GUI) {
 		if_fail_e(::llc::rasterFontDefaults(Sample.Engine.Scene->Graphics->Fonts));
 	}
 };
+
+::llc::err_t	remoteDesktopAttach					(SApplication & app);
+::llc::err_t	remoteDesktopClose					(SApplication & app);
 
 ::llc::err_t	sampleGUIComponentsSetup				(SSampleGUIComponents & app);
 ::llc::err_t	sampleGUIComponentsUpdate				(SSampleGUIComponents & app, ::llc::SClient & client, bool systemRequestedExit, double secondsLastFrame);
