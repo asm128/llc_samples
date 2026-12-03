@@ -2,6 +2,7 @@
 #include "llc_client_app.h"
 #include "llc_server_app.h"
 #include "../llc_file_selection.h"
+#include "../llc_local_console.h"
 
 #include "llc_apod_serialize.h"
 #include "llc_app_impl.h"
@@ -723,7 +724,20 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 
 stxp ::llc::vcst_t IDE_REMOTE_HOSTS[] = {"192.168.1.4", "192.168.1.8"};
 stxp ::llc::vcst_t IDE_ENDPOINT_LABELS[] = {"REMOTE HOST: ", "REMOTE PORT: ", "LISTEN PORT: ", "CLIENT ADAPTER: ", "SERVER ADAPTER: ", "CLIENT LOCAL IP: ", "SERVER LOCAL IP: "};
+stct SIDEConsole : SLocalConsole {
+	::llc::SViewport Viewport = {};
+	::llc::astcid<::llc::GUI_VIEWPORT_ACTION_COUNT> Actions = {};
+	::llc::SInputBox Input = {};
+	::llc::cid_t Command = ::llc::CID_INVALID;
+	::llc::string Title = {};
+	bool Active = false;
+	SIDEConsole() = default;
+	SIDEConsole(::llc::SGUI & gui) : SLocalConsole(gui) {}
+};
+
 stct SApplication {
+	::llc::apobj<SIDEConsole> Consoles = {};
+	::llc::cid_t NewConsole = ::llc::CID_INVALID;
 	::llc::SClient Client = {};
 	::llc::SServer Server = {};
 	::llc::astatic<::llc::string, 7> Endpoints = {};
@@ -742,6 +756,92 @@ stct SApplication {
 		if_fail_e(::llc::rasterFontDefaults(Sample.Engine.Scene->Graphics->Fonts));
 	}
 };
+
+sttc ::llc::err_t ideConsoleCreate(SApplication & app) {
+	::llc::SGUI & gui = *app.Framework.GUI;
+	::llc::err_t slot = app.Consoles.find([](cnst ::llc::pobj<SIDEConsole> & console) { rtrn !console->Active && !console->PendingConsole; });
+	if(slot < 0) {
+		::llc::pobj<SIDEConsole> created = {};
+		if_null_fe(created.create(gui));
+		if_fail_fe(slot = app.Consoles.push_back(created));
+		SIDEConsole & console = *created;
+		cnst ::llc::u2_t first = gui.Controls.Draw.size();
+		if_fail_fe(::llc::guiCreateViewport(gui, console.Viewport, app.Sample.Desktop, console.Actions));
+		console.Target = console.Viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+		console.BottomInset = 30;
+		gui.Controls.Placement[console.Viewport.IdControl].Area = {{(::llc::s1_t)(60 + slot % 8 * 24), (::llc::s1_t)(100 + slot % 8 * 24)}, {640, 360}};
+		gui.Controls.Placement[console.Target].Area.Size = {628, 326};
+		console.Viewport.UnfoldedSize = {640, 360};
+		if_fail_fe(::llc::append_strings(console.Title, "Local console ", ::llc::str(slot + 1)));
+		if_fail_fe(::llc::controlTextSet(gui, console.Viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE], console.Title));
+		::llc::vcst_t labels[100] = {};
+		::llc::SControlPlacement row = {};
+		row.Area.Size = {0, 21};
+		row.Margin = {3, 1, 3, 1};
+		if_fail_fe(::llc::guiCreateControlList(gui, ::llc::DIRECTION_DOWN, {labels, ::llc::size(labels)}, console.Target, row, ::llc::ALIGN_CENTER_LEFT, console.ConsoleControls));
+		if_fail_fe(console.Command = ::llc::controlCreateChild(gui, console.Viewport.IdControl));
+		gui.Controls.Placement[console.Command].Area = {{6, 6}, {620, 22}};
+		gui.Controls.Placement[console.Command].Align = ::llc::ALIGN_BOTTOM_LEFT;
+		gui.Controls.Constraints[console.Command].AttachSizeToControl.x = console.Target;
+		if_fail_fe(::llc::controlTextSet(gui, console.Command, "Enter command..."));
+		if_fail_fe(::llc::inputBoxCreate(console.Input, gui, app.Sample.Desktop));
+		gui.Controls.Placement[console.Input.IdRoot].Align = ::llc::ALIGN_CENTER_BOTTOM;
+		console.Input.MaxLength = 4096;
+		if_fail_fe(::consoleBrokerSetup(console));
+		if_fail_fe(gui.Controls.Draw.enumerate([&gui, first](::llc::u2_t i, ::llc::SControlDraw &) {
+			if(i >= first) {
+				::sampleGUIControlThemeApply(gui, (::llc::cid_t)i, 0);
+				gui.Controls.Text[i].FontSelected = 7;
+			}
+			rtrn 0;
+		}));
+	}
+	SIDEConsole & console = *app.Consoles[slot];
+	if_fail_fe(console.ConsoleLines.clear());
+	if_fail_fe(console.Input.SetText(gui, {}));
+	if_fail_fe(console.Input.Edit(gui, false));
+	console.Active = true;
+	gui.Controls.SetHidden(console.Viewport.IdControl, false);
+	if_fail_fe(::llc::controlToFront(gui, console.Viewport.IdControl));
+	if_fail_fe(::consoleWrite(console, "Local console ready. Click Enter command to run a command."));
+	rtrn ::llc::controlMetricsInvalidate(gui, console.Viewport.IdControl);
+}
+
+sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
+	::llc::SGUI & gui = *app.Framework.GUI;
+	if(gui.Controls.IsAction(app.NewConsole))
+		if_fail_fe(::ideConsoleCreate(app));
+	::llc::acid controls = {};
+	if_fail_fe(::llc::guiGetProcessableControls(gui, controls));
+	rtrn app.Consoles.for_each([&](::llc::pobj<SIDEConsole> & instance) -> ::llc::err_t {
+		SIDEConsole & console = *instance;
+		if_fail_fe(::consoleUpdate(console));
+		if(!console.Active) rtrn 0;
+		if(gui.Controls.IsAction(console.Viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE])) {
+			console.Active = false;
+			if_fail_fe(console.Input.Edit(gui, false));
+			gui.Controls.SetHidden(console.Viewport.IdControl, true);
+			rtrn 0;
+		}
+		if_fail_fe(::llc::viewportUpdate(gui, *app.Framework.RootWindow.Input, console.Viewport));
+		if(gui.Controls.IsAction(console.Command)) {
+			if_fail_fe(app.Consoles.for_each([&](::llc::pobj<SIDEConsole> & other) { rtrn other->Input.Edit(gui, false); }));
+			if_fail_fe(console.Input.Edit(gui, true));
+			if_fail_fe(::llc::controlToFront(gui, console.Input.IdRoot));
+		}
+		if(console.Input.Editing) {
+			editing = true;
+			cnst ::llc::err_t result = console.Input.Update(gui, console.Input.VirtualKeyboard, app.Framework.RootWindow.EventQueue, controls);
+			if_fail_fe(result);
+			if(result == INT_MAX && console.Input.Text.size()) {
+				if_fail_fe(::consoleBrokerRun(console, console.Input.Text));
+				if_fail_fe(console.Input.SetText(gui, {}));
+				if_fail_fe(console.Input.Edit(gui, false));
+			}
+		}
+		rtrn ::consoleRowsRefresh(console);
+	});
+}
 
 ::llc::err_t ideEndpointSettings(SApplication & app, ::llc::SGUI & gui) {
 	app.Server.Adapter = app.Endpoints[4];
@@ -782,6 +882,11 @@ stct SApplication {
 	if_fail_fe(::llc::mainWindowCreate(window, app.Framework.RuntimeValues.PlatformDetail, window.Input));
 	if_fail_fe(::sampleGUIViewportSetup(app.Sample));
 	::llc::SGUI & gui = *app.Framework.GUI;
+	if_fail_fe(app.NewConsole = ::llc::controlCreateChild(gui, app.Sample.Desktop));
+	gui.Controls.Placement[app.NewConsole].Area = {{18, 76}, {140, 24}};
+	if_fail_fe(::llc::controlTextSet(gui, app.NewConsole, "New console"));
+	gui.Controls.Text[app.NewConsole].FontSelected = 7;
+	::sampleGUIControlThemeApply(gui, app.NewConsole, 0);
 	if_fail_fe(::llc::tcpipInitialize());
 	cnst ::llc::u2_t firstNetworkControl = gui.Controls.Draw.size();
 	if_fail_fe(::llc::setupGUI(app.Client.UI, gui));
@@ -791,9 +896,9 @@ stct SApplication {
 	::llc::s2_t configNode = {};
 	if(app.Framework.JSONConfig.Reader.size()) {
 		if(0 <= (configNode = ::llc::jsonExpressionResolve("application.test_udp_client", app.Framework.JSONConfig.Reader, 0)))
-			if_fail_w(::llc::loadClientConfig(app.Framework.JSONConfig.Reader, configNode, app.Client.RemoteIp, app.Client.RemotePort));
+			if_fail_w(::llc::loadClientConfig(app.Framework.JSONConfig.Reader, configNode, app.Client));
 		if(0 <= (configNode = ::llc::jsonExpressionResolve("application.test_udp_server", app.Framework.JSONConfig.Reader, 0)))
-			if_fail_w(::llc::loadServerConfig(app.Framework.JSONConfig.Reader, configNode, app.Server.Port, app.Server.Adapter));
+			if_fail_w(::llc::loadServerConfig(app.Framework.JSONConfig.Reader, configNode, app.Server));
 	}
 	app.Endpoints[0] = app.Client.RemoteIp;
 	app.Endpoints[1] = app.Client.RemotePort;
@@ -856,6 +961,8 @@ stct SApplication {
 	if(result)
 		rtrn result;
 		::llc::SGUI & gui = *app.Framework.GUI;
+	bool consoleEditing = false;
+	if_fail_fe(::ideConsolesUpdate(app, consoleEditing));
 	if_fail_fe(gui.Controls.EventQueue.for_each([&app, &gui](cnst ::llc::pobj<::llc::SEventSystem> & event) {
 		if(event->Type == ::llc::SYSTEM_EVENT_GUI)
 			if_fail_w(::llc::eventExtractAndHandle<::llc::EVENT_GUI_CONTROL>(*event, [&app, &gui](cnst ::llc::SEventView<::llc::EVENT_GUI_CONTROL> & controlEvent) {
@@ -909,7 +1016,7 @@ stct SApplication {
 		}
 		rtrn 0;
 	}));
-	if(app.EndpointInput.Editing)
+	if(app.EndpointInput.Editing || consoleEditing)
 		rtrn 0;
 	cnst ::llc::err_t resultSample = ::sampleGUIViewportUpdate(app.Sample, false, app.Framework.FrameInfo.Seconds.LastFrame);
 	if(resultSample)
