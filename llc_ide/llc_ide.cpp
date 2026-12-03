@@ -785,6 +785,8 @@ sttc ::llc::err_t ideConsoleCreate(SApplication & app) {
 		gui.Controls.Constraints[console.Command].AttachSizeToControl.x = console.Target;
 		if_fail_fe(::llc::controlTextSet(gui, console.Command, "Enter command..."));
 		if_fail_fe(::llc::inputBoxCreate(console.Input, gui, app.Sample.Desktop));
+		gui.Controls.SetHidden(console.Input.VirtualKeyboard.IdRoot, true);
+		gui.Controls.Placement[console.Input.IdRoot].Area.Size.y = gui.Controls.Placement[console.Input.IdText].Area.Size.y;
 		gui.Controls.Placement[console.Input.IdRoot].Align = ::llc::ALIGN_CENTER_BOTTOM;
 		console.Input.MaxLength = 4096;
 		if_fail_fe(::consoleBrokerSetup(console));
