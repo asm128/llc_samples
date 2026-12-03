@@ -836,7 +836,6 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 			if(result == INT_MAX && console.Input.Text.size()) {
 				if_fail_fe(::consoleBrokerRun(console, console.Input.Text));
 				if_fail_fe(console.Input.SetText(gui, {}));
-				if_fail_fe(console.Input.Edit(gui, false));
 			}
 		}
 		rtrn ::consoleRowsRefresh(console);
