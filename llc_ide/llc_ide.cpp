@@ -779,15 +779,13 @@ sttc ::llc::err_t ideConsoleCreate(SApplication & app) {
 		row.Area.Size = {0, 21};
 		row.Margin = {3, 1, 3, 1};
 		if_fail_fe(::llc::guiCreateControlList(gui, ::llc::DIRECTION_DOWN, {labels, ::llc::size(labels)}, console.Target, row, ::llc::ALIGN_CENTER_LEFT, console.ConsoleControls));
-		if_fail_fe(console.Command = ::llc::controlCreateChild(gui, console.Viewport.IdControl));
-		gui.Controls.Placement[console.Command].Area = {{6, 6}, {620, 22}};
-		gui.Controls.Placement[console.Command].Align = ::llc::ALIGN_BOTTOM_LEFT;
-		gui.Controls.Constraints[console.Command].AttachSizeToControl.x = console.Target;
-		if_fail_fe(::llc::controlTextSet(gui, console.Command, "Enter command..."));
-		if_fail_fe(::llc::inputBoxCreate(console.Input, gui, app.Sample.Desktop));
+		if_fail_fe(::llc::inputBoxCreate(console.Input, gui, console.Viewport.IdControl));
+		console.Command = console.Input.IdText;
 		gui.Controls.SetHidden(console.Input.VirtualKeyboard.IdRoot, true);
-		gui.Controls.Placement[console.Input.IdRoot].Area.Size.y = gui.Controls.Placement[console.Input.IdText].Area.Size.y;
-		gui.Controls.Placement[console.Input.IdRoot].Align = ::llc::ALIGN_CENTER_BOTTOM;
+		gui.Controls.Placement[console.Input.IdRoot].Area = {{6, 6}, {620, 22}};
+		gui.Controls.Placement[console.Input.IdRoot].Align = ::llc::ALIGN_BOTTOM_LEFT;
+		gui.Controls.Constraints[console.Input.IdRoot].AttachSizeToControl.x = console.Target;
+		gui.Controls.Constraints[console.Input.IdText].AttachSizeToControl.x = console.Input.IdRoot;
 		console.Input.MaxLength = 4096;
 		if_fail_fe(::consoleBrokerSetup(console));
 		if_fail_fe(gui.Controls.Draw.enumerate([&gui, first](::llc::u2_t i, ::llc::SControlDraw &) {
@@ -801,7 +799,7 @@ sttc ::llc::err_t ideConsoleCreate(SApplication & app) {
 	SIDEConsole & console = *app.Consoles[slot];
 	if_fail_fe(console.ConsoleLines.clear());
 	if_fail_fe(console.Input.SetText(gui, {}));
-	if_fail_fe(app.Consoles.for_each([&](::llc::pobj<SIDEConsole> & other) { rtrn other->Input.Edit(gui, false); }));
+	if_fail_fe(app.Consoles.for_each([&](::llc::pobj<SIDEConsole> & other) { other->Input.Editing = false; rtrn 0; }));
 	console.Active = true;
 	gui.Controls.SetHidden(console.Viewport.IdControl, false);
 	if_fail_fe(::llc::controlToFront(gui, console.Viewport.IdControl));
@@ -829,7 +827,7 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 		}
 		if_fail_fe(::llc::viewportUpdate(gui, *app.Framework.RootWindow.Input, console.Viewport));
 		if(gui.Controls.IsAction(console.Command)) {
-			if_fail_fe(app.Consoles.for_each([&](::llc::pobj<SIDEConsole> & other) { rtrn other->Input.Edit(gui, false); }));
+			if_fail_fe(app.Consoles.for_each([&](::llc::pobj<SIDEConsole> & other) { other->Input.Editing = false; rtrn 0; }));
 			if_fail_fe(console.Input.Edit(gui, true));
 			if_fail_fe(::llc::controlToFront(gui, console.Input.IdRoot));
 		}
@@ -837,7 +835,8 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 			editing = true;
 			cnst ::llc::err_t result = console.Input.Update(gui, console.Input.VirtualKeyboard, app.Framework.RootWindow.EventQueue, controls);
 			if_fail_fe(result);
-			if(result == INT_MAX && console.Input.Text.size()) {
+			gui.Controls.SetHidden(console.Input.IdRoot, false);
+			if(result == INT_MAX && console.Input.Text.size() && !console.PendingConsole) {
 				if_fail_fe(::consoleBrokerRun(console, console.Input.Text));
 				if_fail_fe(console.Input.SetText(gui, {}));
 			}
