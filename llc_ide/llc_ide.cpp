@@ -799,11 +799,13 @@ sttc ::llc::err_t ideConsoleCreate(SApplication & app) {
 	SIDEConsole & console = *app.Consoles[slot];
 	if_fail_fe(console.ConsoleLines.clear());
 	if_fail_fe(console.Input.SetText(gui, {}));
-	if_fail_fe(console.Input.Edit(gui, false));
+	if_fail_fe(app.Consoles.for_each([&](::llc::pobj<SIDEConsole> & other) { rtrn other->Input.Edit(gui, false); }));
 	console.Active = true;
 	gui.Controls.SetHidden(console.Viewport.IdControl, false);
 	if_fail_fe(::llc::controlToFront(gui, console.Viewport.IdControl));
-	if_fail_fe(::consoleWrite(console, "Local console ready. Click Enter command to run a command."));
+	if_fail_fe(console.Input.Edit(gui, true));
+	if_fail_fe(::llc::controlToFront(gui, console.Input.IdRoot));
+	if_fail_fe(::consoleWrite(console, "Local console ready. Type a command and press Enter."));
 	rtrn ::llc::controlMetricsInvalidate(gui, console.Viewport.IdControl);
 }
 
