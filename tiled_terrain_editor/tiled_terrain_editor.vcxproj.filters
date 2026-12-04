@@ -18,9 +18,6 @@
     <ClCompile Include="tiled_terrain_editor.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="tiled_terrain_editor_draw.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="tiled_terrain_editor.h">
