@@ -13,19 +13,6 @@
 
 LLC_DEFINE_APPLICATION_ENTRY_POINT(SApplication, LNN_TITLE)
 
-stct SLnnIndexRollback {
-	::llc::aobj<::llc::string>	Saved		= {};
-	bool					Committed	= false;
-	~SLnnIndexRollback() {
-		if(Committed)
-			rtrn;
-		(void)Saved.for_each([](cnst ::llc::string & path) -> ::llc::err_t {
-			(void)::llc::fileDelete(path);
-			rtrn 0;
-		});
-	}
-};
-
 sttc ::llc::err_t lnnIndexChildPath(::llc::vcst_t rootPath, ::llc::u0_t level, ::llc::u2_t index, ::llc::string & path) {
 	if_true_fef(rootPath.size() < 4, "Index path:%.*s.", LLC_VIEW_ARGS(rootPath));
 	::llc::vcst_t prefix = {};
@@ -35,6 +22,11 @@ sttc ::llc::err_t lnnIndexChildPath(::llc::vcst_t rootPath, ::llc::u0_t level, :
 }
 
 sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
+	app.IndexStage = LNN_INDEX_STAGE_SOURCE_LIST;
+	app.IndexCurrentPath = app.IndexSource;
+	app.IndexCurrentOffset = 0;
+	app.IndexLastWritten.clear();
+	app.IndexWrittenCount = 0;
 	::llc::aobj<::llc::string> allFiles = {}, inputFiles = {};
 	if_fail_fef(::llc::pathList(app.IndexSource, allFiles), "Index source:%.*s.", LLC_VIEW_ARGS(app.IndexSource));
 	cnst ::llc::err_t inputsSelected = allFiles.for_each([&](cnst ::llc::string & path) -> ::llc::err_t {
@@ -50,6 +42,9 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 
 	::llc::aobj<SIndexChunk> chunks = {};
 	cnst ::llc::err_t chunksBuilt = inputFiles.for_each([&](cnst ::llc::string & path) -> ::llc::err_t {
+		app.IndexStage = LNN_INDEX_STAGE_INPUT_SIZE;
+		app.IndexCurrentPath = path;
+		app.IndexCurrentOffset = 0;
 		cnst ::llc::s3_t length = ::llc::fileSize(path);
 		if_true_fef(length < 0, "Index input:%.*s.", LLC_VIEW_ARGS(path));
 		::llc::vcst_t relative = path;
@@ -78,9 +73,13 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 	::llc::aobj<::llc::string> leafPaths = {}, routePaths = {};
 	if_fail_fe(leafPaths.resize(leafCount));
 	if_fail_fe(routePaths.resize(routeCount));
+	app.IndexStage = LNN_INDEX_STAGE_OUTPUT_PATH;
+	app.IndexCurrentPath = targetPath;
 	if_fail_fe(leafPaths.enumerate([&](::llc::u2_t iLeaf, ::llc::string & path) -> ::llc::err_t { rtrn ::lnnIndexChildPath(targetPath, 0, iLeaf, path); }));
 	if_fail_fe(routePaths.enumerate([&](::llc::u2_t iRoute, ::llc::string & path) -> ::llc::err_t { rtrn ::lnnIndexChildPath(targetPath, 1, iRoute, path); }));
 	cnst auto pathAvailable = [&](cnst ::llc::string & path) -> ::llc::err_t {
+		app.IndexStage = LNN_INDEX_STAGE_OUTPUT_PATH;
+		app.IndexCurrentPath = path;
 		cnst ::llc::err_t existing = allFiles.find([&](cnst ::llc::string & existingPath) { rtrn existingPath == path; });
 		if_true_fef(0 <= existing, "Index output already exists:%.*s.", LLC_VIEW_ARGS(path));
 		rtrn 0;
@@ -89,12 +88,14 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 	if_fail_fe(leafPaths.for_each(pathAvailable));
 	if_fail_fe(routePaths.for_each(pathAvailable));
 
-	SLnnIndexRollback rollback = {};
 	::llc::string bytes = {};
 	::llc::u2_t chunkBase = 0, iLeaf = 0;
 	while(chunkBase < chunks.size()) {
 		cnst ::llc::u2_t itemCount = ::llc::min(LNN_INDEX_LEAF_ITEMS, chunks.size() - chunkBase);
 		::llc::SWordIndex leaf = {};
+		app.IndexStage = LNN_INDEX_STAGE_LEAF_BUILD;
+		app.IndexCurrentPath = leafPaths[iLeaf];
+		app.IndexCurrentOffset = chunks[chunkBase].Offset;
 		leaf.Level = 0;
 		if_fail_fe(leaf.Items.resize(itemCount));
 		if_fail_fe(leaf.Items.enumerate([&](::llc::u2_t iItem, ::llc::string & item) -> ::llc::err_t {
@@ -104,11 +105,17 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 		::llc::SWordDictData cache = {};
 		cnst ::llc::err_t leafBuilt = ::llc::wordDictBuild(cache, leaf.Words, itemCount, [&](::llc::u2_t iItem, ::llc::u2_t & itemIndex, ::llc::aobj<::llc::vcst_t> & views) -> ::llc::err_t {
 			cnst SIndexChunk & chunk = chunks[chunkBase + iItem];
+			app.IndexStage = LNN_INDEX_STAGE_INPUT_READ;
+			app.IndexCurrentPath = chunk.Path;
+			app.IndexCurrentOffset = chunk.Offset;
 			if_fail_fe(bytes.clear());
 			if_fail_fef(::llc::fileToMemory(chunk.Path, bytes, chunk.Size, chunk.Offset), "Index input:%.*s. Offset:%llu.", LLC_VIEW_ARGS(chunk.Path), chunk.Offset);
 			cnst char zero = 0;
 			cnst ::llc::vcst_t chunkText = {bytes.begin(), bytes.size()};
+			if(chunkText.find(zero) >= 0)
+				app.IndexStage = LNN_INDEX_STAGE_INPUT_BINARY;
 			if_true_fef(chunkText.find(zero) >= 0, "Binary or compressed input:%.*s. Offset:%llu.", LLC_VIEW_ARGS(chunk.Path), chunk.Offset);
+			app.IndexStage = LNN_INDEX_STAGE_INPUT_WORDS;
 			if_fail_fe(bytes.for_each([](char & character) -> ::llc::err_t {
 				if((::llc::u0_t)character <= ' ')
 					character = ' ';
@@ -118,8 +125,11 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 			rtrn ::llc::split(chunkText, ' ', views);
 		}, {});
 		if_fail_fe(leafBuilt);
-		if_fail_fe(rollback.Saved.push_back(leafPaths[iLeaf]));
+		app.IndexStage = LNN_INDEX_STAGE_LEAF_SAVE;
+		app.IndexCurrentPath = leafPaths[iLeaf];
 		if_fail_fef(::llc::wordIndexFileSave(leafPaths[iLeaf], leaf), "Leaf:%u.", iLeaf);
+		app.IndexLastWritten = leafPaths[iLeaf];
+		++app.IndexWrittenCount;
 		chunkBase += itemCount;
 		++iLeaf;
 	}
@@ -129,6 +139,9 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 		while(childBase < childPaths.size()) {
 			cnst ::llc::u2_t itemCount = ::llc::min(groupSize, childPaths.size() - childBase);
 			::llc::SWordIndex parent = {}, child = {};
+			app.IndexStage = 1 == level ? LNN_INDEX_STAGE_ROUTE_BUILD : LNN_INDEX_STAGE_ROOT_BUILD;
+			app.IndexCurrentPath = outputPaths[iOutput];
+			app.IndexCurrentOffset = 0;
 			parent.Level = level;
 			if_fail_fe(parent.Items.resize(itemCount));
 			if_fail_fe(parent.Items.enumerate([&](::llc::u2_t iItem, ::llc::string & item) -> ::llc::err_t {
@@ -139,13 +152,18 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 			}));
 			::llc::SWordDictData cache = {};
 			cnst ::llc::err_t parentBuilt = ::llc::wordDictBuild(cache, parent.Words, itemCount, [&](::llc::u2_t iItem, ::llc::u2_t & itemIndex, ::llc::aobj<::llc::vcst_t> & views) -> ::llc::err_t {
+				app.IndexStage = LNN_INDEX_STAGE_CHILD_LOAD;
+				app.IndexCurrentPath = childPaths[childBase + iItem];
 				if_fail_fef(::llc::wordIndexFileLoad(childPaths[childBase + iItem], child), "Index child:%.*s.", LLC_VIEW_ARGS(childPaths[childBase + iItem]));
 				itemIndex = iItem;
 				rtrn child.Words.for_each([&views](cnst ::llc::SWordIndices & word) -> ::llc::err_t { rtrn views.push_back(word.Text); });
 			}, {});
 			if_fail_fe(parentBuilt);
-			if_fail_fe(rollback.Saved.push_back(outputPaths[iOutput]));
+			app.IndexStage = 1 == level ? LNN_INDEX_STAGE_ROUTE_SAVE : LNN_INDEX_STAGE_ROOT_SAVE;
+			app.IndexCurrentPath = outputPaths[iOutput];
 			if_fail_fef(::llc::wordIndexFileSave(outputPaths[iOutput], parent), "Index level:%u. Item:%u.", level, iOutput);
+			app.IndexLastWritten = outputPaths[iOutput];
+			++app.IndexWrittenCount;
 			childBase += itemCount;
 			++iOutput;
 		}
@@ -154,7 +172,6 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 	if_fail_fe(buildParents(leafPaths, 1, LNN_INDEX_ROUTE_ITEMS, routePaths));
 	::llc::aobj<::llc::string> rootPath = {::llc::string{targetPath}};
 	if_fail_fe(buildParents(routePaths, 2, routePaths.size(), rootPath));
-	rollback.Committed = true;
 	app.IndexPath = targetPath;
 	app.IndexChunkCount = chunks.size();
 	app.IndexLeafCount = leafCount;
@@ -299,7 +316,14 @@ sttc ::llc::err_t lnnIndexBuild(SApplication & app) {
 	if_fail_fe(::llc::controlTextSet(gui, app.Status, "Building index batches..."));
 	cnst ::llc::err_t created = ::lnnIndexCreate(app, targetPath);
 	if(::llc::failed(created)) {
-		if_fail_fe(::llc::controlTextSet(gui, app.Status, "Index creation failed; see the owning diagnostic. Partial files were rolled back."));
+		::llc::vcst_t currentName = app.IndexCurrentPath, lastName = "none";
+		(void)::llc::pathFilename(app.IndexCurrentPath, currentName);
+		if(app.IndexLastWritten.size())
+			(void)::llc::pathFilename(app.IndexLastWritten, lastName);
+		::llc::astsc_t<512> status = {};
+		cnst ::llc::err_t statusLength = ::llc::sprintf_s(status.Storage, "FAILED %s: %.*s @%llu; error %i. KEPT %u complete .lli file%s; last %.*s.", ::llc::get_value_label(app.IndexStage).begin(), LLC_VIEW_ARGS(currentName), app.IndexCurrentOffset, created, app.IndexWrittenCount, 1 == app.IndexWrittenCount ? "" : "s", LLC_VIEW_ARGS(lastName));
+		if_fail_fe(statusLength);
+		if_fail_fe(::llc::controlTextSet(gui, app.Status, ::llc::label{{status.Storage, (::llc::u2_t)statusLength}}));
 		rtrn 0;
 	}
 	if_fail_fe(app.IndexName.Edit(gui, false));
@@ -338,7 +362,7 @@ sttc ::llc::err_t lnnFolderSetup(SApplication & app) {
 	gui.Controls.Placement[app.OpenSelected].Area = {{12, 10}, {180, 30}};
 	gui.Controls.Placement[app.OpenSelected].Align = ::llc::ALIGN_BOTTOM_RIGHT;
 	gui.Controls.Text[app.OpenSelected].Align = ::llc::ALIGN_CENTER;
-	if_fail_fe(::llc::controlTextSet(gui, app.OpenSelected, "OPEN SELECTED"));
+	if_fail_fe(::llc::controlTextSet(gui, app.OpenSelected, ::llc::get_value_label(app.FolderMode)));
 	::llc::string initialFolder = {};
 	if_fail_fe(::llc::pathAbsolute(".", initialFolder));
 	if_fail_fe(::lnnFolderOpen(app, initialFolder));
@@ -465,7 +489,7 @@ sttc ::llc::err_t lnnUpdate(SApplication & app) {
 		if_fail_fe(app.IndexName.Edit(gui, false));
 		gui.Controls.SetHidden(app.IndexBuild, true);
 		app.FolderMode = LNN_FOLDER_MODE_OPEN;
-		if_fail_fe(::llc::controlTextSet(gui, app.OpenSelected, "OPEN SELECTED"));
+		if_fail_fe(::llc::controlTextSet(gui, app.OpenSelected, ::llc::get_value_label(app.FolderMode)));
 		if_fail_fe(::lnnFolderRowsRefresh(app));
 		gui.Controls.SetHidden(app.Folder.IdControl, false);
 		if_fail_fe(::llc::controlToFront(gui, app.Folder.IdControl));
@@ -474,11 +498,11 @@ sttc ::llc::err_t lnnUpdate(SApplication & app) {
 		if_fail_fe(app.IndexName.Edit(gui, false));
 		gui.Controls.SetHidden(app.IndexBuild, true);
 		app.FolderMode = LNN_FOLDER_MODE_INDEX;
-		if_fail_fe(::llc::controlTextSet(gui, app.OpenSelected, "USE THIS FOLDER"));
+		if_fail_fe(::llc::controlTextSet(gui, app.OpenSelected, ::llc::get_value_label(app.FolderMode)));
 		if_fail_fe(::lnnFolderRowsRefresh(app));
 		gui.Controls.SetHidden(app.Folder.IdControl, false);
 		if_fail_fe(::llc::controlToFront(gui, app.Folder.IdControl));
-		if_fail_fe(::llc::controlTextSet(gui, app.Status, "Browse to the corpus folder, then choose USE THIS FOLDER."));
+		if_fail_fe(::llc::controlTextSet(gui, app.Status, "Browse to the corpus folder, then select it for indexing."));
 	}
 	if(app.IndexName.Editing) {
 		::llc::acid processableControls = {};
