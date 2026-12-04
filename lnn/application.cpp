@@ -41,12 +41,19 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 	if_true_fef(!inputFiles.size(), "Index source contains no input files:%.*s.", LLC_VIEW_ARGS(app.IndexSource));
 
 	::llc::aobj<SIndexChunk> chunks = {};
+	::llc::au0_t prefix = {};
 	cnst ::llc::err_t chunksBuilt = inputFiles.for_each([&](cnst ::llc::string & path) -> ::llc::err_t {
 		app.IndexStage = LNN_INDEX_STAGE_INPUT_SIZE;
 		app.IndexCurrentPath = path;
 		app.IndexCurrentOffset = 0;
 		cnst ::llc::s3_t length = ::llc::fileSize(path);
 		if_true_fef(length < 0, "Index input:%.*s.", LLC_VIEW_ARGS(path));
+		app.IndexStage = LNN_INDEX_STAGE_INPUT_CLASSIFY;
+		::llc::CGI_MEDIA_TYPE mediaType = ::llc::CGI_MEDIA_TYPE_APPLICATION_OCTET_STREAM;
+		if_fail_fe(prefix.clear());
+		if(length)
+			if_fail_fef(::llc::fileToMemory(path, prefix, (::llc::u2_t)::llc::min((::llc::u3_t)8192, (::llc::u3_t)length)), "Index classification input:%.*s.", LLC_VIEW_ARGS(path));
+		if_fail_fe(::llc::cgiMediaTypeDetect(mediaType, path, prefix));
 		::llc::vcst_t relative = path;
 		cnst ::llc::u2_t relativeOffset = app.IndexSource.size() + (app.IndexSource.size() && (app.IndexSource[app.IndexSource.size() - 1] == '/' || app.IndexSource[app.IndexSource.size() - 1] == '\\') ? 0 : 1);
 		if(path.size() > relativeOffset)
@@ -57,6 +64,7 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 			chunk.Path = path;
 			chunk.Offset = offset;
 			chunk.Size = (::llc::u2_t)::llc::min((::llc::u3_t)LNN_INDEX_CHUNK_BYTES, (::llc::u3_t)length - offset);
+			chunk.MediaType = mediaType;
 			if_fail_fe(::llc::append_strings(chunk.Item, relative, "@", ::llc::str(chunk.Offset), "+", ::llc::str(chunk.Size)));
 			if_fail_fe(chunks.push_back(chunk));
 			if(offset + chunk.Size >= (::llc::u3_t)length)
@@ -110,19 +118,18 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 			app.IndexCurrentOffset = chunk.Offset;
 			if_fail_fe(bytes.clear());
 			if_fail_fef(::llc::fileToMemory(chunk.Path, bytes, chunk.Size, chunk.Offset), "Index input:%.*s. Offset:%llu.", LLC_VIEW_ARGS(chunk.Path), chunk.Offset);
-			cnst char zero = 0;
 			cnst ::llc::vcst_t chunkText = {bytes.begin(), bytes.size()};
-			if(chunkText.find(zero) >= 0)
-				app.IndexStage = LNN_INDEX_STAGE_INPUT_BINARY;
-			if_true_fef(chunkText.find(zero) >= 0, "Binary or compressed input:%.*s. Offset:%llu.", LLC_VIEW_ARGS(chunk.Path), chunk.Offset);
 			app.IndexStage = LNN_INDEX_STAGE_INPUT_WORDS;
-			if_fail_fe(bytes.for_each([](char & character) -> ::llc::err_t {
-				if((::llc::u0_t)character <= ' ')
+			cnst bool text = ::llc::cgiMediaTypeIsText(chunk.MediaType);
+			if_fail_fe(bytes.for_each([text](char & character) -> ::llc::err_t {
+				if((::llc::u0_t)character <= ' ' || (!text && (::llc::u0_t)character > '~'))
 					character = ' ';
 				rtrn 0;
 			}));
 			itemIndex = iItem;
-			rtrn ::llc::split(chunkText, ' ', views);
+			if_fail_fe(::llc::split(chunkText, ' ', views));
+			if_fail_fe(views.push_back(chunk.Item));
+			rtrn views.push_back(::llc::cgiMediaTypeName(chunk.MediaType));
 		}, {});
 		if_fail_fe(leafBuilt);
 		app.IndexStage = LNN_INDEX_STAGE_LEAF_SAVE;

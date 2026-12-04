@@ -1,6 +1,7 @@
 #include "llc_framework.h"
 #include "llc_gui_inputbox.h"
 #include "llc_gui_viewport.h"
+#include "llc_cgi_runtime.h"
 #include "llc_index.h"
 #include "llc_path.h"
 
@@ -23,7 +24,7 @@ GDEFINE_ENUM_VALUE(LNN_INDEX_STAGE, INPUT_SIZE  , 1);
 GDEFINE_ENUM_VALUE(LNN_INDEX_STAGE, OUTPUT_PATH , 2);
 GDEFINE_ENUM_VALUE(LNN_INDEX_STAGE, LEAF_BUILD  , 3);
 GDEFINE_ENUM_VALUE(LNN_INDEX_STAGE, INPUT_READ  , 4);
-GDEFINE_ENUM_VALUE(LNN_INDEX_STAGE, INPUT_BINARY, 5);
+GDEFINE_ENUM_VALUE(LNN_INDEX_STAGE, INPUT_CLASSIFY, 5);
 GDEFINE_ENUM_VALUE(LNN_INDEX_STAGE, INPUT_WORDS , 6);
 GDEFINE_ENUM_VALUE(LNN_INDEX_STAGE, LEAF_SAVE   , 7);
 GDEFINE_ENUM_VALUE(LNN_INDEX_STAGE, CHILD_LOAD  , 8);
@@ -37,6 +38,7 @@ stct SIndexChunk {
 	::llc::string	Item		= {};
 	::llc::u3_t		Offset		= 0;
 	::llc::u2_t		Size		= 0;
+	::llc::CGI_MEDIA_TYPE MediaType = ::llc::CGI_MEDIA_TYPE_APPLICATION_OCTET_STREAM;
 };
 
 stct SNeuralStateFile {
