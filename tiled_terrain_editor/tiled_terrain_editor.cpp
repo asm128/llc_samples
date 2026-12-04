@@ -58,13 +58,15 @@ sttc ::llc::err_t consoleWrite(::gme::SApplication & app, ::llc::vcst_t message)
 }
 
 sttc ::llc::err_t selectionStatusUpdate(::gme::SApplication & app) {
+	::gme::SSceneEditor & editor = app.SceneEditor;
+	::gme::SScene & scene = editor.Scene;
 	::llc::astsc_t<160> text = {};
 	::llc::err_t length = 0;
-	if(app.GND.Tiles.size()) {
-		cnst ::llc::u2_t x = app.SelectedTile % app.GND.Dimensions.x;
-		cnst ::llc::u2_t y = app.SelectedTile / app.GND.Dimensions.x;
-		cnst ::llc::SROGNDTile & tile = app.GND.Tiles[app.SelectedTile];
-		length = ::llc::sprintf_s(text.Storage, "TILE %u,%u  CORNER %u  HEIGHT %.3f", x, y, app.SelectedCorner, tile.Height[app.SelectedCorner]);
+	if(scene.GND.Tiles.size()) {
+		cnst ::llc::u2_t x = editor.SelectedTile % scene.GND.Dimensions.x;
+		cnst ::llc::u2_t y = editor.SelectedTile / scene.GND.Dimensions.x;
+		cnst ::llc::SROGNDTile & tile = scene.GND.Tiles[editor.SelectedTile];
+		length = ::llc::sprintf_s(text.Storage, "TILE %u,%u  CORNER %u  HEIGHT %.3f", x, y, editor.SelectedCorner, tile.Height[editor.SelectedCorner]);
 		if_fail_fe(length);
 	}
 	else {
@@ -76,30 +78,32 @@ sttc ::llc::err_t selectionStatusUpdate(::gme::SApplication & app) {
 }
 
 sttc ::llc::err_t minimapUpdate(::gme::SApplication & app) {
-	if(0 == app.GND.Tiles.size()) {
-		app.Minimap = ::llc::img8bgra{};
+	::gme::SSceneEditor & editor = app.SceneEditor;
+	::gme::SScene & scene = editor.Scene;
+	if(0 == scene.GND.Tiles.size()) {
+		editor.Minimap = ::llc::img8bgra{};
 		rtrn 0;
 	}
 	::llc::minmaxf2_t heights = {};
-	heights.From(-app.GND.Tiles[0].Height[0]);
-	if_fail_fe(app.GND.Tiles.for_each([&](cnst ::llc::SROGNDTile & tile) -> ::llc::err_t {
+	heights.From(-scene.GND.Tiles[0].Height[0]);
+	if_fail_fe(scene.GND.Tiles.for_each([&](cnst ::llc::SROGNDTile & tile) -> ::llc::err_t {
 		heights.Min = ::llc::min(heights.Min, ::llc::min(-tile.Height[0], ::llc::min(-tile.Height[1], ::llc::min(-tile.Height[2], -tile.Height[3]))));
 		heights.Max = ::llc::max(heights.Max, ::llc::max(-tile.Height[0], ::llc::max(-tile.Height[1], ::llc::max(-tile.Height[2], -tile.Height[3]))));
 		rtrn 0;
 	}));
-	if_fail_fe(app.MinimapSource.resize(app.GND.Dimensions));
+	if_fail_fe(editor.MinimapSource.resize(scene.GND.Dimensions));
 	cnst ::llc::f2_t range = heights.Length();
-	if_fail_fe(app.MinimapSource.Texels.enumerate([&](::llc::u2_t iTile, ::llc::bgra & pixel) -> ::llc::err_t {
-		cnst ::llc::SROGNDTile & tile = app.GND.Tiles[iTile];
+	if_fail_fe(editor.MinimapSource.Texels.enumerate([&](::llc::u2_t iTile, ::llc::bgra & pixel) -> ::llc::err_t {
+		cnst ::llc::SROGNDTile & tile = scene.GND.Tiles[iTile];
 		cnst ::llc::f2_t average = -(tile.Height[0] + tile.Height[1] + tile.Height[2] + tile.Height[3]) * .25f;
 		cnst ::llc::f2_t ratio = range ? ::llc::clamped((average - heights.Min) / range, 0.f, 1.f) : .5f;
-		pixel = iTile == app.SelectedTile ? ::llc::YELLOW : ::llc::WHITE * ratio;
+		pixel = iTile == editor.SelectedTile ? ::llc::YELLOW : ::llc::WHITE * ratio;
 		rtrn 0;
 	}));
-	if_fail_fe(app.Minimap.resize(app.GND.Dimensions * 4U));
-	if_fail_fe(::llc::grid_scale(app.Minimap.View, app.MinimapSource.View));
+	if_fail_fe(editor.Minimap.resize(scene.GND.Dimensions * 4U));
+	if_fail_fe(::llc::grid_scale(editor.Minimap.View, editor.MinimapSource.View));
 	cnst ::llc::cid_t target = app.Viewports[::gme::GND_EDITOR_VIEWPORT_MINIMAP].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	app.Framework.GUI->Controls.Images[target].Image = app.Minimap.View;
+	app.Framework.GUI->Controls.Images[target].Image = editor.Minimap.View;
 	app.Framework.GUI->Controls.Images[target].ImageAlign = ::llc::ALIGN_CENTER_RIGHT;
 	rtrn 0;
 }
@@ -129,24 +133,24 @@ sttc ::llc::err_t textureLoad(::llc::vcst_t gndPath, cnst ::llc::SROGND & gnd, :
 	});
 }
 
-sttc ::llc::err_t terrainEngineBuild(cnst ::llc::SModelGND & model, cnst ::llc::view<cnst ::llc::img8bgra> textures, ::llc::pobj<::llc::SEngine> & output) {
-	::llc::pobj<::llc::SEngine> engine = {};
-	if_null_fe(engine.create());
-	if_fail_fe(::llc::rasterFontDefaults(engine->Scene->Graphics->Fonts));
+sttc ::llc::err_t terrainEngineBuild(cnst ::llc::SModelGND & model, cnst ::llc::view<cnst ::llc::img8bgra> textures, ::llc::pobj<::gme::SEntityManager> & output) {
+	::llc::pobj<::gme::SEntityManager> entities = {};
+	if_null_fe(entities.create());
+	if_fail_fe(::llc::rasterFontDefaults(entities->Scene->Graphics->Fonts));
 	if_fail_fe(model.Nodes.enumerate([&](::llc::u2_t iNode, cnst ::llc::SGeometryBuffers & geometry) -> ::llc::err_t {
 		if(0 == geometry.Positions.size())
 			rtrn 0;
 		::llc::err_t iRenderNode = {};
-		if_fail_fe(iRenderNode = engine->Scene->CreateRenderNode(geometry, "GND", true));
-		::llc::SRenderNode & renderNode = engine->Scene->RenderNodes[(::llc::u2_t)iRenderNode];
-		engine->Scene->RenderNodes.BaseTransforms[(::llc::u2_t)iRenderNode].Model.Scale(::llc::n3f2_t{1, -1, -1}, true);
-		engine->Scene->Graphics->Shaders[renderNode.Shader].create(::llc::psSolid);
-		engine->Scene->Graphics->Shaders.Names[renderNode.Shader] = "psSolid";
+		if_fail_fe(iRenderNode = entities->Scene->CreateRenderNode(geometry, "GND", true));
+		::llc::SRenderNode & renderNode = entities->Scene->RenderNodes[(::llc::u2_t)iRenderNode];
+		entities->Scene->RenderNodes.BaseTransforms[(::llc::u2_t)iRenderNode].Model.Scale(::llc::n3f2_t{1, -1, -1}, true);
+		entities->Scene->Graphics->Shaders[renderNode.Shader].create(::llc::psTerrestrial);
+		entities->Scene->Graphics->Shaders.Names[renderNode.Shader] = "psTerrestrial";
 		if(textures.size()) {
 			cnst ::llc::img8bgra & texture = textures[iNode % textures.size()];
 			if(texture.size()) {
-				::llc::SSkin & skin = *engine->Scene->Graphics->Skins[renderNode.Skin];
-				::llc::SSurface & surface = *engine->Scene->Graphics->Surfaces[skin.Textures[0]];
+				::llc::SSkin & skin = *entities->Scene->Graphics->Skins[renderNode.Skin];
+				::llc::SSurface & surface = *entities->Scene->Graphics->Surfaces[skin.Textures[0]];
 				surface.Desc.ColorType = ::llc::COLOR_TYPE_BGRA;
 				surface.Desc.BitDepth = 8;
 				surface.Desc.Dimensions = texture.metrics().u1();
@@ -156,17 +160,19 @@ sttc ::llc::err_t terrainEngineBuild(cnst ::llc::SModelGND & model, cnst ::llc::
 		}
 		rtrn 0;
 	}));
-	if_fail_fe(engine->Update(0));
-	output = engine;
+	if_fail_fe(entities->Update(0));
+	output = entities;
 	rtrn 0;
 }
 
-sttc ::llc::err_t terrainModelBuild(cnst ::llc::SROGND & gnd, cnst ::llc::view<cnst ::llc::img8bgra> textures, ::llc::SModelGND & model, ::llc::pobj<::llc::SEngine> & engine) {
+sttc ::llc::err_t terrainModelBuild(cnst ::llc::SROGND & gnd, cnst ::llc::view<cnst ::llc::img8bgra> textures, ::llc::SModelGND & model, ::llc::pobj<::gme::SEntityManager> & entities) {
 	if_fail_fe(::llc::gndGenerateModel(gnd, model));
-	rtrn ::terrainEngineBuild(model, textures, engine);
+	rtrn ::terrainEngineBuild(model, textures, entities);
 }
 
 sttc ::llc::err_t gndLoad(::gme::SApplication & app, ::llc::vcst_t requestedPath) {
+	::gme::SSceneEditor & editor = app.SceneEditor;
+	::gme::SScene & scene = editor.Scene;
 	::llc::string path = {};
 	if_fail_fe(::llc::pathAbsolute(requestedPath, path));
 	::llc::au0_t bytes = {};
@@ -177,57 +183,77 @@ sttc ::llc::err_t gndLoad(::gme::SApplication & app, ::llc::vcst_t requestedPath
 	::llc::u2_t textureCount = 0;
 	if_fail_fe(::textureLoad(path, gnd, textures, textureCount));
 	::llc::SModelGND model = {};
-	::llc::pobj<::llc::SEngine> engine = {};
-	if_fail_fe(::terrainModelBuild(gnd, textures, model, engine));
+	::llc::pobj<::gme::SEntityManager> entities = {};
+	if_fail_fe(::terrainModelBuild(gnd, textures, model, entities));
+#if defined(LLC_WINDOWS)
+	if(editor.D3D) {
+		editor.D3D->ReleaseDeviceResources();
+		editor.D3D->EngineGraphics = entities->Scene->Graphics;
+		if_fail_fe(editor.D3D->CreateDeviceResources(*entities->Scene->Graphics));
+		if_fail_fe(editor.D3D->SetWindowSize(app.Framework.RootWindow.Size));
+	}
+#endif
 
-	app.GND = gnd;
-	app.GNDModel = model;
-	app.GNDPath = path;
-	app.Textures = textures;
-	app.Engine = engine;
-	app.SelectedTile = 0;
-	app.SelectedCorner = 0;
-	cnst ::llc::f2_t mapExtent = ::llc::max((::llc::f2_t)app.GND.Dimensions.x, (::llc::f2_t)app.GND.Dimensions.y);
-	app.Camera.Target = {app.GND.Dimensions.x * .5f, 0, app.GND.Dimensions.y * -.5f};
-	app.Camera.Position = {app.Camera.Target.x, ::llc::max(8.f, mapExtent * .75f), ::llc::max(8.f, mapExtent * .35f)};
-	app.NearFar = {.01f, ::llc::max(100.f, mapExtent * 4)};
-	app.LightPosition = {app.Camera.Target.x - mapExtent * .25f, ::llc::max(20.f, mapExtent), app.Camera.Target.z + mapExtent * .25f};
+	scene.GND = gnd;
+	scene.GNDModel = model;
+	editor.GNDPath = path;
+	scene.Textures = textures;
+	scene.EntityManager = entities;
+	editor.SelectedTile = 0;
+	editor.SelectedCorner = 0;
+	cnst ::llc::f2_t mapExtent = ::llc::max((::llc::f2_t)scene.GND.Dimensions.x, (::llc::f2_t)scene.GND.Dimensions.y);
+	scene.Camera.Target = {scene.GND.Dimensions.x * .5f, 0, scene.GND.Dimensions.y * -.5f};
+	scene.Camera.Position = {scene.Camera.Target.x, ::llc::max(8.f, mapExtent * .75f), ::llc::max(8.f, mapExtent * .35f)};
+	scene.NearFar = {.01f, ::llc::max(100.f, mapExtent * 4)};
+	scene.LightPosition = {scene.Camera.Target.x - mapExtent * .25f, ::llc::max(20.f, mapExtent), scene.Camera.Target.z + mapExtent * .25f};
 	if_fail_fe(::minimapUpdate(app));
 	if_fail_fe(::selectionStatusUpdate(app));
 	::llc::string message = {};
-	if_fail_fe(::llc::append_strings(message, "Loaded ", ::llc::str(app.GND.Dimensions.x), "x", ::llc::str(app.GND.Dimensions.y), " | textures ", ::llc::str(textureCount), "/", ::llc::str(app.Textures.size()), " | ", app.GNDPath));
+	if_fail_fe(::llc::append_strings(message, "Loaded ", ::llc::str(scene.GND.Dimensions.x), "x", ::llc::str(scene.GND.Dimensions.y), " | textures ", ::llc::str(textureCount), "/", ::llc::str(scene.Textures.size()), " | ", editor.GNDPath));
 	rtrn ::consoleWrite(app, message);
 }
 
 sttc ::llc::err_t heightChange(::gme::SApplication & app, ::llc::f2_t delta) {
-	if(0 == app.GND.Tiles.size())
+	::gme::SSceneEditor & editor = app.SceneEditor;
+	::gme::SScene & scene = editor.Scene;
+	if(0 == scene.GND.Tiles.size())
 		rtrn ::consoleWrite(app, "Load a GND before editing.");
-	::llc::SROGND updated = app.GND;
-	updated.Tiles[app.SelectedTile].Height[app.SelectedCorner] += delta;
+	::llc::SROGND updated = scene.GND;
+	updated.Tiles[editor.SelectedTile].Height[editor.SelectedCorner] += delta;
 	::llc::SModelGND model = {};
-	::llc::pobj<::llc::SEngine> engine = {};
-	if_fail_fe(::terrainModelBuild(updated, app.Textures, model, engine));
-	app.GND = updated;
-	app.GNDModel = model;
-	app.Engine = engine;
+	::llc::pobj<::gme::SEntityManager> entities = {};
+	if_fail_fe(::terrainModelBuild(updated, scene.Textures, model, entities));
+#if defined(LLC_WINDOWS)
+	if(editor.D3D) {
+		editor.D3D->ReleaseDeviceResources();
+		editor.D3D->EngineGraphics = entities->Scene->Graphics;
+		if_fail_fe(editor.D3D->CreateDeviceResources(*entities->Scene->Graphics));
+		if_fail_fe(editor.D3D->SetWindowSize(app.Framework.RootWindow.Size));
+	}
+#endif
+	scene.GND = updated;
+	scene.GNDModel = model;
+	scene.EntityManager = entities;
 	if_fail_fe(::minimapUpdate(app));
 	if_fail_fe(::selectionStatusUpdate(app));
 	::llc::string message = {};
-	if_fail_fe(::llc::append_strings(message, "Edited tile ", ::llc::str(app.SelectedTile), " corner ", ::llc::str(app.SelectedCorner), " by ", ::llc::str(delta), "."));
+	if_fail_fe(::llc::append_strings(message, "Edited tile ", ::llc::str(editor.SelectedTile), " corner ", ::llc::str(editor.SelectedCorner), " by ", ::llc::str(delta), "."));
 	rtrn ::consoleWrite(app, message);
 }
 
 sttc ::llc::err_t editorControlsUpdate(::gme::SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
+	::gme::SSceneEditor & editor = app.SceneEditor;
+	::gme::SScene & scene = editor.Scene;
 	rtrn app.EditorControls.enumerate([&](::llc::u2_t iControl, ::llc::cid_t & id) -> ::llc::err_t {
 		if(false == gui.Controls.IsAction(id))
 			rtrn 0;
 		switch((GND_EDITOR_ACTION)iControl) {
 		default: rtrn 0;
-		case GND_EDITOR_ACTION_TILE_PREVIOUS: if(app.SelectedTile) --app.SelectedTile; break;
-		case GND_EDITOR_ACTION_TILE_NEXT: if(app.SelectedTile + 1 < app.GND.Tiles.size()) ++app.SelectedTile; break;
-		case GND_EDITOR_ACTION_CORNER_PREVIOUS: app.SelectedCorner = (::llc::u0_t)((app.SelectedCorner + 3) % 4); break;
-		case GND_EDITOR_ACTION_CORNER_NEXT: app.SelectedCorner = (::llc::u0_t)((app.SelectedCorner + 1) % 4); break;
+		case GND_EDITOR_ACTION_TILE_PREVIOUS: if(editor.SelectedTile) --editor.SelectedTile; break;
+		case GND_EDITOR_ACTION_TILE_NEXT: if(editor.SelectedTile + 1 < scene.GND.Tiles.size()) ++editor.SelectedTile; break;
+		case GND_EDITOR_ACTION_CORNER_PREVIOUS: editor.SelectedCorner = (::llc::u0_t)((editor.SelectedCorner + 3) % 4); break;
+		case GND_EDITOR_ACTION_CORNER_NEXT: editor.SelectedCorner = (::llc::u0_t)((editor.SelectedCorner + 1) % 4); break;
 		case GND_EDITOR_ACTION_HEIGHT_LOWER: rtrn ::heightChange(app, -.5f);
 		case GND_EDITOR_ACTION_HEIGHT_RAISE: rtrn ::heightChange(app, .5f);
 		}
@@ -285,6 +311,10 @@ sttc ::llc::err_t editorSetup(::gme::SApplication & app) {
 	row.Border = {1, 1, 1, 1};
 	row.Margin = {1, 1, 1, 1};
 	if_fail_fe(::llc::guiCreateControlList(gui, ::llc::DIRECTION_DOWN, labels, target, row, ::llc::ALIGN_CENTER, app.EditorControls));
+	if_fail_fe(app.EditorControls.for_each([&](::llc::cid_t & id) -> ::llc::err_t {
+		gui.Controls.Constraints[id].AttachSizeToControl.x = ::llc::CID_INVALID;
+		rtrn ::llc::controlMetricsInvalidate(gui, id);
+	}));
 	if_fail_fe(app.SelectionStatus = ::llc::controlCreateChild(gui, target));
 	gui.Controls.Placement[app.SelectionStatus].Area = {{4, 4}, {420, 26}};
 	gui.Controls.Placement[app.SelectionStatus].Align = ::llc::ALIGN_CENTER_BOTTOM;
@@ -320,11 +350,27 @@ sttc ::llc::err_t guiSetup(::gme::SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
 	gui.SelectedFont = 8;
 	if_fail_fe(app.Desktop = ::llc::createScreenLayout(gui));
+	::llc::pobj<::llc::SGUIColors> colors;
+	if_null_fe(colors.create(*gui.Colors));
+	if_null_fe(colors->Palette.create(*gui.Colors->Palette));
+	if_null_fe(colors->ControlThemes.create(*gui.Colors->ControlThemes));
+	cnst ::llc::err_t transparent = colors->Palette->push_back({0, 0, 0, 0});
+	if_fail_fe(transparent);
+	::llc::SControlTheme terrainClientTheme = (*colors->ControlThemes)[gui.ThemeDefault];
+	::llc::view<::llc::astu2_t<::llc::UI_CONTROL_AREA_COUNT>> colorCombos = {terrainClientTheme.ColorCombos.begin(), terrainClientTheme.ColorCombos.size()};
+	if_fail_fe(colorCombos.for_each([transparent](::llc::astu2_t<::llc::UI_CONTROL_AREA_COUNT> & combo) -> ::llc::err_t {
+		combo[::llc::UI_CONTROL_AREA_BACKGROUND] = (::llc::u2_t)transparent;
+		rtrn 0;
+	}));
+	cnst ::llc::err_t terrainClientThemeIndex = colors->ControlThemes->push_back(terrainClientTheme);
+	if_fail_fe(terrainClientThemeIndex);
+	gui.Colors = colors;
 	if_fail_fe(app.Help = ::llc::controlCreateChild(gui, app.Desktop));
 	gui.Controls.Placement[app.Help].Area = {{24, 12}, {1360, 30}};
 	gui.Controls.Text[app.Help].Align = ::llc::ALIGN_CENTER_LEFT;
 	if_fail_fe(::llc::controlTextSet(gui, app.Help, "GND: ENTER PATH IN CONSOLE | EDIT: SELECT TILE/CORNER THEN RAISE/LOWER | VIEWPORTS: DRAG TITLE, RESIZE ANY EDGE, '_' FOLDS"));
 	if_fail_fe(::viewportCreate(app, ::gme::GND_EDITOR_VIEWPORT_TERRAIN, "GND TERRAIN", {{24, 50}, {860, 600}}));
+	gui.Controls.Draw[app.Viewports[::gme::GND_EDITOR_VIEWPORT_TERRAIN].IdControls[::llc::VIEWPORT_CONTROL_TARGET]].ColorTheme = (::llc::s1_t)(terrainClientThemeIndex + 1);
 	if_fail_fe(::viewportCreate(app, ::gme::GND_EDITOR_VIEWPORT_MINIMAP, "MINIMAP / TILE HEIGHT", {{910, 50}, {480, 360}}));
 	if_fail_fe(::viewportCreate(app, ::gme::GND_EDITOR_VIEWPORT_CONSOLE, "GND CONSOLE", {{24, 680}, {860, 190}}));
 	if_fail_fe(::viewportCreate(app, ::gme::GND_EDITOR_VIEWPORT_NETWORK, "REMOTE CLIENT / SERVER", {{910, 440}, {480, 430}}));
@@ -383,6 +429,8 @@ sttc ::llc::err_t pathInputUpdate(::gme::SApplication & app) {
 	rtrn 0;
 }
 
+sttc ::llc::err_t sceneEditorDrawFrame(::gme::SApplication & app);
+
 ::llc::err_t setup(::gme::SApplication & app) {
 	::llc::SWindow & window = app.Framework.RootWindow;
 	window.Size = {1440, 900};
@@ -393,11 +441,35 @@ sttc ::llc::err_t pathInputUpdate(::gme::SApplication & app) {
 	if(1 < app.Framework.RuntimeValues.EntryPointArgs.Positionals.size())
 		if(::llc::failed(::gndLoad(app, app.Framework.RuntimeValues.EntryPointArgs.Positionals[1])))
 			if_fail_fe(::consoleWrite(app, "Startup GND load failed."));
+#if defined(LLC_WINDOWS)
+	::gme::SSceneEditor & editor = app.SceneEditor;
+	cnst HRESULT result = ::CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+	if(result != RPC_E_CHANGED_MODE) {
+		if_true_fef(FAILED(result), "CoInitializeEx failed: 0x%08X.", (::llc::u2_t)result);
+		editor.COMInitialized = true;
+	}
+	if_fail_fe(editor.D3D->Initialize(window.PlatformDetail.WindowHandle, editor.Scene.EntityManager->Scene->Graphics));
+	if_fail_fe(editor.D3D->CreateDeviceResources(*editor.Scene.EntityManager->Scene->Graphics));
+	if_fail_fe(editor.D3D->SetWindowSize(window.Size));
+	window.BackBuffer = {};
+#endif
 	rtrn 0;
 }
 
 ::llc::err_t cleanup(::gme::SApplication & app) {
 	::std::lock_guard lock(app.Lock);
+#if defined(LLC_WINDOWS)
+	::gme::SSceneEditor & editor = app.SceneEditor;
+	if(editor.D3D) {
+		if(editor.D3D->DeviceResources && editor.D3D->DeviceResources->m_swapChain)
+			if_fail_e(editor.D3D->Shutdown());
+		editor.D3D = {};
+	}
+	if(editor.COMInitialized) {
+		::CoUninitialize();
+		editor.COMInitialized = false;
+	}
+#endif
 	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_DISCONNECTED)
 		if_fail_w(::llc::clientDisconnect(app.Client.SocketClient));
 	if(app.Server.SocketServer.Listen)
@@ -430,41 +502,89 @@ sttc ::llc::err_t pathInputUpdate(::gme::SApplication & app) {
 	if_fail_fe(::pathInputUpdate(app));
 	if_fail_w(::llc::clientUpdate(app.Client, *app.Framework.GUI));
 	if_fail_w(::llc::serverUpdate(app.Server, *app.Framework.GUI));
-	if(app.Engine)
-		if_fail_fe(app.Engine->Update(app.Framework.FrameInfo.Seconds.LastFrame));
+	if(app.SceneEditor.Scene.EntityManager)
+		if_fail_fe(app.SceneEditor.Scene.EntityManager->Update(app.Framework.FrameInfo.Seconds.LastFrame));
 	if_fail_fe(::consoleRowsRefresh(app));
 	if_fail_fe(::llc::guiUpdateMetrics(*app.Framework.GUI, app.Framework.RootWindow.Size, false));
+#if defined(LLC_WINDOWS) && defined(LLC_AVOID_LOCAL_APPLICATION_MODEL_EXECUTABLE_RUNTIME)
+	if(app.SceneEditor.D3D)
+		rtrn ::sceneEditorDrawFrame(app);
+#endif
 	::llc::sleep(1);
 	rtrn 0;
 }
 
-sttc ::llc::err_t terrainDraw(::gme::SApplication & app) {
+sttc ::llc::err_t sceneEditorDrawD3D(::gme::SApplication & app) {
+#if defined(LLC_WINDOWS)
+	::gme::SSceneEditor & editor = app.SceneEditor;
+	::gme::SScene & scene = editor.Scene;
 	::llc::SGUI & gui = *app.Framework.GUI;
+	if_fail_fe(::llc::guiUpdateMetrics(gui, app.Framework.RootWindow.Size, gui.LastSize != app.Framework.RootWindow.Size || gui.LastZoom != gui.Zoom));
+	::llc::SD3DApplication & d3d = *editor.D3D;
+	auto & resources = *d3d.DeviceResources;
+	auto context = resources.GetD3DDeviceContext();
+	ID3D11RenderTargetView * renderTarget = resources.GetBackBufferRenderTargetView();
+	context->OMSetRenderTargets(1, &renderTarget, resources.GetDepthStencilView());
+	cnst ::llc::rgbaf clear = GND_EDITOR_BACKGROUND;
+	context->ClearRenderTargetView(renderTarget, &clear.r);
 	cnst ::llc::cid_t target = app.Viewports[::gme::GND_EDITOR_VIEWPORT_TERRAIN].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	if(0 == app.GND.Tiles.size() || ::llc::controlHidden(gui, target)) {
-		gui.Controls.Images[target].Image = {};
+	gui.Controls.Images[target].Image = {};
+	if(scene.GND.Tiles.size() && false == ::llc::controlHidden(gui, target)) {
+		cnst ::llc::rect2s1_t area = gui.Controls.Area[target].Client.Global;
+		if(area.Size.x > 0 && area.Size.y > 0) {
+			cnst D3D11_VIEWPORT viewport = {(float)area.Offset.x, (float)area.Offset.y, (float)area.Size.x, (float)area.Size.y, 0, 1};
+			cnst D3D11_RECT rect = {area.Offset.x, area.Offset.y, area.Offset.x + area.Size.x, area.Offset.y + area.Size.y};
+			context->ClearView(renderTarget, &clear.r, &rect, 1);
+			context->ClearDepthStencilView(resources.GetDepthStencilView(), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1, 0);
+			context->RSSetViewports(1, &viewport);
+			if_fail_fe(::llc::d3dDrawEngineScene(d3d.Scene, *scene.EntityManager->Scene, area.Size.u1(), scene.LightPosition, scene.Camera.Position, scene.Camera.Target, scene.NearFar));
+		}
+	}
+	if_fail_fe(d3d.GUIStuff.RenderTarget.View.fill(GND_EDITOR_BACKGROUND));
+	if_fail_fe(::llc::guiDraw(gui, d3d.GUIStuff.RenderTarget.View));
+	cnst D3D11_VIEWPORT screen = resources.GetScreenViewport();
+	context->RSSetViewports(1, &screen);
+	rtrn ::llc::d3dGUIDraw(resources, d3d.GUIStuff);
+#else
+	(void)app;
+	rtrn 0;
+#endif
+}
+
+sttc ::llc::err_t sceneEditorDrawFrame(::gme::SApplication & app) {
+	::llc::SWindow & window = app.Framework.RootWindow;
+	if(window.NoDraw || 0 == window.Size.x || 0 == window.Size.y) {
+		::llc::sleep(8);
 		rtrn 0;
 	}
-	cnst ::llc::n2s1_t size = gui.Controls.Area[target].Client.Global.Size;
-	if(size.x <= 0 || size.y <= 0)
-		rtrn 0;
-	if_fail_fe(app.TerrainTarget.resize(size.u2(), GND_EDITOR_BACKGROUND, (::llc::u2_t)-1));
-	if_fail_fe(::llc::drawScene(app.TerrainTarget.Color.View, app.TerrainTarget.DepthStencil.View, app.Engine->Scene->RenderCache, *app.Engine->Scene, app.Camera.Position, app.Camera.Target, {0, 1, 0}, app.NearFar, app.LightPosition));
-	gui.Controls.Images[target].Image = app.TerrainTarget.Color.View;
+#if defined(LLC_WINDOWS)
+	if(app.SceneEditor.D3D) {
+		::llc::SD3DApplication & d3d = *app.SceneEditor.D3D;
+		if(d3d.GUIStuff.RenderTarget.metrics() != window.Size.u2())
+			if_fail_fe(d3d.SetWindowSize(window.Size));
+		d3d.Scene.ConstantBufferScene.Time = (::llc::f2_t)app.Framework.FrameInfo.Seconds.Total;
+		if_fail_fe(::sceneEditorDrawD3D(app));
+		rtrn d3d.DeviceResources->Present();
+	}
+#endif
+	if_null_fe(window.BackBuffer.create());
+	if_fail_fe(window.BackBuffer->resize(window.Size.u2()));
+	if_fail_fe(window.BackBuffer->Color.View.fill(GND_EDITOR_BACKGROUND));
+	if_fail_fe(::llc::guiDraw(*app.Framework.GUI, window.BackBuffer->Color.View));
+	window.Repaint = true;
 	rtrn 0;
 }
 
 ::llc::err_t draw(::gme::SApplication & app) {
-	::std::lock_guard lock(app.Lock);
-	::llc::SWindow & window = app.Framework.RootWindow;
-	if(window.NoDraw || 0 == window.Size.x || 0 == window.Size.y)
+	::std::unique_lock lock(app.Lock);
+#if defined(LLC_WINDOWS) && defined(LLC_AVOID_LOCAL_APPLICATION_MODEL_EXECUTABLE_RUNTIME)
+	if(app.SceneEditor.D3D) {
+		lock.unlock();
+		::llc::sleep(1);
 		rtrn 0;
-	if_fail_fe(window.BackBuffer->resize(window.Size.u2()));
-	if_fail_fe(window.BackBuffer->Color.View.fill(GND_EDITOR_BACKGROUND));
-	if_fail_fe(::terrainDraw(app));
-	if_fail_fe(::llc::guiDraw(*app.Framework.GUI, window.BackBuffer->Color.View));
-	window.Repaint = true;
-	rtrn 0;
+	}
+#endif
+	rtrn ::sceneEditorDrawFrame(app);
 }
 
 LLC_DEFINE_APPLICATION_ENTRY_POINT(::gme::SApplication, "LLC GND terrain editor")

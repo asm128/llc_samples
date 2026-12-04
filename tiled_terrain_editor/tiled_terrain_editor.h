@@ -1,5 +1,8 @@
 #include "llc_client_app.h"
 #include "llc_engine.h"
+#if defined(LLC_WINDOWS)
+#include "llc_engine_d3d_app.h"
+#endif
 #include "llc_framework.h"
 #include "llc_gui_composite.h"
 #include "llc_gui_inputbox.h"
@@ -21,19 +24,39 @@ namespace gme {
 		, GND_EDITOR_VIEWPORT_NETWORK
 		};
 
+	struct SEntityManager : ::llc::SEngine {};
+
+	struct SScene {
+		::llc::pobj<::gme::SEntityManager>	EntityManager	= {};
+		::llc::SROGND				GND			= {};
+		::llc::SModelGND			GNDModel		= {};
+		::llc::aobj<::llc::img8bgra>	Textures		= {};
+		::llc::SCameraPoints			Camera			= {{15, 24, -12}, {15, 0, 15}};
+		::llc::minmaxf2_t			NearFar			= {.01f, 1000.f};
+		::llc::n3f2_t				LightPosition	= {-10, 30, -10};
+
+		SScene() {
+			if_null_e(EntityManager.create());
+			if_fail_e(::llc::rasterFontDefaults(EntityManager->Scene->Graphics->Fonts));
+		}
+	};
+
+	struct SSceneEditor {
+		::gme::SScene			Scene			= {};
+		::llc::string			GNDPath			= {};
+		::llc::img8bgra		MinimapSource	= {};
+		::llc::img8bgra		Minimap			= {};
+		::llc::u2_t			SelectedTile	= 0;
+		::llc::u0_t			SelectedCorner	= 0;
+#if defined(LLC_WINDOWS)
+		::llc::pobj<::llc::SD3DApplication>	D3D				= {};
+		bool						COMInitialized	= false;
+#endif
+	};
+
 	struct SApplication {
 		::llc::SFramework		Framework;
-		::llc::pobj<::llc::SEngine>	Engine			= {};
-		::llc::SROGND			GND				= {};
-		::llc::SModelGND		GNDModel			= {};
-		::llc::string			GNDPath			= {};
-		::llc::aobj<::llc::img8bgra>	Textures			= {};
-		::llc::SWindow::TOffscreen	TerrainTarget		= {};
-		::llc::img8bgra		MinimapSource		= {};
-		::llc::img8bgra		Minimap			= {};
-		::llc::SCameraPoints		Camera			= {{15, 24, -12}, {15, 0, 15}};
-		::llc::minmaxf2_t		NearFar			= {.01f, 1000.f};
-		::llc::n3f2_t			LightPosition		= {-10, 30, -10};
+		::gme::SSceneEditor		SceneEditor		= {};
 
 		::llc::cid_t			Desktop			= ::llc::CID_INVALID;
 		::llc::cid_t			Help				= ::llc::CID_INVALID;
@@ -47,18 +70,12 @@ namespace gme {
 		::llc::aobj<::llc::string>	ConsoleLines		= {};
 		::llc::string			SelectionText		= {};
 		::llc::SInputBox		PathInput			= {};
-		::llc::u2_t			SelectedTile		= 0;
-		::llc::u0_t			SelectedCorner		= 0;
-
 		::llc::SClient			Client			= {};
 		::llc::SServer			Server			= {};
 		bool				NetworkInitialized	= false;
 		::std::mutex			Lock				= {};
 
-		SApplication(::llc::SRuntimeValues & runtimeValues) : Framework(runtimeValues) {
-			if_null_e(Engine.create());
-			if_fail_e(::llc::rasterFontDefaults(Engine->Scene->Graphics->Fonts));
-		}
+		SApplication(::llc::SRuntimeValues & runtimeValues) : Framework(runtimeValues) {}
 	};
 }
 
