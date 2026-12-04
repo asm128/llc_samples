@@ -1,56 +1,34 @@
 #include "llc_framework.h"
-#include "llc_engine.h"
-#include "llc_gui_inputbox.h"
 #include "llc_gui_viewport.h"
-#include "llc_minmax.h"
+#include "llc_path.h"
 
 #ifndef APPLICATION_H_23627
 #define APPLICATION_H_23627
 
-stxp ::llc::u0_t SAMPLE_GUI_COMPONENTS_COUNT = 3;
+stxp ::llc::u2_t LNN_FOLDER_ROW_COUNT = 21;
 
-stct SSampleCheckBox {
-	::llc::cid_t		IdControl	= ::llc::CID_INVALID;
-	bool			Checked		= false;
-};
-
-stct SSampleSlider {
-	::llc::cid_t		IdRoot		= ::llc::CID_INVALID;
-	::llc::cid_t		IdThumb		= ::llc::CID_INVALID;
-	::llc::minmaxs3_t	ValueLimits	= {0, 100};
-	::llc::s3_t		ValueCurrent	= 0;
-	::llc::s3_t		ValueStep	= 1;
-	::llc::s3_t		ValuePage	= 10;
-	bool			Vertical	= false;
-	::llc::astsc_t<64>	ValueText	= {};
+stct SNeuralStateFile {
+	::llc::string		Path		= {};
+	::llc::apod<::llc::u0_t>	Bytes		= {};
+	::llc::cid_t		Message		= ::llc::CID_INVALID;
 };
 
 stct SApplication {
 	::llc::SFramework	Framework;
-	::llc::SEngine		Engine			= {};
-	::llc::cid_t			Desktop			= ::llc::CID_INVALID;
-	::llc::cid_t			Help			= ::llc::CID_INVALID;
-	::llc::cid_t			Performance		= ::llc::CID_INVALID;
-	::llc::astsc_t<96>		PerformanceText	= {};
-	::llc::cid_t			ComponentsPanel	= ::llc::CID_INVALID;
-	::llc::cid_t			ControlEdit		= ::llc::CID_INVALID;
-	::llc::cid_t			ControlExit		= ::llc::CID_INVALID;
-	SSampleCheckBox		CheckBox			= {};
-	SSampleSlider		SliderHorizontal	= {};
-	SSampleSlider		SliderVertical		= {};
-	::llc::SInputBox		InputBox			= {};
-	::llc::n2s1_t			InputBoxDragOrigin	= {};
-	bool					InputBoxDragging	= false;
-	bool					InputBoxDragCanceled	= false;
-	::llc::acid			ControlsKeyboard	= {};
-	::llc::astatic<::llc::SViewport, SAMPLE_GUI_COMPONENTS_COUNT>
-						Viewports		= {};
-	::llc::astatic<::llc::n2s1_t, SAMPLE_GUI_COMPONENTS_COUNT>
-						UnfoldedSize		= {};
-	::llc::astatic<bool, SAMPLE_GUI_COMPONENTS_COUNT>
-						Folded			= {};
-	::llc::img8bgra		ClientImages[SAMPLE_GUI_COMPONENTS_COUNT] = {};
-	::llc::u2_t			FrameIndex		= 0;
+	::llc::cid_t		Desktop		= ::llc::CID_INVALID;
+	::llc::cid_t		Open		= ::llc::CID_INVALID;
+	::llc::cid_t		Exit		= ::llc::CID_INVALID;
+	::llc::cid_t		Status		= ::llc::CID_INVALID;
+	::llc::SViewport	Folder		= {};
+	::llc::cid_t		OpenSelected	= ::llc::CID_INVALID;
+	::llc::string		FolderPath	= {};
+	::llc::SPathTree	FolderEntries	= {};
+	::llc::acid		FolderRows	= {};
+	::llc::acid		FolderChecks	= {};
+	::llc::au0_t		FolderSelection	= {};
+	::llc::u2_t		FolderOffset	= 0;
+	::llc::aobj<::llc::SViewport>	StateViewports	= {};
+	::llc::aobj<SNeuralStateFile>	StateFiles	= {};
 
 	SApplication(::llc::SRuntimeValues & runtimeValues) : Framework(runtimeValues, {}) {}
 };
