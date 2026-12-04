@@ -109,4 +109,4 @@
     <BuildType Solution="Debug-MT|*" Project="Debug" />
     <BuildType Solution="Release-MT|*" Project="Release" />
   </Project>
-</Solution>
+  <Project Path="llc_sample_scene/llc_sample_scene.vcxproj" Id="cfc77d84-e5cf-4b31-9302-351f9273dc17"><BuildDependency Project="../llc/llc/llc.vcxproj" /><BuildDependency Project="../llc/llc_engine/llc_engine.vcxproj" /></Project></Solution>
