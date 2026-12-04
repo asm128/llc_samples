@@ -7,10 +7,160 @@
 #include "llc_runtime.h"
 #include "llc_string_compose.h"
 #include "llc_system_key.h"
+#include <climits>
 
 #define LNN_TITLE "Lightning Neural Network"
 
 LLC_DEFINE_APPLICATION_ENTRY_POINT(SApplication, LNN_TITLE)
+
+stct SLnnIndexRollback {
+	::llc::aobj<::llc::string>	Saved		= {};
+	bool					Committed	= false;
+	~SLnnIndexRollback() {
+		if(Committed)
+			rtrn;
+		(void)Saved.for_each([](cnst ::llc::string & path) -> ::llc::err_t {
+			(void)::llc::fileDelete(path);
+			rtrn 0;
+		});
+	}
+};
+
+sttc ::llc::err_t lnnIndexChildPath(::llc::vcst_t rootPath, ::llc::u0_t level, ::llc::u2_t index, ::llc::string & path) {
+	if_true_fef(rootPath.size() < 4, "Index path:%.*s.", LLC_VIEW_ARGS(rootPath));
+	::llc::vcst_t prefix = {};
+	if_fail_fe(rootPath.slice(prefix, 0, rootPath.size() - 4));
+	path.clear();
+	rtrn ::llc::append_strings(path, prefix, ".l", ::llc::str(level), ".", ::llc::str(index), ".lli");
+}
+
+sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
+	::llc::aobj<::llc::string> allFiles = {}, inputFiles = {};
+	if_fail_fef(::llc::pathList(app.IndexSource, allFiles), "Index source:%.*s.", LLC_VIEW_ARGS(app.IndexSource));
+	cnst ::llc::err_t inputsSelected = allFiles.for_each([&](cnst ::llc::string & path) -> ::llc::err_t {
+		::llc::vcst_t ending = {};
+		if(path.size() >= 4)
+			if_fail_fe(path.slice(ending, path.size() - 4));
+		if(ending != ".lli")
+			rtrn inputFiles.push_back(path);
+		rtrn 0;
+	});
+	if_fail_fe(inputsSelected);
+	if_true_fef(!inputFiles.size(), "Index source contains no input files:%.*s.", LLC_VIEW_ARGS(app.IndexSource));
+
+	::llc::aobj<SIndexChunk> chunks = {};
+	cnst ::llc::err_t chunksBuilt = inputFiles.for_each([&](cnst ::llc::string & path) -> ::llc::err_t {
+		cnst ::llc::s3_t length = ::llc::fileSize(path);
+		if_true_fef(length < 0, "Index input:%.*s.", LLC_VIEW_ARGS(path));
+		::llc::vcst_t relative = path;
+		cnst ::llc::u2_t relativeOffset = app.IndexSource.size() + (app.IndexSource.size() && (app.IndexSource[app.IndexSource.size() - 1] == '/' || app.IndexSource[app.IndexSource.size() - 1] == '\\') ? 0 : 1);
+		if(path.size() > relativeOffset)
+			if_fail_fe(path.slice(relative, relativeOffset));
+		::llc::u3_t offset = 0;
+		while(offset < (::llc::u3_t)length) {
+			SIndexChunk chunk = {};
+			chunk.Path = path;
+			chunk.Offset = offset;
+			chunk.Size = (::llc::u2_t)::llc::min((::llc::u3_t)LNN_INDEX_CHUNK_BYTES, (::llc::u3_t)length - offset);
+			if_fail_fe(::llc::append_strings(chunk.Item, relative, "@", ::llc::str(chunk.Offset), "+", ::llc::str(chunk.Size)));
+			if_fail_fe(chunks.push_back(chunk));
+			if(offset + chunk.Size >= (::llc::u3_t)length)
+				break;
+			offset += chunk.Size - LNN_INDEX_CHUNK_OVERLAP;
+		}
+		rtrn 0;
+	});
+	if_fail_fe(chunksBuilt);
+	if_true_fef(!chunks.size(), "Index source contains no bytes:%.*s.", LLC_VIEW_ARGS(app.IndexSource));
+
+	cnst ::llc::u2_t leafCount = (chunks.size() + LNN_INDEX_LEAF_ITEMS - 1) / LNN_INDEX_LEAF_ITEMS;
+	cnst ::llc::u2_t routeCount = (leafCount + LNN_INDEX_ROUTE_ITEMS - 1) / LNN_INDEX_ROUTE_ITEMS;
+	::llc::aobj<::llc::string> leafPaths = {}, routePaths = {};
+	if_fail_fe(leafPaths.resize(leafCount));
+	if_fail_fe(routePaths.resize(routeCount));
+	if_fail_fe(leafPaths.enumerate([&](::llc::u2_t iLeaf, ::llc::string & path) -> ::llc::err_t { rtrn ::lnnIndexChildPath(targetPath, 0, iLeaf, path); }));
+	if_fail_fe(routePaths.enumerate([&](::llc::u2_t iRoute, ::llc::string & path) -> ::llc::err_t { rtrn ::lnnIndexChildPath(targetPath, 1, iRoute, path); }));
+	cnst auto pathAvailable = [&](cnst ::llc::string & path) -> ::llc::err_t {
+		cnst ::llc::err_t existing = allFiles.find([&](cnst ::llc::string & existingPath) { rtrn existingPath == path; });
+		if_true_fef(0 <= existing, "Index output already exists:%.*s.", LLC_VIEW_ARGS(path));
+		rtrn 0;
+	};
+	if_fail_fe(pathAvailable(::llc::string{targetPath}));
+	if_fail_fe(leafPaths.for_each(pathAvailable));
+	if_fail_fe(routePaths.for_each(pathAvailable));
+
+	SLnnIndexRollback rollback = {};
+	::llc::string bytes = {};
+	::llc::u2_t chunkBase = 0, iLeaf = 0;
+	while(chunkBase < chunks.size()) {
+		cnst ::llc::u2_t itemCount = ::llc::min(LNN_INDEX_LEAF_ITEMS, chunks.size() - chunkBase);
+		::llc::SWordIndex leaf = {};
+		leaf.Level = 0;
+		if_fail_fe(leaf.Items.resize(itemCount));
+		if_fail_fe(leaf.Items.enumerate([&](::llc::u2_t iItem, ::llc::string & item) -> ::llc::err_t {
+			item = chunks[chunkBase + iItem].Item;
+			rtrn 0;
+		}));
+		::llc::SWordDictData cache = {};
+		cnst ::llc::err_t leafBuilt = ::llc::wordDictBuild(cache, leaf.Words, itemCount, [&](::llc::u2_t iItem, ::llc::u2_t & itemIndex, ::llc::aobj<::llc::vcst_t> & views) -> ::llc::err_t {
+			cnst SIndexChunk & chunk = chunks[chunkBase + iItem];
+			if_fail_fe(bytes.clear());
+			if_fail_fef(::llc::fileToMemory(chunk.Path, bytes, chunk.Size, chunk.Offset), "Index input:%.*s. Offset:%llu.", LLC_VIEW_ARGS(chunk.Path), chunk.Offset);
+			cnst char zero = 0;
+			cnst ::llc::vcst_t chunkText = {bytes.begin(), bytes.size()};
+			if_true_fef(chunkText.find(zero) >= 0, "Binary or compressed input:%.*s. Offset:%llu.", LLC_VIEW_ARGS(chunk.Path), chunk.Offset);
+			if_fail_fe(bytes.for_each([](char & character) -> ::llc::err_t {
+				if((::llc::u0_t)character <= ' ')
+					character = ' ';
+				rtrn 0;
+			}));
+			itemIndex = iItem;
+			rtrn ::llc::split(chunkText, ' ', views);
+		}, {});
+		if_fail_fe(leafBuilt);
+		if_fail_fe(rollback.Saved.push_back(leafPaths[iLeaf]));
+		if_fail_fef(::llc::wordIndexFileSave(leafPaths[iLeaf], leaf), "Leaf:%u.", iLeaf);
+		chunkBase += itemCount;
+		++iLeaf;
+	}
+
+	cnst auto buildParents = [&](cnst ::llc::aobj<::llc::string> & childPaths, ::llc::u0_t level, ::llc::u2_t groupSize, cnst ::llc::aobj<::llc::string> & outputPaths) -> ::llc::err_t {
+		::llc::u2_t childBase = 0, iOutput = 0;
+		while(childBase < childPaths.size()) {
+			cnst ::llc::u2_t itemCount = ::llc::min(groupSize, childPaths.size() - childBase);
+			::llc::SWordIndex parent = {}, child = {};
+			parent.Level = level;
+			if_fail_fe(parent.Items.resize(itemCount));
+			if_fail_fe(parent.Items.enumerate([&](::llc::u2_t iItem, ::llc::string & item) -> ::llc::err_t {
+				::llc::vcst_t filename = {};
+				if_fail_fe(::llc::pathFilename(childPaths[childBase + iItem], filename));
+				item = filename;
+				rtrn 0;
+			}));
+			::llc::SWordDictData cache = {};
+			cnst ::llc::err_t parentBuilt = ::llc::wordDictBuild(cache, parent.Words, itemCount, [&](::llc::u2_t iItem, ::llc::u2_t & itemIndex, ::llc::aobj<::llc::vcst_t> & views) -> ::llc::err_t {
+				if_fail_fef(::llc::wordIndexFileLoad(childPaths[childBase + iItem], child), "Index child:%.*s.", LLC_VIEW_ARGS(childPaths[childBase + iItem]));
+				itemIndex = iItem;
+				rtrn child.Words.for_each([&views](cnst ::llc::SWordIndices & word) -> ::llc::err_t { rtrn views.push_back(word.Text); });
+			}, {});
+			if_fail_fe(parentBuilt);
+			if_fail_fe(rollback.Saved.push_back(outputPaths[iOutput]));
+			if_fail_fef(::llc::wordIndexFileSave(outputPaths[iOutput], parent), "Index level:%u. Item:%u.", level, iOutput);
+			childBase += itemCount;
+			++iOutput;
+		}
+		rtrn 0;
+	};
+	if_fail_fe(buildParents(leafPaths, 1, LNN_INDEX_ROUTE_ITEMS, routePaths));
+	::llc::aobj<::llc::string> rootPath = {::llc::string{targetPath}};
+	if_fail_fe(buildParents(routePaths, 2, routePaths.size(), rootPath));
+	rollback.Committed = true;
+	app.IndexPath = targetPath;
+	app.IndexChunkCount = chunks.size();
+	app.IndexLeafCount = leafCount;
+	app.IndexRouteCount = routeCount;
+	rtrn 0;
+}
 
 sttc ::llc::err_t lnnFolderRowsRefresh(SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
@@ -19,9 +169,9 @@ sttc ::llc::err_t lnnFolderRowsRefresh(SApplication & app) {
 		cnst ::llc::u2_t iEntry = iRow ? app.FolderOffset + iRow - 1 : 0;
 		cnst bool visible = 0 == iRow || iEntry < app.FolderEntries.Name.size();
 		cnst bool folder = visible && iRow && app.FolderEntries.Info[iEntry].Folder;
-		cnst bool selected = visible && iRow && !folder && app.FolderSelection[iEntry];
+		cnst bool selected = app.FolderMode == LNN_FOLDER_MODE_OPEN && visible && iRow && !folder && app.FolderSelection[iEntry];
 		gui.Controls.SetHidden(row, !visible);
-		gui.Controls.SetHidden(check, !visible || !iRow || folder);
+		gui.Controls.SetHidden(check, app.FolderMode != LNN_FOLDER_MODE_OPEN || !visible || !iRow || folder);
 		gui.Controls.SetSelected(row, selected);
 		gui.Controls.SetSelected(check, selected);
 		if_fail_fe(::llc::controlTextSet(gui, check, selected ? ::llc::vcst_t{"X"} : ::llc::vcst_t{}));
@@ -55,6 +205,14 @@ sttc ::llc::err_t lnnStateOpen(SApplication & app, ::llc::vcst_t path) {
 	SNeuralStateFile state = {};
 	state.Path = path;
 	if_fail_fef(::llc::fileToMemory(state.Path, state.Bytes), "Failed to load neural state: %.*s.", LLC_VIEW_ARGS(path));
+	::llc::vcst_t ending = {};
+	if(path.size() >= 4)
+		if_fail_fe(path.slice(ending, path.size() - 4));
+	if(ending == ".lli") {
+		::llc::vcu0_t input = state.Bytes;
+		if_fail_fef(::llc::wordIndexLoad(input, state.Index), "Failed to load index: %.*s.", LLC_VIEW_ARGS(path));
+		state.IsIndex = true;
+	}
 	cnst ::llc::err_t iState = app.StateFiles.push_back(state);
 	if_fail_fe(iState);
 	cnst ::llc::err_t iViewport = app.StateViewports.push_back({});
@@ -81,7 +239,9 @@ sttc ::llc::err_t lnnStateOpen(SApplication & app, ::llc::vcst_t path) {
 	gui.Controls.Placement[stored.Message].Area = {{8, 8}, {320, 120}};
 	gui.Controls.Text[stored.Message].Align = ::llc::ALIGN_CENTER;
 	::llc::astsc_t<128> message = {};
-	cnst ::llc::err_t messageLength = ::llc::sprintf_s(message.Storage, "NEURAL STATE\n%u BYTES\nLAYER DECODER REQUIRES THE STATE CONTRACT", stored.Bytes.size());
+	cnst ::llc::err_t messageLength = stored.IsIndex
+		? ::llc::sprintf_s(message.Storage, "INDEX LEVEL %u\n%u ITEMS\n%u WORDS", stored.Index.Level, stored.Index.Items.size(), stored.Index.Words.size())
+		: ::llc::sprintf_s(message.Storage, "NEURAL STATE\n%u BYTES\nLAYER DECODER REQUIRES THE STATE CONTRACT", stored.Bytes.size());
 	if_fail_fe(messageLength);
 	if_fail_fe(::llc::controlTextSet(gui, stored.Message, ::llc::label{{message.Storage, (::llc::u2_t)messageLength}}));
 	if_fail_fe(::llc::controlMetricsInvalidate(gui, viewport.IdControl));
@@ -106,6 +266,49 @@ sttc ::llc::err_t lnnOpenSelected(SApplication & app) {
 	cnst ::llc::err_t statusLength = ::llc::sprintf_s(status.Storage, "Opened %u neural-state file%s.", opened, 1 == opened ? "" : "s");
 	if_fail_fe(statusLength);
 	rtrn ::llc::controlTextSet(*app.Framework.GUI, app.Status, ::llc::label{{status.Storage, (::llc::u2_t)statusLength}});
+}
+
+sttc ::llc::err_t lnnIndexPrompt(SApplication & app) {
+	::llc::SGUI & gui = *app.Framework.GUI;
+	app.IndexSource = app.FolderPath;
+	gui.Controls.SetHidden(app.Folder.IdControl, true);
+	if_fail_fe(app.IndexName.SetText(gui, "wikipedia.lli"));
+	if_fail_fe(app.IndexName.Edit(gui, true));
+	gui.Controls.SetHidden(app.IndexName.VirtualKeyboard.IdRoot, true);
+	gui.Controls.SetHidden(app.IndexBuild, false);
+	if_fail_fe(::llc::controlToFront(gui, app.IndexName.IdRoot));
+	if_fail_fe(::llc::controlToFront(gui, app.IndexBuild));
+	rtrn ::llc::controlTextSet(gui, app.Status, "Enter a new .lli filename in the selected source folder, then press CREATE or Enter.");
+}
+
+sttc ::llc::err_t lnnIndexBuild(SApplication & app) {
+	::llc::SGUI & gui = *app.Framework.GUI;
+	::llc::vcst_t filename = {};
+	if(!app.IndexName.Text.size() || ::llc::failed(::llc::pathFilename(app.IndexName.Text, filename)) || filename != app.IndexName.Text || filename.size() < 5) {
+		if_fail_fe(::llc::controlTextSet(gui, app.Status, "Enter a filename ending in .lli; folder separators are not accepted here."));
+		rtrn 0;
+	}
+	::llc::vcst_t ending = {};
+	if_fail_fe(filename.slice(ending, filename.size() - 4));
+	if(ending != ".lli") {
+		if_fail_fe(::llc::controlTextSet(gui, app.Status, "The index filename must end in .lli."));
+		rtrn 0;
+	}
+	::llc::string targetPath = {};
+	if_fail_fe(::llc::pathNameCompose(app.IndexSource, filename, targetPath));
+	if_fail_fe(::llc::controlTextSet(gui, app.Status, "Building index batches..."));
+	cnst ::llc::err_t created = ::lnnIndexCreate(app, targetPath);
+	if(::llc::failed(created)) {
+		if_fail_fe(::llc::controlTextSet(gui, app.Status, "Index creation failed; see the owning diagnostic. Partial files were rolled back."));
+		rtrn 0;
+	}
+	if_fail_fe(app.IndexName.Edit(gui, false));
+	gui.Controls.SetHidden(app.IndexBuild, true);
+	if_fail_fe(::lnnStateOpen(app, app.IndexPath));
+	::llc::astsc_t<256> status = {};
+	cnst ::llc::err_t statusLength = ::llc::sprintf_s(status.Storage, "Created %s: %u chunks -> %u leaf indices -> %u route indices -> root.", filename.begin(), app.IndexChunkCount, app.IndexLeafCount, app.IndexRouteCount);
+	if_fail_fe(statusLength);
+	rtrn ::llc::controlTextSet(gui, app.Status, ::llc::label{{status.Storage, (::llc::u2_t)statusLength}});
 }
 
 sttc ::llc::err_t lnnFolderSetup(SApplication & app) {
@@ -151,18 +354,31 @@ sttc ::llc::err_t lnnSetup(SApplication & app) {
 	gui.Controls.Draw[app.Desktop].NoClient = true;
 	gui.Controls.Constraints[app.Desktop].AttachSizeToControl = {app.Desktop, app.Desktop};
 	app.Open = ::llc::controlCreateChild(gui, app.Desktop);
+	app.CreateIndex = ::llc::controlCreateChild(gui, app.Desktop);
 	app.Exit = ::llc::controlCreateChild(gui, app.Desktop);
 	app.Status = ::llc::controlCreateChild(gui, app.Desktop);
-	if_true_fe(app.Open < 0 || app.Exit < 0 || app.Status < 0);
+	app.IndexBuild = ::llc::controlCreateChild(gui, app.Desktop);
+	if_true_fe(app.Open < 0 || app.CreateIndex < 0 || app.Exit < 0 || app.Status < 0 || app.IndexBuild < 0);
 	gui.Controls.Placement[app.Open].Area = {{18, 18}, {100, 36}};
+	gui.Controls.Placement[app.CreateIndex].Area = {{130, 18}, {160, 36}};
 	gui.Controls.Placement[app.Exit].Area = {{18, 18}, {100, 36}};
 	gui.Controls.Placement[app.Exit].Align = ::llc::ALIGN_TOP_RIGHT;
-	gui.Controls.Placement[app.Status].Area = {{132, 18}, {900, 36}};
-	gui.Controls.Text[app.Open].Align = gui.Controls.Text[app.Exit].Align = ::llc::ALIGN_CENTER;
+	gui.Controls.Placement[app.Status].Area = {{304, 18}, {820, 36}};
+	gui.Controls.Placement[app.IndexBuild].Area = {{780, 78}, {160, 30}};
+	gui.Controls.Text[app.Open].Align = gui.Controls.Text[app.CreateIndex].Align = gui.Controls.Text[app.Exit].Align = gui.Controls.Text[app.IndexBuild].Align = ::llc::ALIGN_CENTER;
 	gui.Controls.Text[app.Status].Align = ::llc::ALIGN_CENTER_LEFT;
 	if_fail_fe(::llc::controlTextSet(gui, app.Open, "OPEN"));
+	if_fail_fe(::llc::controlTextSet(gui, app.CreateIndex, "CREATE INDEX"));
 	if_fail_fe(::llc::controlTextSet(gui, app.Exit, "EXIT"));
-	if_fail_fe(::llc::controlTextSet(gui, app.Status, "Open one or more neural-state files; each state gets its own viewport."));
+	if_fail_fe(::llc::controlTextSet(gui, app.IndexBuild, "CREATE"));
+	gui.Controls.SetHidden(app.IndexBuild, true);
+	if_fail_fe(::llc::controlTextSet(gui, app.Status, "Open neural-state files, or create a batched .lli hierarchy from a source folder."));
+	if_fail_fe(::llc::inputBoxCreate(app.IndexName, gui, app.Desktop));
+	app.IndexName.MaxLength = 128;
+	gui.Controls.Placement[app.IndexName.IdRoot].Area = {{250, 78}, {510, 30}};
+	gui.Controls.Placement[app.IndexName.IdText].Area.Size = {510, 26};
+	gui.Controls.Text[app.IndexName.IdText].Align = ::llc::ALIGN_CENTER_LEFT;
+	if_fail_fe(app.IndexName.Edit(gui, false));
 	if_fail_fe(::lnnFolderSetup(app));
 	rtrn ::llc::guiUpdateMetrics(gui, app.Framework.RootWindow.Size, false);
 }
@@ -177,7 +393,7 @@ sttc ::llc::err_t lnnFolderUpdate(SApplication & app) {
 		rtrn 0;
 	}
 	if(gui.Controls.IsAction(app.OpenSelected))
-		rtrn ::lnnOpenSelected(app);
+		rtrn app.FolderMode == LNN_FOLDER_MODE_INDEX ? ::lnnIndexPrompt(app) : ::lnnOpenSelected(app);
 	cnst ::llc::s2_t wheel = app.Framework.RootWindow.Input->MouseCurrent.Deltas.z;
 	if(wheel && ::llc::in_range(gui.CursorPos.s1(), gui.Controls.Area[app.Folder.IdControls[::llc::VIEWPORT_CONTROL_TARGET]].Total.Global)) {
 		cnst ::llc::u2_t pageSize = LNN_FOLDER_ROW_COUNT - 1;
@@ -206,6 +422,8 @@ sttc ::llc::err_t lnnFolderUpdate(SApplication & app) {
 			if_fail_fe(::llc::pathNameCompose(app.FolderPath, app.FolderEntries.Name[iEntry], path));
 			rtrn ::lnnFolderOpen(app, path);
 		}
+		if(app.FolderMode == LNN_FOLDER_MODE_INDEX)
+			rtrn 0;
 		if(rowAction || checkAction) {
 			app.FolderSelection[iEntry] = !app.FolderSelection[iEntry];
 			rtrn ::lnnFolderRowsRefresh(app);
@@ -216,14 +434,15 @@ sttc ::llc::err_t lnnFolderUpdate(SApplication & app) {
 
 sttc ::llc::err_t lnnStateViewportsUpdate(SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
-	rtrn app.StateViewports.enumerate([&](::llc::u2_t iViewport, ::llc::SViewport & viewport) -> ::llc::err_t {
+	if_fail_fe(app.StateViewports.enumerate([&](::llc::u2_t iViewport, ::llc::SViewport & viewport) -> ::llc::err_t {
 		if_fail_fe(::llc::viewportUpdate(gui, *app.Framework.RootWindow.Input, viewport));
 		if(gui.Controls.IsAction(viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE]))
 			gui.Controls.SetHidden(viewport.IdControl, true);
 		if(::llc::viewportIsPressed(gui, viewport))
 			if_fail_fe(::llc::viewportActivate(gui, app.Desktop, app.StateViewports, (::llc::u0_t)iViewport));
 		rtrn 0;
-	});
+	}));
+	rtrn 0;
 }
 
 sttc ::llc::err_t lnnUpdate(SApplication & app) {
@@ -231,6 +450,11 @@ sttc ::llc::err_t lnnUpdate(SApplication & app) {
 	if(gui.Controls.IsAction(app.Exit) || app.Framework.RootWindow.Closed)
 		rtrn ::llc::APPLICATION_STATE_EXIT;
 	if(app.Framework.RootWindow.Input->KeyDown(::llc::SYSTEM_KEY_Escape)) {
+		if(app.IndexName.Editing) {
+			if_fail_fe(app.IndexName.Edit(gui, false));
+			gui.Controls.SetHidden(app.IndexBuild, true);
+			rtrn 0;
+		}
 		if(!gui.Controls.IsHidden(app.Folder.IdControl)) {
 			gui.Controls.SetHidden(app.Folder.IdControl, true);
 			rtrn 0;
@@ -238,8 +462,31 @@ sttc ::llc::err_t lnnUpdate(SApplication & app) {
 		rtrn ::llc::APPLICATION_STATE_EXIT;
 	}
 	if(gui.Controls.IsAction(app.Open)) {
+		if_fail_fe(app.IndexName.Edit(gui, false));
+		gui.Controls.SetHidden(app.IndexBuild, true);
+		app.FolderMode = LNN_FOLDER_MODE_OPEN;
+		if_fail_fe(::llc::controlTextSet(gui, app.OpenSelected, "OPEN SELECTED"));
+		if_fail_fe(::lnnFolderRowsRefresh(app));
 		gui.Controls.SetHidden(app.Folder.IdControl, false);
 		if_fail_fe(::llc::controlToFront(gui, app.Folder.IdControl));
+	}
+	if(gui.Controls.IsAction(app.CreateIndex)) {
+		if_fail_fe(app.IndexName.Edit(gui, false));
+		gui.Controls.SetHidden(app.IndexBuild, true);
+		app.FolderMode = LNN_FOLDER_MODE_INDEX;
+		if_fail_fe(::llc::controlTextSet(gui, app.OpenSelected, "USE THIS FOLDER"));
+		if_fail_fe(::lnnFolderRowsRefresh(app));
+		gui.Controls.SetHidden(app.Folder.IdControl, false);
+		if_fail_fe(::llc::controlToFront(gui, app.Folder.IdControl));
+		if_fail_fe(::llc::controlTextSet(gui, app.Status, "Browse to the corpus folder, then choose USE THIS FOLDER."));
+	}
+	if(app.IndexName.Editing) {
+		::llc::acid processableControls = {};
+		if_fail_fe(::llc::guiGetProcessableControls(gui, processableControls));
+		cnst ::llc::err_t inputResult = app.IndexName.Update(gui, app.IndexName.VirtualKeyboard, app.Framework.RootWindow.EventQueue, processableControls);
+		if_fail_fe(inputResult);
+		if(INT_MAX == inputResult || gui.Controls.IsAction(app.IndexBuild))
+			if_fail_fe(::lnnIndexBuild(app));
 	}
 	if_fail_fe(::lnnFolderUpdate(app));
 	rtrn ::lnnStateViewportsUpdate(app);
