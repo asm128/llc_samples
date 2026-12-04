@@ -337,7 +337,7 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="application.cpp" /><ClCompile Include="../../llc/llc/llc_component_scene_draw.cpp" />
+    <ClCompile Include="application.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="application.h" />

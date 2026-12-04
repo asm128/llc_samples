@@ -1,4 +1,7 @@
 #include "application.h"
+#include "llc_engine_shader.h"
+
+
 #include "llc_png.h"
 #include "llc_grid_copy.h"
 #include "llc_grid_scale.h"
@@ -40,15 +43,14 @@ sttc ::llc::err_t modelOpen(::gme::SApplication & app, ::llc::vcst_t path) {
 
 	if(lower != ".stl" && lower != ".obj")
 		rtrn ::llc::controlTextSet(*app.Framework.GUI, app.Status, "Choose an STL or OBJ model.");
-	::llc::pobj<::llc::SComponentScene> scene;
-	cnst ::llc::err_t loaded = scene->CreateFromFile(path);
-	if(loaded < 0)
-		rtrn ::llc::controlTextSet(*app.Framework.GUI, app.Status, "Model load failed. Current model preserved.");
-	scene->Renderer.Cameras = app.Scene->Renderer.Cameras;
-	scene->Renderer.Lights = app.Scene->Renderer.Lights;
-	if(lower == ".stl") if_fail_fe(scene->Renderer.VertexColors[scene->Renderer.Nodes[scene->Components[loaded].RenderNodes[0]].VertexColor].fill(::llc::bgra{0xFFC0C0C0}));
-	app.Scene = scene;
-	app.Framework.GUI->Controls.SetHidden(app.Folder.IdControl, true);
+	::llc::pobj<::llc::SEngine> engine;
+    ::llc::err_t entity = engine->CreateEntityFromFile(path);
+    if(entity < 0)
+        rtrn ::llc::controlTextSet(*app.Framework.GUI, app.Status, "Model load failed. Current model preserved.");
+    if_fail_fe(engine->GetChildren(entity).for_each([&](::llc::eid_t child) { rtrn engine->SetShader(child, ::llc::psTerrestrial, "psTerrestrial"); }));
+    if_fail_fe(engine->Update(0));
+    app.Engine = engine;
+    app.Framework.GUI->Controls.SetHidden(app.Folder.IdControl, true);
 	app.ModelPath = path; rtrn ::llc::controlTextSet(*app.Framework.GUI, app.Status, app.ModelPath);
 }
 
@@ -124,33 +126,8 @@ LLC_DEFINE_APPLICATION_ENTRY_POINT(::gme::SApplication, "Pablo - Model scene");
 		::llc::controlSetParent(gui, app.IdExit, -1);
 	}
 
-	// Set up main camera
-	app.Scene->Renderer.Cameras.push_back(::llc::vcst_t("0"), {});
-	app.Scene->Renderer.Cameras[0].Angle									= ::llc::math_pi * .25;
-	app.Scene->Renderer.Cameras[0].ClipPlanes							= {.01f, 1000.0f};
-	app.Scene->Renderer.Cameras[0].Position								= {200, 75, 200};
-	app.Scene->Renderer.Cameras[0].Target								= {-15, 0, 0};
-	app.Scene->Renderer.Cameras[0].Up									= {0, 1, 0};
-
-	app.Scene->Renderer.Lights.push_back(::llc::vcst_t("0"), {});
-	app.Scene->Renderer.Lights[0].Ambient								= ::llc::DARKGRAY;
-	app.Scene->Renderer.Lights[0].Diffuse								= ::llc::GRAY;
-	app.Scene->Renderer.Lights[0].Specular								= ::llc::WHITE;
-	app.Scene->Renderer.Lights[0].Position								= {};
-	app.Scene->Renderer.Lights[0].Direction								= {.5, .5, -.5};
-	app.Scene->Renderer.Lights[0].Direction.Normalize();
-	app.Scene->Renderer.Lights[0].Angle									= ::llc::math_pi * .25;
-	app.Scene->Renderer.Lights[0].RangeSquared							= 10000;
-	app.Scene->Renderer.Lights[0].Type									= ::llc::GLIGHT_TYPE_DIRECTIONAL;
-	app.Scene->Renderer.Lights[0].Disabled								= false;
-
-	do { if_fail_fef(app.IdModel = (::llc::cid_t)app.Scene->CreateFromFile("../llc_samples/llc_sample_scene/assets/icon_home.stl"), "%s", ""); } while(0);
-	memset
-		( (void*)app.Scene->Renderer.VertexColors[app.Scene->Renderer.Nodes[app.IdModel].VertexColor].begin()
-		, 0xC0
-		, app.Scene->Renderer.VertexColors[app.Scene->Renderer.Nodes[app.IdModel].VertexColor].size() * sizeof(uint32_t)
-		);
 	if_fail_fe(::folderSetup(app));
+    if_fail_fe(::modelOpen(app, "../llc_samples/llc_sample_scene/assets/icon_home.stl"));
 	return 0;
 }
 
@@ -193,7 +170,7 @@ LLC_DEFINE_APPLICATION_ENTRY_POINT(::gme::SApplication, "Pablo - Model scene");
 		return 1;
 
 	if_fail_fe(::llc::viewportUpdate(gui, *framework.RootWindow.Input, app.Folder));
-app.Scene->Renderer.Cameras[0].Position.RotateY(app.Framework.FrameInfo.Seconds.LastFrame);
+app.CameraPosition.RotateY(app.Framework.FrameInfo.Seconds.LastFrame);
 	//timer.Frame();
 	//warning_printf("Update time: %f.", (float)timer.LastTimeSeconds);
 	return 0;
@@ -204,13 +181,7 @@ app.Scene->Renderer.Cameras[0].Position.RotateY(app.Framework.FrameInfo.Seconds.
 	::std::lock_guard sceneLock(app.LockGUI);
 	::llc::pobj<::llc::rtbgra8d32>	target;
 	target->resize(app.Framework.RootWindow.Size, 0x00102030U, 0xFFFFFFFFU);
-	for(uint32_t y = 0; y < target->Color.View.metrics().y / 3; ++y)
-	for(uint32_t x = 0; x < target->Color.View.metrics().x / 3; ++x) {
-		//target->Color.View[y * 3][x * 3]									= uint32_t(::llc::noise1DBase(y * target->Color.View.metrics().x + x + app.Framework.FrameInfo.Microseconds.Total) + app.Framework.FrameInfo.Seconds.Total) | 0xFF000000;
-	}
-
-	if_true_e(::llc::failed(::llc::nodeRendererDraw(app.Scene->Renderer, 0, target->Color.View, target->DepthStencil.View)));
-
+	if_fail_fe(::llc::drawScene(target->Color.View, target->DepthStencil.View, app.Engine->Scene->RenderCache, *app.Engine->Scene, app.CameraPosition, {-15, 0, 0}, {0, 1, 0}, {.01f, 1000.0f}, {200, 200, 200}));
 	//::llc::array_pod<ubyte_t>												bytesPNG				= 0;
 	//::llc::pngFileWrite(target->Color.View, bytesPNG);
 	//FILE																	* fp					= 0;

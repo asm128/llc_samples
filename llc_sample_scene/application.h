@@ -1,6 +1,6 @@
 #include "llc_framework.h"
 #include "llc_gui.h"
-#include "llc_component_scene.h"
+#include "llc_engine.h"
 #include "llc_gui_viewport.h"
 #include "llc_path.h"
 
@@ -24,7 +24,8 @@ namespace gme // I'm gonna use a different namespace in order to test a few thin
 
 		::llc::pobj<::llc::rtbgra8d32>	Offscreen					= {};
 		::llc::aobj<::llc::img8bgra>	PNGImages					= {};
-		::llc::pobj<::llc::SComponentScene>			Scene						= {};
+		::llc::pobj<::llc::SEngine> Engine = {};
+        ::llc::n3f2_t CameraPosition = {200, 75, 200};
 
 		::llc::cid_t					IdModel						= -1;
 
