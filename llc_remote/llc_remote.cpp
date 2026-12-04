@@ -630,127 +630,21 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
 	rtrn ::llc::guiDraw(app.GUI, target);
 }
 
-sttc ::llc::err_t consoleRowsRefresh(SApplication & app) {
-	::llc::view<::llc::cid_t> controls = app.ConsoleControls;
-	cnst ::llc::cid_t target = app.Sample.Viewports[2].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	cnst ::llc::s1_t rowHeight = controls.size() ? ::llc::max((::llc::s1_t)1, app.Sample.GUI.Controls.Placement[controls[0]].Area.Size.y) : 1;
-	::llc::n2s1_t clientSize = app.Sample.GUI.Controls.Area[target].Client.Global.Size;
-	if(0 == clientSize.y)
-		clientSize = app.Sample.GUI.Controls.Placement[target].Area.Size;
-	cnst ::llc::u2_t visibleCount = (::llc::u2_t)::llc::min((::llc::s3_t)controls.size(), ::llc::max((::llc::s3_t)1, (::llc::s3_t)clientSize.y / rowHeight));
-	cnst ::llc::u2_t first = app.ConsoleLines.size() > visibleCount ? app.ConsoleLines.size() - visibleCount : 0;
-	rtrn controls.enumerate([&app, first, visibleCount](::llc::u2_t i, ::llc::cid_t & id) -> ::llc::err_t {
-		cnst bool visible = i < visibleCount && first + i < app.ConsoleLines.size();
-		::llc::vcst_t text = {};
-		if(visible) {
-			text = app.ConsoleLines[first + i];
-			cnst ::llc::u2_t columns = ::llc::guiViewportTextColumns(app.Sample.GUI, id);
-			if_fail_fe(text.slice(text, 0, ::llc::min(text.size(), columns)));
-		}
-		if_fail_fe(::llc::controlTextSet(app.Sample.GUI, id, text));
-		if_fail_fe(app.Sample.GUI.Controls.TextState[id].resize(text.size(), ::llc::STextState{}));
-		app.Sample.GUI.Controls.SetHidden(id, !visible);
-		rtrn 0;
-	});
-}
-
-sttc ::llc::err_t consoleWrite(SApplication & app, ::llc::vcst_t message) {
-	::llc::string & line = app.ConsoleLines[app.ConsoleLines.push_back({})];
-	if_fail_fe(::llc::append_strings(line, message));
-	if(app.ConsoleLines.size() > 512)
-		if_fail_fe(app.ConsoleLines.remove(0));
-	rtrn ::consoleRowsRefresh(app);
-}
-
-sttc ::llc::err_t consoleOutputAppend(SApplication & app, ::llc::vcu0_t output) {
-	::llc::vcst_t remaining = {(cnst char*)output.begin(), ::llc::min(output.size(), (::llc::u2_t)(64 * 1024))};
-	while(remaining.size()) {
-		::llc::vcst_t line = {}, next = {};
-		cnst ::llc::err_t found = ::llc::split('\n', remaining, line, next);
-		if(line.size() && line[line.size() - 1] == '\r')
-			if_fail_fe(line.slice(line, 0, line.size() - 1));
-		if_fail_fe(::consoleWrite(app, line));
-		remaining = found < 0 ? ::llc::vcst_t{} : next;
-	}
-	rtrn 0;
-}
-
-sttc ::llc::err_t consoleBrokerSetup(SApplication & app) {
-	char systemDirectory[MAX_PATH] = {};
-	cnst UINT directoryLength = ::GetSystemDirectoryA(systemDirectory, ::llc::size(systemDirectory));
-	if_zero_fef(directoryLength && directoryLength < ::llc::size(systemDirectory), "GetSystemDirectoryA size:%u.", directoryLength);
-	if_fail_fe(::llc::pathNameCompose(::llc::vcst_t{systemDirectory, directoryLength}, "cmd.exe", app.ProcessBroker.CommandLineApp));
-	app.ProcessBroker.CommandLine = "cmd.exe /Q /D";
-	rtrn 0;
-}
-
 sttc ::llc::err_t consoleControlsSetup(SApplication & app) {
 	::llc::vcst_t labels[100] = {};
 	::llc::SControlPlacement row = {};
 	row.Area.Size = {0, 21};
 	row.Margin = {3, 1, 3, 1};
 	cnst ::llc::cid_t target = app.Sample.Viewports[2].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	if_fail_fe(::llc::guiCreateControlList(app.Sample.GUI, ::llc::DIRECTION_DOWN, {labels, ::llc::size(labels)}, target, row, ::llc::ALIGN_CENTER_LEFT, app.ConsoleControls));
-	::llc::view<::llc::cid_t> controls = app.ConsoleControls;
+	if_fail_fe(::llc::guiCreateControlList(app.Sample.GUI, ::llc::DIRECTION_DOWN, {labels, ::llc::size(labels)}, target, row, ::llc::ALIGN_CENTER_LEFT, app.Console->ConsoleControls));
+	::llc::view<::llc::cid_t> controls = app.Console->ConsoleControls;
 	if_fail_fe(controls.enumerate([&app](::llc::u2_t, ::llc::cid_t & id) -> ::llc::err_t {
 		app.Sample.GUI.Controls.Text[id].FontSelected = 7;
 		::sampleGUIControlThemeApply(app.Sample.GUI, id, 2);
 		rtrn 0;
 	}));
 	app.Sample.InputBox.MaxLength = 4096;
-	rtrn ::consoleWrite(app, "Console ready.");
-}
-
-sttc void consoleBrokerThread(void * workReference) {
-	::llc::pobj<SConsoleWork> work = {};
-	work.set_ref((::llc::gref<SConsoleWork>*)workReference);
-	cnst ::llc::err_t result = ::llc::processBrokerRun(*work->Broker, work->Job);
-	llc_sync_exchange(work->Status, ::llc::failed(result) ? -1 : 1);
-}
-
-sttc ::llc::err_t consoleBrokerRun(SApplication & app, ::llc::vcst_t command) {
-	if(app.PendingConsole)
-		rtrn ::consoleWrite(app, "Previous command is still running.");
-	if_null_fe(app.PendingConsole.create());
-	app.PendingConsole->Broker = &app.ProcessBroker;
-	::llc::aobj<::llc::vcst_t> environmentViews = {};
-	if_fail_fe(::llc::viewsFromEnvp(environmentViews, environ));
-	::llc::as0_t environment = {};
-	if_fail_fe(::llc::environmentBlock(environment, environmentViews));
-	::llc::au0_t request;
-	if_fail_fe(request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)environment.begin(), environment.size()}));
-	if_fail_fe(request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)command.begin(), command.size()}));
-	stxp char tail[] = "\r\nexit\r\n";
-	if_fail_fe(request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)tail, ::llc::size(tail) - 1}));
-	if_fail_fe(app.PendingConsole->Job = ::llc::processBrokerCreate(app.ProcessBroker, request, app.ProcessBroker.CommandLineApp, app.ProcessBroker.CommandLine));
-	::llc::gref<SConsoleWork> * workReference = ::llc::ref_acquire(*&app.PendingConsole);
-	if((::llc::uP_t)-1L == ::_beginthread(::consoleBrokerThread, 0, workReference)) {
-		if_fail_fe(::llc::ref_release(&workReference));
-		if_fail_fe(::llc::processBrokerClose(app.ProcessBroker, app.PendingConsole->Job));
-		if_fail_fe(app.PendingConsole.clear());
-		rtrn ::consoleWrite(app, "Process launch failed.");
-	}
-	::llc::string prompt = {};
-	if_fail_fe(::llc::append_strings(prompt, "> ", command));
-	if_fail_fe(::consoleWrite(app, prompt));
-	rtrn ::consoleWrite(app, "Command running...");
-}
-
-sttc ::llc::err_t consoleUpdate(SApplication & app) {
-	cnst ::llc::refcount_t status = app.PendingConsole ? llc_sync_compare_exchange(app.PendingConsole->Status, 1, 1) : 0;
-	if(status) {
-		::llc::pobj<SConsoleWork> completed = app.PendingConsole;
-		if_fail_fe(app.PendingConsole.clear());
-		::llc::vcu0_t response, errorOutput;
-		if_fail_fe(::llc::processBrokerRead(app.ProcessBroker, completed->Job, response, errorOutput));
-		if_fail_fe(::consoleOutputAppend(app, response));
-		if(errorOutput.size())
-			warning_printf("Process error: %.*s", (int)errorOutput.size(), errorOutput.begin());
-		if_fail_fe(::llc::processBrokerClose(app.ProcessBroker, completed->Job));
-		if(status < 0)
-			if_fail_fe(::consoleWrite(app, "Process launch failed."));
-	}
-	rtrn 0;
+	rtrn ::consoleWrite(*app.Console, "Console ready.");
 }
 
 #define LLC_REMOTE_TITLE "LLC Remote"
@@ -779,7 +673,9 @@ sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSyste
 	app.Client.RemoteIp = app.Sample.RemoteIp;
 	app.Client.RemotePort = app.Sample.RemotePort;
 	if_fail_fe(::sampleGUIComponentsSetup(app.Sample));
-	if_fail_fe(::consoleBrokerSetup(app));
+	if_null_fe(app.Console.create(app.Sample.GUI));
+	app.Console->Target = app.Sample.Viewports[2].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	if_fail_fe(::consoleBrokerSetup(*app.Console));
 	if_fail_fe(::consoleControlsSetup(app));
 	if_fail_fe(::llc::setupGUI(app.Client.UI, *app.Framework.GUI));
 	::sampleGUIControlThemeApply(app.Sample.GUI, app.Client.UI.Root, 0);
@@ -811,14 +707,14 @@ sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSyste
 		rtrn result;
 	}));
 	if_true_vif(::llc::APPLICATION_STATE_EXIT, systemExit || systemRequestedExit, "%u || %u", systemExit, systemRequestedExit);
-	if_fail_fe(::consoleUpdate(app));
+	if_fail_fe(::consoleUpdate(*app.Console));
 	cnst ::llc::err_t resultSample = ::sampleGUIComponentsUpdate(app.Sample, app.Client, false, framework.FrameInfo.Seconds.LastFrame);
 	if(resultSample)
 		rtrn resultSample;
-	if_fail_fe(::consoleRowsRefresh(app));
+	if_fail_fe(::consoleRowsRefresh(*app.Console));
 	if(app.Sample.InputSubmitted && app.Sample.CheckBox.Checked && app.Sample.InputBox.Text.size()) {
 		::llc::string command = app.Sample.InputBox.Text;
-		if_fail_fe(::consoleBrokerRun(app, command));
+		if_fail_fe(::consoleBrokerRun(*app.Console, command));
 		if_fail_fe(app.Sample.InputBox.SetText(app.Sample.GUI, {}));
 	}
 	::llc::s2_t clientResult;
