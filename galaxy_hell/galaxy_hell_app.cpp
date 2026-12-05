@@ -317,6 +317,6 @@ static	::llc::err_t	processSystemEvent		(::ghg::SGalaxyHellApp & app, const ::ll
 
 	::llc::aobj<::llc::vcst_t>				pathFileNames;
 	for(uint32_t iFile = 0; iFile < fileNames.size(); ++iFile)
-		savegameFilenames.push_back(::llc::label(fileNames[iFile].cc()));
+		savegameFilenames.push_back(::llc::label(fileNames[iFile]));
 	return 0;
 }

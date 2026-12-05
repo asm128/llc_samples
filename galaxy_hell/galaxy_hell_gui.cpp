@@ -426,7 +426,7 @@ static	::llc::err_t	guiHandlePlay		(::ghg::SGalaxyHellApp & app, ::llc::SGUI & /
 
 static	::llc::err_t	guiHandleWelcome	(::ghg::SGalaxyHellApp & app, ::llc::SGUI & /*gui*/, uint32_t idControl, ::ghg::SGalaxyHell & /*game*/) { 
 	if(idControl == (uint32_t)::ghg::UI_WELCOME_Confirm && app.InputboxText.size()) {
-		app.AddNewPlayer(app.InputboxText.cc());
+		app.AddNewPlayer(app.InputboxText);
 		if(app.Game.Pilots.size())
 			app.Game.Pilots[0] = {app.Players[0].Name, ::ghg::PLAYER_COLORS[0]};
 		else
