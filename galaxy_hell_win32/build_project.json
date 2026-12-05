@@ -1,0 +1,38 @@
+{
+    "project_type":  "Application",
+    "depends":  [
+                    "llc",
+                    "llc_engine",
+                    "galaxy_hell"
+                ],
+    "sources":  [
+                    "llc_samples/galaxy_hell_win32/galaxy_hell_win32.cpp"
+                ],
+    "headers":  [
+                    "llc_samples/galaxy_hell_win32/galaxy_hell_win32.h"
+                ],
+    "inputs":  [
+
+               ],
+    "defines":  [
+
+                ],
+    "include_dirs":  [
+                         "llc/llc",
+                         "llc/llc_engine",
+                         "llc_samples/galaxy_hell",
+                         "steamworks_sdk_155/public"
+                     ],
+    "libraries":  [
+                      "comctl32",
+                      "dxguid",
+                      "gdi32",
+                      "ole32",
+                      "Opengl32",
+                      "shcore",
+                      "user32",
+                      "winmm",
+                      "xaudio2"
+                  ],
+    "interface":  "window"
+}
