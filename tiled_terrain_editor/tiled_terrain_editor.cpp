@@ -5,6 +5,7 @@
 #include "llc_engine_shader.h"
 #include "llc_file.h"
 #include "llc_grid_scale.h"
+#include "llc_gui_composite.h"
 #include "llc_gui_control_list.h"
 #include "llc_json_expression.h"
 #include "llc_label.h"
@@ -12,10 +13,7 @@
 #include "llc_runtime.h"
 #include "llc_string_compose.h"
 
-#include <limits.h>
-
-stxp ::llc::bgra GND_EDITOR_BACKGROUND = {18, 20, 24, 255};
-stxp ::llc::u0_t GND_EDITOR_CONSOLE_ROWS = 6;
+stxp ::llc::bgra GND_EDITOR_BACKGROUND = {16, 14, 12, 255};
 
 enum GND_EDITOR_ACTION : ::llc::u0_t
 	{ GND_EDITOR_ACTION_TILE_PREVIOUS
@@ -26,35 +24,11 @@ enum GND_EDITOR_ACTION : ::llc::u0_t
 	, GND_EDITOR_ACTION_HEIGHT_RAISE
 	};
 
-sttc ::llc::err_t consoleRowsRefresh(::gme::SApplication & app) {
-	::llc::SGUI & gui = *app.Framework.GUI;
-	cnst ::llc::cid_t target = app.Viewports[::gme::GND_EDITOR_VIEWPORT_CONSOLE].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	cnst ::llc::s1_t rowHeight = app.ConsoleControls.size() ? ::llc::max((::llc::s1_t)1, gui.Controls.Placement[app.ConsoleControls[0]].Area.Size.y) : 1;
-	::llc::n2s1_t clientSize = gui.Controls.Area[target].Client.Global.Size;
-	if(0 == clientSize.y)
-		clientSize = gui.Controls.Placement[target].Area.Size;
-	cnst ::llc::u2_t visibleCount = (::llc::u2_t)::llc::min((::llc::s3_t)app.ConsoleControls.size(), ::llc::max((::llc::s3_t)1, (::llc::s3_t)(clientSize.y - 28) / rowHeight));
-	cnst ::llc::u2_t first = app.ConsoleLines.size() > visibleCount ? app.ConsoleLines.size() - visibleCount : 0;
-	rtrn app.ConsoleControls.enumerate([&](::llc::u2_t i, ::llc::cid_t & id) -> ::llc::err_t {
-		cnst bool visible = i < visibleCount && first + i < app.ConsoleLines.size();
-		::llc::vcst_t text = {};
-		if(visible) {
-			text = app.ConsoleLines[first + i];
-			cnst ::llc::u2_t columns = ::llc::guiViewportTextColumns(gui, id);
-			if_fail_fe(text.slice(text, 0, ::llc::min(text.size(), columns)));
-		}
-		if_fail_fe(::llc::controlTextSet(gui, id, text));
-		gui.Controls.SetHidden(id, !visible);
-		rtrn 0;
-	});
-}
-
-sttc ::llc::err_t consoleWrite(::gme::SApplication & app, ::llc::vcst_t message) {
-	::llc::string & line = app.ConsoleLines[app.ConsoleLines.push_back({})];
-	if_fail_fe(::llc::append_strings(line, message));
-	if(app.ConsoleLines.size() > 64)
-		if_fail_fe(app.ConsoleLines.remove(0));
-	rtrn ::consoleRowsRefresh(app);
+sttc ::llc::err_t statusWrite(::gme::SApplication & app, ::llc::vcst_t message) {
+	info_printf("%.*s", LLC_VIEW_ARGS(message));
+	::gme::SSceneEditorGUI & editorGUI = app.SceneEditor.GUI;
+	editorGUI.FolderStatusText = message;
+	rtrn ::llc::controlTextSet(*app.Framework.GUI, editorGUI.FolderStatus, editorGUI.FolderStatusText);
 }
 
 sttc ::llc::err_t selectionStatusUpdate(::gme::SApplication & app) {
@@ -73,15 +47,17 @@ sttc ::llc::err_t selectionStatusUpdate(::gme::SApplication & app) {
 		length = ::llc::sprintf_s(text.Storage, "%s", "NO GND LOADED");
 		if_fail_fe(length);
 	}
-	app.SelectionText = ::llc::vcst_t{text.Storage, (::llc::u2_t)length};
-	rtrn ::llc::controlTextSet(*app.Framework.GUI, app.SelectionStatus, app.SelectionText);
+	editor.GUI.SelectionText = ::llc::vcst_t{text.Storage, (::llc::u2_t)length};
+	rtrn ::llc::controlTextSet(*app.Framework.GUI, editor.GUI.SelectionStatus, editor.GUI.SelectionText);
 }
 
 sttc ::llc::err_t minimapUpdate(::gme::SApplication & app) {
 	::gme::SSceneEditor & editor = app.SceneEditor;
 	::gme::SScene & scene = editor.Scene;
+	cnst ::llc::cid_t target = ::llc::viewportControl(*app.Framework.GUI, editor.GUI.Viewports[::gme::GUI_VIEWPORT_GND], ::llc::VIEWPORT_CONTROL_TARGET);
 	if(0 == scene.GND.Tiles.size()) {
 		editor.Minimap = ::llc::img8bgra{};
+		app.Framework.GUI->Controls.Images[target].Image = {};
 		rtrn 0;
 	}
 	::llc::minmaxf2_t heights = {};
@@ -102,7 +78,6 @@ sttc ::llc::err_t minimapUpdate(::gme::SApplication & app) {
 	}));
 	if_fail_fe(editor.Minimap.resize(scene.GND.Dimensions * 4U));
 	if_fail_fe(::llc::grid_scale(editor.Minimap.View, editor.MinimapSource.View));
-	cnst ::llc::cid_t target = app.Viewports[::gme::GND_EDITOR_VIEWPORT_MINIMAP].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
 	app.Framework.GUI->Controls.Images[target].Image = editor.Minimap.View;
 	app.Framework.GUI->Controls.Images[target].ImageAlign = ::llc::ALIGN_CENTER_RIGHT;
 	rtrn 0;
@@ -133,7 +108,7 @@ sttc ::llc::err_t textureLoad(::llc::vcst_t gndPath, cnst ::llc::SROGND & gnd, :
 	});
 }
 
-sttc ::llc::err_t terrainEngineBuild(cnst ::llc::SModelGND & model, cnst ::llc::view<cnst ::llc::img8bgra> textures, ::llc::pobj<::gme::SEntityManager> & output) {
+sttc ::llc::err_t terrainEngineBuild(cnst ::llc::SModelGeometryGND & model, cnst ::llc::view<cnst ::llc::img8bgra> textures, ::llc::pobj<::gme::SEntityManager> & output) {
 	::llc::pobj<::gme::SEntityManager> entities = {};
 	if_null_fe(entities.create());
 	if_fail_fe(::llc::rasterFontDefaults(entities->Scene->Graphics->Fonts));
@@ -165,7 +140,7 @@ sttc ::llc::err_t terrainEngineBuild(cnst ::llc::SModelGND & model, cnst ::llc::
 	rtrn 0;
 }
 
-sttc ::llc::err_t terrainModelBuild(cnst ::llc::SROGND & gnd, cnst ::llc::view<cnst ::llc::img8bgra> textures, ::llc::SModelGND & model, ::llc::pobj<::gme::SEntityManager> & entities) {
+sttc ::llc::err_t terrainModelBuild(cnst ::llc::SROGND & gnd, cnst ::llc::view<cnst ::llc::img8bgra> textures, ::llc::SModelGeometryGND & model, ::llc::pobj<::gme::SEntityManager> & entities) {
 	if_fail_fe(::llc::gndGenerateModel(gnd, model));
 	rtrn ::terrainEngineBuild(model, textures, entities);
 }
@@ -182,7 +157,7 @@ sttc ::llc::err_t gndLoad(::gme::SApplication & app, ::llc::vcst_t requestedPath
 	::llc::aobj<::llc::img8bgra> textures = {};
 	::llc::u2_t textureCount = 0;
 	if_fail_fe(::textureLoad(path, gnd, textures, textureCount));
-	::llc::SModelGND model = {};
+	::llc::SModelGeometryGND model = {};
 	::llc::pobj<::gme::SEntityManager> entities = {};
 	if_fail_fe(::terrainModelBuild(gnd, textures, model, entities));
 #if defined(LLC_WINDOWS)
@@ -196,7 +171,7 @@ sttc ::llc::err_t gndLoad(::gme::SApplication & app, ::llc::vcst_t requestedPath
 
 	scene.GND = gnd;
 	scene.GNDModel = model;
-	editor.GNDPath = path;
+	editor.ScenePath = path;
 	scene.Textures = textures;
 	scene.EntityManager = entities;
 	editor.SelectedTile = 0;
@@ -209,18 +184,79 @@ sttc ::llc::err_t gndLoad(::gme::SApplication & app, ::llc::vcst_t requestedPath
 	if_fail_fe(::minimapUpdate(app));
 	if_fail_fe(::selectionStatusUpdate(app));
 	::llc::string message = {};
-	if_fail_fe(::llc::append_strings(message, "Loaded ", ::llc::str(scene.GND.Dimensions.x), "x", ::llc::str(scene.GND.Dimensions.y), " | textures ", ::llc::str(textureCount), "/", ::llc::str(scene.Textures.size()), " | ", editor.GNDPath));
-	rtrn ::consoleWrite(app, message);
+	if_fail_fe(::llc::append_strings(message, "Loaded GND ", ::llc::str(scene.GND.Dimensions.x), "x", ::llc::str(scene.GND.Dimensions.y), " | textures ", ::llc::str(textureCount), "/", ::llc::str(scene.Textures.size()), " | ", editor.ScenePath));
+	rtrn ::statusWrite(app, message);
+}
+
+sttc ::llc::err_t modelLoad(::gme::SApplication & app, ::llc::vcst_t requestedPath) {
+	::llc::string path = {};
+	if_fail_fe(::llc::pathAbsolute(requestedPath, path));
+	::llc::pobj<::gme::SEntityManager> entities = {};
+	if_null_fe(entities.create());
+	cnst ::llc::err_t entity = entities->CreateEntityFromFile(path);
+	if_fail_fe(entity);
+	if_fail_fe(entities->GetChildren(entity).for_each([&](::llc::eid_t child) -> ::llc::err_t {
+		rtrn entities->SetShader(child, ::llc::psTerrestrial, "psTerrestrial");
+	}));
+	if_fail_fe(entities->Update(0));
+	::gme::SSceneEditor & editor = app.SceneEditor;
+#if defined(LLC_WINDOWS)
+	if(editor.D3D) {
+		editor.D3D->ReleaseDeviceResources();
+		editor.D3D->EngineGraphics = entities->Scene->Graphics;
+		if_fail_fe(editor.D3D->CreateDeviceResources(*entities->Scene->Graphics));
+		if_fail_fe(editor.D3D->SetWindowSize(app.Framework.RootWindow.Size));
+	}
+#endif
+	::gme::SScene & scene = editor.Scene;
+	scene.EntityManager = entities;
+	scene.GND = {};
+	scene.GNDModel = {};
+	scene.Textures = {};
+	editor.ScenePath = path;
+	editor.SelectedTile = 0;
+	editor.SelectedCorner = 0;
+	scene.Camera = {{200, 75, 200}, {0, 0, 0}};
+	scene.NearFar = {.01f, 1000.f};
+	scene.LightPosition = {200, 200, 200};
+	if_fail_fe(::minimapUpdate(app));
+	if_fail_fe(::selectionStatusUpdate(app));
+	::llc::string message = {};
+	if_fail_fe(::llc::append_strings(message, "Loaded model | ", editor.ScenePath));
+	rtrn ::statusWrite(app, message);
+}
+
+sttc ::llc::err_t sceneLoad(::gme::SApplication & app, ::llc::vcst_t path) {
+	if(path.size() < 4)
+		rtrn ::statusWrite(app, "Choose a GND, STL or OBJ file.");
+	::llc::vcst_t suffix = {};
+	if_fail_fe(path.slice(suffix, path.size() - 4));
+	::llc::string extension = suffix;
+	::llc::tolower(extension);
+	::llc::err_t result = 0;
+	if(extension == ".gnd")
+		result = ::gndLoad(app, path);
+	else if(extension == ".stl" || extension == ".obj")
+		result = ::modelLoad(app, path);
+	else
+		rtrn ::statusWrite(app, "Choose a GND, STL or OBJ file.");
+	if_fail_fe(result);
+	::gme::SSceneEditorGUI & editorGUI = app.SceneEditor.GUI;
+	::llc::vcst_t fileName = {};
+	if_fail_fe(::llc::pathFilename(app.SceneEditor.ScenePath, fileName));
+	editorGUI.SceneTitle = fileName;
+	cnst ::llc::cid_t scene = app.SceneEditor.GUI.Viewports[::gme::GUI_VIEWPORT_Scene];
+	rtrn ::llc::controlTextSet(*app.Framework.GUI, ::llc::viewportControl(*app.Framework.GUI, scene, ::llc::VIEWPORT_CONTROL_TITLE), editorGUI.SceneTitle);
 }
 
 sttc ::llc::err_t heightChange(::gme::SApplication & app, ::llc::f2_t delta) {
 	::gme::SSceneEditor & editor = app.SceneEditor;
 	::gme::SScene & scene = editor.Scene;
 	if(0 == scene.GND.Tiles.size())
-		rtrn ::consoleWrite(app, "Load a GND before editing.");
+		rtrn ::statusWrite(app, "Load a GND before editing.");
 	::llc::SROGND updated = scene.GND;
 	updated.Tiles[editor.SelectedTile].Height[editor.SelectedCorner] += delta;
-	::llc::SModelGND model = {};
+	::llc::SModelGeometryGND model = {};
 	::llc::pobj<::gme::SEntityManager> entities = {};
 	if_fail_fe(::terrainModelBuild(updated, scene.Textures, model, entities));
 #if defined(LLC_WINDOWS)
@@ -238,14 +274,14 @@ sttc ::llc::err_t heightChange(::gme::SApplication & app, ::llc::f2_t delta) {
 	if_fail_fe(::selectionStatusUpdate(app));
 	::llc::string message = {};
 	if_fail_fe(::llc::append_strings(message, "Edited tile ", ::llc::str(editor.SelectedTile), " corner ", ::llc::str(editor.SelectedCorner), " by ", ::llc::str(delta), "."));
-	rtrn ::consoleWrite(app, message);
+	rtrn ::statusWrite(app, message);
 }
 
 sttc ::llc::err_t editorControlsUpdate(::gme::SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
 	::gme::SSceneEditor & editor = app.SceneEditor;
 	::gme::SScene & scene = editor.Scene;
-	rtrn app.EditorControls.enumerate([&](::llc::u2_t iControl, ::llc::cid_t & id) -> ::llc::err_t {
+	rtrn editor.GUI.EditorControls.enumerate([&](::llc::u2_t iControl, ::llc::cid_t & id) -> ::llc::err_t {
 		if(false == gui.Controls.IsAction(id))
 			rtrn 0;
 		switch((GND_EDITOR_ACTION)iControl) {
@@ -262,68 +298,114 @@ sttc ::llc::err_t editorControlsUpdate(::gme::SApplication & app) {
 	});
 }
 
-sttc ::llc::err_t viewportCreate(::gme::SApplication & app, ::llc::u0_t index, ::llc::vcst_t title, cnst ::llc::rect2s1_t & area) {
-	::llc::SGUI & gui = *app.Framework.GUI;
-	::llc::SViewport & viewport = app.Viewports[index];
-	if_fail_fe(::llc::guiCreateViewport(gui, viewport, app.Desktop, app.ViewportActions[index], true));
-	gui.Controls.Placement[viewport.IdControl].Area = area;
-	gui.Controls.Placement[viewport.IdControl].Border = {3, 3, 3, 3};
-	cnst ::llc::cid_t titleControl = viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE];
-	cnst ::llc::cid_t target = viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+sttc ::llc::err_t viewportCreate(::llc::SGUI & gui, ::gme::SSceneEditorGUI & editorGUI, ::llc::u0_t index, ::llc::vcst_t title) {
+	::llc::cid_t & viewport = editorGUI.Viewports[index];
+	if_fail_fe(viewport = ::llc::viewportCreate(gui, editorGUI.Parent));
+	gui.Controls.Placement[viewport].Border = {};
+	gui.Controls.Placement[viewport].Margin.Left = 0;
+	gui.Controls.Placement[viewport].Margin.Right = 12;
+	gui.Controls.Placement[viewport].Margin.Bottom = 12;
+	gui.Controls.Draw[viewport].NoBorder = true;
+	cnst ::llc::cid_t titleControl = ::llc::viewportControl(gui, viewport, ::llc::VIEWPORT_CONTROL_TITLE);
+	cnst ::llc::cid_t closeControl = ::llc::viewportControl(gui, viewport, ::llc::VIEWPORT_CONTROL_CLOSE);
+	cnst ::llc::cid_t target = ::llc::viewportControl(gui, viewport, ::llc::VIEWPORT_CONTROL_TARGET);
 	if_fail_fe(::llc::controlTextSet(gui, titleControl, title));
-	if_fail_fe(::llc::controlTextSet(gui, app.ViewportActions[index][::llc::GUI_VIEWPORT_ACTION_WRAP], "_"));
-	gui.Controls.Placement[target].Area.Size = area.Size - ::llc::n2s1_t{8, 32};
+	gui.Controls.Text[titleControl].Align = ::llc::ALIGN_CENTER_LEFT;
+	gui.Controls.Placement[titleControl].Border = {0, 0, 0, 1};
+	gui.Controls.Placement[titleControl].Margin = {};
+	gui.Controls.Draw[target].NoBorder = true;
 	gui.Controls.Images[target].ImageAlign = ::llc::ALIGN_CENTER;
-	viewport.UnfoldedSize = area.Size;
-	rtrn ::llc::controlMetricsInvalidate(gui, viewport.IdControl);
-}
-
-sttc ::llc::err_t consoleSetup(::gme::SApplication & app) {
-	::llc::SGUI & gui = *app.Framework.GUI;
-	cnst ::llc::cid_t target = app.Viewports[::gme::GND_EDITOR_VIEWPORT_CONSOLE].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	::llc::astatic<::llc::vcst_t, GND_EDITOR_CONSOLE_ROWS> labels = {};
-	::llc::SControlPlacement row = {};
-	row.Area.Size = {0, 20};
-	row.Margin = {3, 1, 3, 1};
-	if_fail_fe(::llc::guiCreateControlList(gui, ::llc::DIRECTION_DOWN, labels, target, row, ::llc::ALIGN_CENTER_LEFT, app.ConsoleControls));
-	if_fail_fe(app.ConsoleControls.for_each([&](::llc::cid_t & id) -> ::llc::err_t {
-		gui.Controls.Text[id].FontSelected = 7;
-		gui.Controls.States[id].Mask &= ~(::llc::GUI_CONTROL_FLAG_Hovered | ::llc::GUI_CONTROL_FLAG_Pressed | ::llc::GUI_CONTROL_FLAG_Action);
+	if_fail_fe(gui.Controls.Children[viewport].enumerate([&gui](::llc::u2_t iControl, ::llc::cid_t & id) -> ::llc::err_t {
+		if(iControl < ::llc::VIEWPORT_CONTROL_TITLE) {
+			gui.Controls.Draw[id].NoBorder = true;
+			gui.Controls.Draw[id].NoClient = true;
+		}
 		rtrn 0;
 	}));
-	if_fail_fe(::llc::inputBoxCreate(app.PathInput, gui, target));
-	app.PathInput.MaxLength = 2048;
-	gui.Controls.Placement[app.PathInput.IdRoot].Area = {{4, 4}, {600, 24}};
-	gui.Controls.Placement[app.PathInput.IdRoot].Align = ::llc::ALIGN_CENTER_BOTTOM;
-	gui.Controls.Placement[app.PathInput.IdText].Area = {{}, {600, 22}};
-	gui.Controls.SetHidden(app.PathInput.VirtualKeyboard.IdRoot, true);
-	if_fail_fe(app.PathInput.Edit(gui, true));
-	if_fail_fe(::consoleWrite(app, "Enter a .gnd path and press Enter. Changes remain in memory; no writer was found in the recovered code."));
-	rtrn ::consoleWrite(app, "Viewport movement and all eight resize grips are owned by SGUI control locks.");
+	gui.Controls.SetHidden(closeControl, true);
+	gui.Controls.Placement[titleControl].Area.Offset.x = 0;
+	gui.Controls.Constraints[titleControl].DockToControl.Right = ::llc::CID_INVALID;
+	rtrn ::llc::controlMetricsInvalidate(gui, viewport);
+}
+
+sttc ::llc::err_t folderRowsRefresh(::gme::SApplication & app) {
+	::llc::SGUI & gui = *app.Framework.GUI;
+	::gme::SSceneEditorGUI & editorGUI = app.SceneEditor.GUI;
+	rtrn editorGUI.FolderControls.enumerate([&](::llc::u2_t i, ::llc::cid_t & id) -> ::llc::err_t {
+		cnst ::llc::u2_t entry = i ? editorGUI.FolderOffset + i - 1 : 0;
+		cnst bool visible = i < editorGUI.FolderVisibleRows && (0 == i || entry < editorGUI.FolderEntries.Name.size());
+		gui.Controls.SetHidden(id, !visible);
+		if(!visible)
+			rtrn 0;
+		::llc::vcst_t label = i ? (::llc::vcst_t)editorGUI.FolderEntries.Name[entry] : ::llc::vcst_t{".."};
+		cnst ::llc::u2_t columns = ::llc::guiViewportTextColumns(gui, id);
+		if_fail_fe(label.slice(label, 0, ::llc::min(label.size(), columns)));
+		rtrn ::llc::controlTextSet(gui, id, label);
+	});
+}
+
+sttc ::llc::err_t folderOpen(::gme::SApplication & app, ::llc::vcst_t path) {
+	::gme::SSceneEditorGUI & editorGUI = app.SceneEditor.GUI;
+	::llc::string absolute = {};
+	if_fail_fe(::llc::pathAbsolute(path, absolute));
+	editorGUI.FolderPath = absolute;
+	if_fail_fe(::llc::pathList(editorGUI.FolderEntries, editorGUI.FolderPath, [](bool folder, ::llc::vcst_c &) -> ::llc::err_t { rtrn folder ? 2 : 0; }));
+	editorGUI.FolderOffset = 0;
+	::llc::vcst_t folderName = {};
+	if_fail_fe(::llc::pathFilename(editorGUI.FolderPath, folderName));
+	cnst ::llc::cid_t viewport = editorGUI.Viewports[::gme::GUI_VIEWPORT_Folder];
+	if_fail_fe(::llc::controlTextSet(*app.Framework.GUI, ::llc::viewportControl(*app.Framework.GUI, viewport, ::llc::VIEWPORT_CONTROL_TITLE), folderName.size() ? folderName : ::llc::vcst_t{"ROOT"}));
+	if_fail_fe(::folderRowsRefresh(app));
+	rtrn ::statusWrite(app, editorGUI.FolderPath);
+}
+
+sttc ::llc::err_t folderSetup(::gme::SApplication & app) {
+	::llc::SGUI & gui = *app.Framework.GUI;
+	::gme::SSceneEditorGUI & editorGUI = app.SceneEditor.GUI;
+	cnst ::llc::cid_t target = ::llc::viewportControl(gui, editorGUI.Viewports[::gme::GUI_VIEWPORT_Folder], ::llc::VIEWPORT_CONTROL_TARGET);
+	::llc::vcst_t labels[100] = {};
+	::llc::SControlPlacement row = {};
+	row.Area.Size = {0, 21};
+	row.Margin = {3, 1, 3, 1};
+	if_fail_fe(::llc::guiCreateControlList(gui, ::llc::DIRECTION_DOWN, labels, target, row, ::llc::ALIGN_CENTER_LEFT, editorGUI.FolderControls));
+	if_fail_fe(editorGUI.FolderControls.for_each([&](::llc::cid_t & id) -> ::llc::err_t {
+		gui.Controls.Text[id].FontSelected = 7;
+		rtrn 0;
+	}));
+	if_fail_fe(editorGUI.FolderStatus = ::llc::controlCreateChild(gui, target));
+	gui.Controls.Placement[editorGUI.FolderStatus].Area = {{4, 4}, {800, 24}};
+	gui.Controls.Placement[editorGUI.FolderStatus].Align = ::llc::ALIGN_CENTER_BOTTOM;
+	gui.Controls.Text[editorGUI.FolderStatus].Align = ::llc::ALIGN_CENTER_LEFT;
+	gui.Controls.Text[editorGUI.FolderStatus].FontSelected = 7;
+	::llc::string initialFolder = {};
+	if_fail_fe(::llc::pathAbsolute(".", initialFolder));
+	rtrn ::folderOpen(app, initialFolder);
 }
 
 sttc ::llc::err_t editorSetup(::gme::SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
-	cnst ::llc::cid_t target = app.Viewports[::gme::GND_EDITOR_VIEWPORT_MINIMAP].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	::gme::SSceneEditorGUI & editorGUI = app.SceneEditor.GUI;
+	cnst ::llc::cid_t target = ::llc::viewportControl(gui, editorGUI.Viewports[::gme::GUI_VIEWPORT_GND], ::llc::VIEWPORT_CONTROL_TARGET);
 	stxp ::llc::vcst_t labels[] = {"PREVIOUS TILE", "NEXT TILE", "PREVIOUS CORNER", "NEXT CORNER", "LOWER 0.5", "RAISE 0.5"};
 	::llc::SControlPlacement row = {};
 	row.Area = {{4, 4}, {176, 26}};
 	row.Border = {1, 1, 1, 1};
 	row.Margin = {1, 1, 1, 1};
-	if_fail_fe(::llc::guiCreateControlList(gui, ::llc::DIRECTION_DOWN, labels, target, row, ::llc::ALIGN_CENTER, app.EditorControls));
-	if_fail_fe(app.EditorControls.for_each([&](::llc::cid_t & id) -> ::llc::err_t {
+	if_fail_fe(::llc::guiCreateControlList(gui, ::llc::DIRECTION_DOWN, labels, target, row, ::llc::ALIGN_CENTER, editorGUI.EditorControls));
+	if_fail_fe(editorGUI.EditorControls.for_each([&](::llc::cid_t & id) -> ::llc::err_t {
 		gui.Controls.Constraints[id].AttachSizeToControl.x = ::llc::CID_INVALID;
 		rtrn ::llc::controlMetricsInvalidate(gui, id);
 	}));
-	if_fail_fe(app.SelectionStatus = ::llc::controlCreateChild(gui, target));
-	gui.Controls.Placement[app.SelectionStatus].Area = {{4, 4}, {420, 26}};
-	gui.Controls.Placement[app.SelectionStatus].Align = ::llc::ALIGN_CENTER_BOTTOM;
-	gui.Controls.Text[app.SelectionStatus].Align = ::llc::ALIGN_CENTER_LEFT;
+	if_fail_fe(editorGUI.SelectionStatus = ::llc::controlCreateChild(gui, target));
+	gui.Controls.Placement[editorGUI.SelectionStatus].Area = {{4, 4}, {420, 26}};
+	gui.Controls.Placement[editorGUI.SelectionStatus].Align = ::llc::ALIGN_CENTER_BOTTOM;
+	gui.Controls.Text[editorGUI.SelectionStatus].Align = ::llc::ALIGN_CENTER_LEFT;
 	rtrn ::selectionStatusUpdate(app);
 }
 
 sttc ::llc::err_t networkSetup(::gme::SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
+	::gme::SSceneEditorGUI & editorGUI = app.SceneEditor.GUI;
 	if_fail_fe(::llc::tcpipInitialize());
 	app.NetworkInitialized = true;
 	if(app.Framework.JSONConfig.Reader.size()) {
@@ -334,7 +416,7 @@ sttc ::llc::err_t networkSetup(::gme::SApplication & app) {
 	}
 	if_fail_fe(::llc::setupGUI(app.Client.UI, gui));
 	if_fail_fe(::llc::setupGUI(app.Server.UI, gui));
-	cnst ::llc::cid_t target = app.Viewports[::gme::GND_EDITOR_VIEWPORT_NETWORK].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t target = ::llc::viewportControl(gui, editorGUI.Viewports[::gme::GUI_VIEWPORT_Network], ::llc::VIEWPORT_CONTROL_TARGET);
 	if_fail_fe(::llc::controlSetParent(gui, app.Client.UI.Root, target));
 	if_fail_fe(::llc::controlSetParent(gui, app.Server.UI.Root, target));
 	gui.Controls.Constraints[app.Client.UI.Root] = {};
@@ -346,39 +428,97 @@ sttc ::llc::err_t networkSetup(::gme::SApplication & app) {
 	rtrn ::llc::controlMetricsInvalidate(gui, target);
 }
 
-sttc ::llc::err_t guiSetup(::gme::SApplication & app) {
+::llc::err_t gme::sceneEditorGUISetup(::gme::SApplication & app, ::llc::cid_t parent) {
 	::llc::SGUI & gui = *app.Framework.GUI;
+	::gme::SSceneEditorGUI & editorGUI = app.SceneEditor.GUI;
+	editorGUI.Parent = parent;
+	cnst ::llc::u2_t firstEditorControl = gui.Controls.Draw.size();
 	gui.SelectedFont = 8;
-	if_fail_fe(app.Desktop = ::llc::createScreenLayout(gui));
 	::llc::pobj<::llc::SGUIColors> colors;
 	if_null_fe(colors.create(*gui.Colors));
 	if_null_fe(colors->Palette.create(*gui.Colors->Palette));
 	if_null_fe(colors->ControlThemes.create(*gui.Colors->ControlThemes));
+	stxp ::llc::bgra websiteColors[] =
+		{ {0x12, 0x0E, 0x0B, 0xFF} // #0b0e12 background
+		, {0x21, 0x18, 0x12, 0xFF} // #121821 panel
+		, {0x3D, 0x31, 0x26, 0xFF} // #26313d line
+		, {0xF2, 0xED, 0xE8, 0xFF} // #e8edf2 text
+		, {0xB3, 0xA5, 0x98, 0xFF} // #98a5b3 muted
+		, {0x95, 0xD0, 0x61, 0xFF} // #61d095 accent
+		, {0x41, 0xB3, 0xE3, 0xFF} // #e3b341 evidence
+		, {0x19, 0x1D, 0x0E, 0xA8} // rgba(14, 29, 25, .66) profile panel
+		};
+	cnst ::llc::u2_t websiteColorBase = colors->Palette->size();
+	if_fail_fe((::llc::view<cnst ::llc::bgra>{websiteColors}).for_each([&colors](cnst ::llc::bgra & color) -> ::llc::err_t {
+		rtrn colors->Palette->push_back(color);
+	}));
+	::llc::SControlTheme websiteTheme = (*colors->ControlThemes)[gui.ThemeDefault];
+	::llc::view<::llc::astu2_t<::llc::UI_CONTROL_AREA_COUNT>> websiteCombos = {websiteTheme.ColorCombos.begin(), websiteTheme.ColorCombos.size()};
+	if_fail_fe(websiteCombos.enumerate([websiteColorBase](::llc::u2_t iState, ::llc::astu2_t<::llc::UI_CONTROL_AREA_COUNT> & combo) -> ::llc::err_t {
+		::llc::u2_t background = websiteColorBase + 7;
+		::llc::u2_t border = websiteColorBase + 2;
+		::llc::u2_t text = websiteColorBase + 3;
+		if(iState == ::llc::GUI_CONTROL_PALETTE_DISABLED || iState == ::llc::GUI_CONTROL_PALETTE_SELECTED_DISABLED) {
+			background = websiteColorBase;
+			text = websiteColorBase + 4;
+		}
+		else if(iState == ::llc::GUI_CONTROL_PALETTE_HOVER || iState == ::llc::GUI_CONTROL_PALETTE_SELECTED_HOVER) {
+			background = websiteColorBase + 1;
+			border = websiteColorBase + 5;
+		}
+		else if(iState == ::llc::GUI_CONTROL_PALETTE_PRESSED || iState == ::llc::GUI_CONTROL_PALETTE_SELECTED_PRESSED) {
+			background = websiteColorBase + 5;
+			border = websiteColorBase + 5;
+			text = websiteColorBase;
+		}
+		else if(iState == ::llc::GUI_CONTROL_PALETTE_SELECTED) {
+			border = websiteColorBase + 5;
+			text = websiteColorBase + 5;
+		}
+		else if(iState == ::llc::GUI_CONTROL_PALETTE_ACTION) {
+			border = websiteColorBase + 6;
+			text = websiteColorBase + 6;
+		}
+		combo[::llc::UI_CONTROL_AREA_BACKGROUND] = background;
+		combo[::llc::UI_CONTROL_AREA_CLIENT] = background;
+		combo[::llc::UI_CONTROL_AREA_BORDER_LEFT] = border;
+		combo[::llc::UI_CONTROL_AREA_BORDER_TOP] = border;
+		combo[::llc::UI_CONTROL_AREA_BORDER_RIGHT] = border;
+		combo[::llc::UI_CONTROL_AREA_BORDER_BOTTOM] = border;
+		combo[::llc::UI_CONTROL_AREA_TEXT_BACKGROUND] = websiteColorBase;
+		combo[::llc::UI_CONTROL_AREA_TEXT_FACE] = text;
+		rtrn 0;
+	}));
+	cnst ::llc::err_t websiteThemeIndex = colors->ControlThemes->push_back(websiteTheme);
+	if_fail_fe(websiteThemeIndex);
 	cnst ::llc::err_t transparent = colors->Palette->push_back({0, 0, 0, 0});
 	if_fail_fe(transparent);
-	::llc::SControlTheme terrainClientTheme = (*colors->ControlThemes)[gui.ThemeDefault];
+	::llc::SControlTheme terrainClientTheme = websiteTheme;
 	::llc::view<::llc::astu2_t<::llc::UI_CONTROL_AREA_COUNT>> colorCombos = {terrainClientTheme.ColorCombos.begin(), terrainClientTheme.ColorCombos.size()};
 	if_fail_fe(colorCombos.for_each([transparent](::llc::astu2_t<::llc::UI_CONTROL_AREA_COUNT> & combo) -> ::llc::err_t {
 		combo[::llc::UI_CONTROL_AREA_BACKGROUND] = (::llc::u2_t)transparent;
+		combo[::llc::UI_CONTROL_AREA_CLIENT] = (::llc::u2_t)transparent;
 		rtrn 0;
 	}));
 	cnst ::llc::err_t terrainClientThemeIndex = colors->ControlThemes->push_back(terrainClientTheme);
 	if_fail_fe(terrainClientThemeIndex);
 	gui.Colors = colors;
-	if_fail_fe(app.Help = ::llc::controlCreateChild(gui, app.Desktop));
-	gui.Controls.Placement[app.Help].Area = {{24, 12}, {1360, 30}};
-	gui.Controls.Text[app.Help].Align = ::llc::ALIGN_CENTER_LEFT;
-	if_fail_fe(::llc::controlTextSet(gui, app.Help, "GND: ENTER PATH IN CONSOLE | EDIT: SELECT TILE/CORNER THEN RAISE/LOWER | VIEWPORTS: DRAG TITLE, RESIZE ANY EDGE, '_' FOLDS"));
-	if_fail_fe(::viewportCreate(app, ::gme::GND_EDITOR_VIEWPORT_TERRAIN, "GND TERRAIN", {{24, 50}, {860, 600}}));
-	gui.Controls.Draw[app.Viewports[::gme::GND_EDITOR_VIEWPORT_TERRAIN].IdControls[::llc::VIEWPORT_CONTROL_TARGET]].ColorTheme = (::llc::s1_t)(terrainClientThemeIndex + 1);
-	if_fail_fe(::viewportCreate(app, ::gme::GND_EDITOR_VIEWPORT_MINIMAP, "MINIMAP / TILE HEIGHT", {{910, 50}, {480, 360}}));
-	if_fail_fe(::viewportCreate(app, ::gme::GND_EDITOR_VIEWPORT_CONSOLE, "GND CONSOLE", {{24, 680}, {860, 190}}));
-	if_fail_fe(::viewportCreate(app, ::gme::GND_EDITOR_VIEWPORT_NETWORK, "REMOTE CLIENT / SERVER", {{910, 440}, {480, 430}}));
+	if_fail_fe(::viewportCreate(gui, editorGUI, ::gme::GUI_VIEWPORT_Scene, "SCENE"));
+	if_fail_fe(::viewportCreate(gui, editorGUI, ::gme::GUI_VIEWPORT_GND, "GND / TILE HEIGHT"));
+	if_fail_fe(::viewportCreate(gui, editorGUI, ::gme::GUI_VIEWPORT_Folder, "FOLDER"));
+	if_fail_fe(::viewportCreate(gui, editorGUI, ::gme::GUI_VIEWPORT_Network, "REMOTE CLIENT / SERVER"));
 	if_fail_fe(::editorSetup(app));
-	if_fail_fe(::consoleSetup(app));
+	if_fail_fe(::folderSetup(app));
 	if_fail_fe(::networkSetup(app));
-	if_fail_fe(::llc::viewportActivate(gui, app.Desktop, app.Viewports, ::gme::GND_EDITOR_VIEWPORT_TERRAIN));
-	rtrn ::llc::guiUpdateMetrics(gui, app.Framework.RootWindow.Size, true);
+	cnst ::llc::cid_t scene = editorGUI.Viewports[::gme::GUI_VIEWPORT_Scene];
+	::llc::view<::llc::SControlDraw> editorDraws = {gui.Controls.Draw.begin() + firstEditorControl, gui.Controls.Draw.size() - firstEditorControl};
+	if_fail_fe(editorDraws.for_each([websiteThemeIndex](::llc::SControlDraw & draw) -> ::llc::err_t {
+		draw.ColorTheme = (::llc::s1_t)(websiteThemeIndex + 1);
+		draw.ColorMode = ::llc::GUI_COLOR_MODE_Flat;
+		rtrn 0;
+	}));
+	gui.Controls.Draw[::llc::viewportControl(gui, scene, ::llc::VIEWPORT_CONTROL_TARGET)].ColorTheme = (::llc::s1_t)(terrainClientThemeIndex + 1);
+	rtrn 0;
 }
 
 sttc ::llc::err_t processNetworkEvent(::gme::SApplication & app, cnst ::llc::SEventSystem & systemEvent) {
@@ -393,54 +533,81 @@ sttc ::llc::err_t processNetworkEvent(::gme::SApplication & app, cnst ::llc::SEv
 	});
 }
 
-sttc ::llc::err_t viewportsUpdate(::gme::SApplication & app) {
+sttc ::llc::err_t folderUpdate(::gme::SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
-	cnst ::llc::SInput & input = *app.Framework.RootWindow.Input;
-	rtrn (::llc::view<::llc::SViewport>{app.Viewports.begin(), app.Viewports.size()}).enumerate([&](::llc::u2_t iViewport, ::llc::SViewport & viewport) -> ::llc::err_t {
-		if(::llc::controlHidden(gui, viewport.IdControl))
-			rtrn 0;
-		if(::llc::viewportIsPressed(gui, viewport))
-			if_fail_fe(::llc::viewportActivate(gui, app.Desktop, app.Viewports, (::llc::u0_t)iViewport));
-		if(gui.Controls.IsAction(viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE])) {
-			gui.Controls.SetHidden(viewport.IdControl, true);
-			rtrn 0;
+	::gme::SSceneEditorGUI & editorGUI = app.SceneEditor.GUI;
+	cnst ::llc::cid_t folderClient = ::llc::viewportControl(gui, editorGUI.Viewports[::gme::GUI_VIEWPORT_Folder], ::llc::VIEWPORT_CONTROL_TARGET);
+	cnst ::llc::s1_t rowHeight = gui.Controls.Area[editorGUI.FolderControls[0]].Total.Global.Size.y;
+	if(rowHeight > 0) {
+		cnst ::llc::s2_t clientHeight = ::llc::max((::llc::s2_t)rowHeight * 2, (::llc::s2_t)gui.Controls.Area[folderClient].Client.Global.Size.y - 28);
+		cnst ::llc::u2_t rows = (::llc::u2_t)::llc::max(2, ::llc::min((::llc::s2_t)editorGUI.FolderControls.size(), clientHeight / rowHeight));
+		if(rows != editorGUI.FolderVisibleRows) {
+			editorGUI.FolderVisibleRows = rows;
+			cnst ::llc::u2_t entriesVisible = rows - 1;
+			editorGUI.FolderOffset = ::llc::min(editorGUI.FolderOffset, editorGUI.FolderEntries.Name.size() > entriesVisible ? editorGUI.FolderEntries.Name.size() - entriesVisible : 0);
+			if_fail_fe(::folderRowsRefresh(app));
 		}
-		if(gui.Controls.IsAction(app.ViewportActions[iViewport][::llc::GUI_VIEWPORT_ACTION_WRAP]))
-			if_fail_fe(::llc::viewportFold(gui, viewport));
-		rtrn ::llc::viewportUpdate(gui, input, viewport);
+	}
+	cnst ::llc::s2_t wheel = app.Framework.RootWindow.Input->MouseCurrent.Deltas.z;
+	if(wheel && ::llc::in_range(gui.CursorPos.s1(), gui.Controls.Area[folderClient].Total.Global)) {
+		cnst ::llc::u2_t entriesVisible = editorGUI.FolderVisibleRows - 1;
+		cnst ::llc::u2_t maxOffset = editorGUI.FolderEntries.Name.size() > entriesVisible ? editorGUI.FolderEntries.Name.size() - entriesVisible : 0;
+		editorGUI.FolderOffset = wheel > 0 ? (editorGUI.FolderOffset > 5 ? editorGUI.FolderOffset - 5 : 0) : ::llc::min(maxOffset, editorGUI.FolderOffset + 5);
+		if_fail_fe(::folderRowsRefresh(app));
+	}
+	rtrn editorGUI.FolderControls.enumerate([&](::llc::u2_t i, ::llc::cid_t & row) -> ::llc::err_t {
+		if(gui.Controls.IsHidden(row) || false == gui.Controls.IsAction(row))
+			rtrn 0;
+		if(0 == i) {
+			::llc::string path = {}, parent = {};
+			if_fail_fe(::llc::pathNameCompose(editorGUI.FolderPath, "..", path));
+			if_fail_fe(::llc::pathAbsolute(path, parent));
+			rtrn ::folderOpen(app, parent);
+		}
+		cnst ::llc::u2_t entry = editorGUI.FolderOffset + i - 1;
+		if_true_fe(entry >= editorGUI.FolderEntries.Name.size());
+		::llc::string path = {};
+		if_fail_fe(::llc::pathNameCompose(editorGUI.FolderPath, editorGUI.FolderEntries.Name[entry], path));
+		if(editorGUI.FolderEntries.Info[entry].Folder)
+			rtrn ::folderOpen(app, path);
+		if(::llc::failed(::sceneLoad(app, path)))
+			rtrn ::statusWrite(app, "Load failed. The current scene was preserved.");
+		rtrn 0;
 	});
-}
-
-sttc ::llc::err_t pathInputUpdate(::gme::SApplication & app) {
-	::llc::acid processableControls = {};
-	if_fail_fe(::llc::guiGetProcessableControls(*app.Framework.GUI, processableControls));
-	cnst ::llc::err_t inputResult = app.PathInput.Update(*app.Framework.GUI, app.PathInput.VirtualKeyboard, app.Framework.RootWindow.EventQueue, processableControls);
-	if_fail_fe(inputResult);
-	if(INT_MAX == inputResult && app.PathInput.Text.size()) {
-		::llc::string requested = app.PathInput.Text;
-		if_fail_fe(app.PathInput.SetText(*app.Framework.GUI, {}));
-		if(::llc::failed(::gndLoad(app, requested)))
-			if_fail_fe(::consoleWrite(app, "GND load failed. See the diagnostic log for the owning loader error."));
-	}
-	if(false == app.PathInput.Editing) {
-		if_fail_fe(app.PathInput.Edit(*app.Framework.GUI, true));
-		app.Framework.GUI->Controls.SetHidden(app.PathInput.VirtualKeyboard.IdRoot, true);
-	}
-	rtrn 0;
 }
 
 sttc ::llc::err_t sceneEditorDrawFrame(::gme::SApplication & app);
 
 ::llc::err_t setup(::gme::SApplication & app) {
 	::llc::SWindow & window = app.Framework.RootWindow;
+	app.Framework.Settings.GUIZoom = false;
 	window.Size = {1440, 900};
 	if_null_fe(window.BackBuffer.create());
 	if_fail_fe(window.BackBuffer->resize(window.Size.u2()));
 	if_fail_fe(::llc::mainWindowCreate(window, app.Framework.RuntimeValues.PlatformDetail, window.Input));
-	if_fail_fe(::guiSetup(app));
-	if(1 < app.Framework.RuntimeValues.EntryPointArgs.Positionals.size())
-		if(::llc::failed(::gndLoad(app, app.Framework.RuntimeValues.EntryPointArgs.Positionals[1])))
-			if_fail_fe(::consoleWrite(app, "Startup GND load failed."));
+	if_fail_fe(app.GUIRoot = ::llc::createScreenLayout(*app.Framework.GUI));
+	if_fail_fe(::gme::sceneEditorGUISetup(app, app.GUIRoot));
+	::gme::SSceneEditorGUI & editorGUI = app.SceneEditor.GUI;
+	cnst ::llc::rect2s1_t initialAreas[] =
+		{ {{16, 16}, {880, 560}}
+		, {{912, 16}, {496, 360}}
+		, {{16, 592}, {880, 280}}
+		, {{912, 392}, {496, 480}}
+		};
+	if_fail_fe((::llc::view<cnst ::llc::rect2s1_t>{initialAreas}).enumerate([&](::llc::u2_t iViewport, cnst ::llc::rect2s1_t & area) -> ::llc::err_t {
+		app.Framework.GUI->Controls.Placement[editorGUI.Viewports[iViewport]].Area = area;
+		rtrn ::llc::controlMetricsInvalidate(*app.Framework.GUI, editorGUI.Viewports[iViewport]);
+	}));
+	if_fail_fe(::llc::guiUpdateMetrics(*app.Framework.GUI, window.Size, true));
+	if(1 < app.Framework.RuntimeValues.EntryPointArgs.Positionals.size()) {
+		::llc::string startupPath = {};
+		if_fail_fe(::llc::pathAbsolute(app.Framework.RuntimeValues.EntryPointArgs.Positionals[1], startupPath));
+		::llc::vcst_t startupFolder = {};
+		if_fail_fe(::llc::pathDirectory(startupPath, startupFolder));
+		if_fail_fe(::folderOpen(app, startupFolder));
+		if(::llc::failed(::sceneLoad(app, startupPath)))
+			if_fail_fe(::statusWrite(app, "Startup scene load failed."));
+	}
 #if defined(LLC_WINDOWS)
 	::gme::SSceneEditor & editor = app.SceneEditor;
 	cnst HRESULT result = ::CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -497,14 +664,12 @@ sttc ::llc::err_t sceneEditorDrawFrame(::gme::SApplication & app);
 	}));
 	if(networkExit)
 		rtrn ::llc::APPLICATION_STATE_EXIT;
-	if_fail_fe(::viewportsUpdate(app));
 	if_fail_fe(::editorControlsUpdate(app));
-	if_fail_fe(::pathInputUpdate(app));
+	if_fail_fe(::folderUpdate(app));
 	if_fail_w(::llc::clientUpdate(app.Client, *app.Framework.GUI));
 	if_fail_w(::llc::serverUpdate(app.Server, *app.Framework.GUI));
 	if(app.SceneEditor.Scene.EntityManager)
 		if_fail_fe(app.SceneEditor.Scene.EntityManager->Update(app.Framework.FrameInfo.Seconds.LastFrame));
-	if_fail_fe(::consoleRowsRefresh(app));
 	if_fail_fe(::llc::guiUpdateMetrics(*app.Framework.GUI, app.Framework.RootWindow.Size, false));
 #if defined(LLC_WINDOWS) && defined(LLC_AVOID_LOCAL_APPLICATION_MODEL_EXECUTABLE_RUNTIME)
 	if(app.SceneEditor.D3D)
@@ -527,9 +692,9 @@ sttc ::llc::err_t sceneEditorDrawD3D(::gme::SApplication & app) {
 	context->OMSetRenderTargets(1, &renderTarget, resources.GetDepthStencilView());
 	cnst ::llc::rgbaf clear = GND_EDITOR_BACKGROUND;
 	context->ClearRenderTargetView(renderTarget, &clear.r);
-	cnst ::llc::cid_t target = app.Viewports[::gme::GND_EDITOR_VIEWPORT_TERRAIN].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t target = ::llc::viewportControl(gui, app.SceneEditor.GUI.Viewports[::gme::GUI_VIEWPORT_Scene], ::llc::VIEWPORT_CONTROL_TARGET);
 	gui.Controls.Images[target].Image = {};
-	if(scene.GND.Tiles.size() && false == ::llc::controlHidden(gui, target)) {
+	if(scene.EntityManager && false == ::llc::controlHidden(gui, target)) {
 		cnst ::llc::rect2s1_t area = gui.Controls.Area[target].Client.Global;
 		if(area.Size.x > 0 && area.Size.y > 0) {
 			cnst D3D11_VIEWPORT viewport = {(float)area.Offset.x, (float)area.Offset.y, (float)area.Size.x, (float)area.Size.y, 0, 1};

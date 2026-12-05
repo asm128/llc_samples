@@ -3,10 +3,11 @@
 #if defined(LLC_WINDOWS)
 #include "llc_engine_d3d_app.h"
 #endif
+#include "llc_enum.h"
 #include "llc_framework.h"
-#include "llc_gui_composite.h"
-#include "llc_gui_inputbox.h"
-#include "llc_ro_gnd.h"
+#include "llc_gui_viewport.h"
+#include "llc_gnd_geometry.h"
+#include "llc_path.h"
 #include "llc_server_app.h"
 
 #include <mutex>
@@ -15,21 +16,19 @@
 #define LLC_TILED_TERRAIN_EDITOR_H_23627
 
 namespace gme {
-	stxp ::llc::u0_t GND_EDITOR_VIEWPORT_COUNT = 4;
-
-	enum GND_EDITOR_VIEWPORT : ::llc::u0_t
-		{ GND_EDITOR_VIEWPORT_TERRAIN
-		, GND_EDITOR_VIEWPORT_MINIMAP
-		, GND_EDITOR_VIEWPORT_CONSOLE
-		, GND_EDITOR_VIEWPORT_NETWORK
-		};
+	GDEFINE_ENUM_TYPE(GUI_VIEWPORT, ::llc::u0_t);
+	GDEFINE_ENUM_VALUE(GUI_VIEWPORT, Scene, 0);
+	GDEFINE_ENUM_VALUE(GUI_VIEWPORT, GND, 1);
+	GDEFINE_ENUM_VALUE(GUI_VIEWPORT, Folder, 2);
+	GDEFINE_ENUM_VALUE(GUI_VIEWPORT, Network, 3);
+	GDEFINE_ENUM_VALUE(GUI_VIEWPORT, Count, 4);
 
 	struct SEntityManager : ::llc::SEngine {};
 
 	struct SScene {
 		::llc::pobj<::gme::SEntityManager>	EntityManager	= {};
 		::llc::SROGND				GND			= {};
-		::llc::SModelGND			GNDModel		= {};
+		::llc::SModelGeometryGND		GNDModel		= {};
 		::llc::aobj<::llc::img8bgra>	Textures		= {};
 		::llc::SCameraPoints			Camera			= {{15, 24, -12}, {15, 0, 15}};
 		::llc::minmaxf2_t			NearFar			= {.01f, 1000.f};
@@ -41,9 +40,27 @@ namespace gme {
 		}
 	};
 
+	struct SSceneEditorGUI {
+		::llc::cid_t			Parent			= ::llc::CID_INVALID;
+		::llc::cid_t			SelectionStatus	= ::llc::CID_INVALID;
+		::llc::cid_t			FolderStatus		= ::llc::CID_INVALID;
+		::llc::astatic<::llc::cid_t, GUI_VIEWPORT_Count>
+						Viewports		= {};
+		::llc::acid			EditorControls	= {};
+		::llc::string			FolderPath		= {};
+		::llc::SPathTree		FolderEntries	= {};
+		::llc::acid			FolderControls	= {};
+		::llc::u2_t			FolderVisibleRows = 20;
+		::llc::u2_t			FolderOffset		= 0;
+		::llc::string			FolderStatusText	= {};
+		::llc::string			SceneTitle		= {};
+		::llc::string			SelectionText	= {};
+	};
+
 	struct SSceneEditor {
 		::gme::SScene			Scene			= {};
-		::llc::string			GNDPath			= {};
+		::gme::SSceneEditorGUI	GUI				= {};
+		::llc::string			ScenePath		= {};
 		::llc::img8bgra		MinimapSource	= {};
 		::llc::img8bgra		Minimap			= {};
 		::llc::u2_t			SelectedTile	= 0;
@@ -58,18 +75,7 @@ namespace gme {
 		::llc::SFramework		Framework;
 		::gme::SSceneEditor		SceneEditor		= {};
 
-		::llc::cid_t			Desktop			= ::llc::CID_INVALID;
-		::llc::cid_t			Help				= ::llc::CID_INVALID;
-		::llc::cid_t			SelectionStatus		= ::llc::CID_INVALID;
-		::llc::astatic<::llc::SViewport, GND_EDITOR_VIEWPORT_COUNT>
-						Viewports			= {};
-		::llc::astatic<::llc::astcid<::llc::GUI_VIEWPORT_ACTION_COUNT>, GND_EDITOR_VIEWPORT_COUNT>
-						ViewportActions		= {};
-		::llc::acid			EditorControls		= {};
-		::llc::acid			ConsoleControls		= {};
-		::llc::aobj<::llc::string>	ConsoleLines		= {};
-		::llc::string			SelectionText		= {};
-		::llc::SInputBox		PathInput			= {};
+		::llc::cid_t			GUIRoot			= ::llc::CID_INVALID;
 		::llc::SClient			Client			= {};
 		::llc::SServer			Server			= {};
 		bool				NetworkInitialized	= false;
@@ -77,6 +83,8 @@ namespace gme {
 
 		SApplication(::llc::SRuntimeValues & runtimeValues) : Framework(runtimeValues) {}
 	};
+
+	::llc::err_t sceneEditorGUISetup(::gme::SApplication & app, ::llc::cid_t parent);
 }
 
 #endif // LLC_TILED_TERRAIN_EDITOR_H_23627
