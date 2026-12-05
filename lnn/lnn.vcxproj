@@ -338,9 +338,11 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="application.cpp" />
+	<ClCompile Include="lnn_index.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="application.h" />
+	<ClInclude Include="lnn_index.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

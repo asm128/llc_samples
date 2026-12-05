@@ -100,7 +100,7 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 	::llc::u2_t chunkBase = 0, iLeaf = 0;
 	while(chunkBase < chunks.size()) {
 		cnst ::llc::u2_t itemCount = ::llc::min(LNN_INDEX_LEAF_ITEMS, chunks.size() - chunkBase);
-		::llc::SWordIndex leaf = {};
+		SLNNIndex leaf = {};
 		app.IndexStage = LNN_INDEX_STAGE_LEAF_BUILD;
 		app.IndexCurrentPath = leafPaths[iLeaf];
 		app.IndexCurrentOffset = chunks[chunkBase].Offset;
@@ -111,7 +111,7 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 			rtrn 0;
 		}));
 		::llc::SWordDictData cache = {};
-		cnst ::llc::err_t leafBuilt = ::llc::wordDictBuild(cache, leaf.Words, itemCount, [&](::llc::u2_t iItem, ::llc::u2_t & itemIndex, ::llc::aobj<::llc::vcst_t> & views) -> ::llc::err_t {
+		cnst ::llc::err_t leafBuilt = ::llc::getWordDict(cache, leaf.Words, itemCount, [&](::llc::u2_t iItem, ::llc::u2_t & itemIndex, ::llc::aobj<::llc::vcst_t> & views) -> ::llc::err_t {
 			cnst SIndexChunk & chunk = chunks[chunkBase + iItem];
 			app.IndexStage = LNN_INDEX_STAGE_INPUT_READ;
 			app.IndexCurrentPath = chunk.Path;
@@ -134,7 +134,7 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 		if_fail_fe(leafBuilt);
 		app.IndexStage = LNN_INDEX_STAGE_LEAF_SAVE;
 		app.IndexCurrentPath = leafPaths[iLeaf];
-		if_fail_fef(::llc::wordIndexFileSave(leafPaths[iLeaf], leaf), "Leaf:%u.", iLeaf);
+		if_fail_fef(::lnnIndexFileSave(leafPaths[iLeaf], leaf), "Leaf:%u.", iLeaf);
 		app.IndexLastWritten = leafPaths[iLeaf];
 		++app.IndexWrittenCount;
 		chunkBase += itemCount;
@@ -146,7 +146,7 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 		::llc::u2_t childBase = 0, iOutput = 0;
 		while(childBase < childPaths.size()) {
 			cnst ::llc::u2_t itemCount = ::llc::min(groupSize, childPaths.size() - childBase);
-			::llc::SWordIndex parent = {}, child = {};
+			SLNNIndex parent = {}, child = {};
 			app.IndexStage = 1 == level ? LNN_INDEX_STAGE_ROUTE_BUILD : LNN_INDEX_STAGE_ROOT_BUILD;
 			app.IndexCurrentPath = outputPaths[iOutput];
 			app.IndexCurrentOffset = 0;
@@ -159,17 +159,17 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 				rtrn 0;
 			}));
 			::llc::SWordDictData cache = {};
-			cnst ::llc::err_t parentBuilt = ::llc::wordDictBuild(cache, parent.Words, itemCount, [&](::llc::u2_t iItem, ::llc::u2_t & itemIndex, ::llc::aobj<::llc::vcst_t> & views) -> ::llc::err_t {
+			cnst ::llc::err_t parentBuilt = ::llc::getWordDict(cache, parent.Words, itemCount, [&](::llc::u2_t iItem, ::llc::u2_t & itemIndex, ::llc::aobj<::llc::vcst_t> & views) -> ::llc::err_t {
 				app.IndexStage = LNN_INDEX_STAGE_CHILD_LOAD;
 				app.IndexCurrentPath = childPaths[childBase + iItem];
-				if_fail_fef(::llc::wordIndexFileLoad(childPaths[childBase + iItem], childStorage, child), "Index child:%.*s.", LLC_VIEW_ARGS(childPaths[childBase + iItem]));
+				if_fail_fef(::lnnIndexFileLoad(childPaths[childBase + iItem], childStorage, child), "Index child:%.*s.", LLC_VIEW_ARGS(childPaths[childBase + iItem]));
 				itemIndex = iItem;
 				rtrn child.Words.for_each([&views](cnst ::llc::SWordIndices & word) -> ::llc::err_t { rtrn views.push_back(word.Text); });
 			}, {});
 			if_fail_fe(parentBuilt);
 			app.IndexStage = 1 == level ? LNN_INDEX_STAGE_ROUTE_SAVE : LNN_INDEX_STAGE_ROOT_SAVE;
 			app.IndexCurrentPath = outputPaths[iOutput];
-			if_fail_fef(::llc::wordIndexFileSave(outputPaths[iOutput], parent), "Index level:%u. Item:%u.", level, iOutput);
+			if_fail_fef(::lnnIndexFileSave(outputPaths[iOutput], parent), "Index level:%u. Item:%u.", level, iOutput);
 			app.IndexLastWritten = outputPaths[iOutput];
 			++app.IndexWrittenCount;
 			childBase += itemCount;
@@ -236,7 +236,7 @@ sttc ::llc::err_t lnnStateOpen(SApplication & app, ::llc::vcst_t path) {
 		if_fail_fe(path.slice(ending, path.size() - 4));
 	if(ending == ".lli") {
 		::llc::vcu0_t input = state->Bytes;
-		if_fail_fef(::llc::wordIndexLoad(input, state->Index), "Failed to load index: %.*s.", LLC_VIEW_ARGS(path));
+		if_fail_fef(::lnnIndexLoad(input, state->Index), "Failed to load index: %.*s.", LLC_VIEW_ARGS(path));
 		state->IsIndex = true;
 	}
 	cnst ::llc::err_t iState = app.StateFiles.push_back(state);

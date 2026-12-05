@@ -6,8 +6,10 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="application.cpp"><Filter>Source Files</Filter></ClCompile>
+	<ClCompile Include="lnn_index.cpp"><Filter>Source Files</Filter></ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="application.h"><Filter>Header Files</Filter></ClInclude>
+	<ClInclude Include="lnn_index.h"><Filter>Header Files</Filter></ClInclude>
   </ItemGroup>
 </Project>

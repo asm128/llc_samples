@@ -2,7 +2,7 @@
 #include "llc_gui_inputbox.h"
 #include "llc_gui_viewport.h"
 #include "llc_cgi_runtime.h"
-#include "llc_index.h"
+#include "lnn_index.h"
 #include "llc_path.h"
 #include "llc_aobj_pobj.h"
 
@@ -45,7 +45,7 @@ stct SIndexChunk {
 stct SNeuralStateFile {
 	::llc::string		Path		= {};
 	::llc::apod<::llc::u0_t>	Bytes		= {};
-	::llc::SWordIndex	Index		= {};
+	SLNNIndex		Index		= {};
 	bool			IsIndex		= false;
 	::llc::cid_t		Message		= ::llc::CID_INVALID;
 };
