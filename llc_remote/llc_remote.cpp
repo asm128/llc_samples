@@ -769,6 +769,7 @@ sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSyste
 	if_null_ve(-1, window.BackBuffer.create());
 	if_fail_fe(window.BackBuffer->resize(window.Size.u2()));
 	if_fail_fe(::llc::mainWindowCreate(window, app.Framework.RuntimeValues.PlatformDetail, window.Input));
+	if_fail_fe(::remoteDesktopAttach(app));
 	::llc::err_t appNodeIndex;
 	if_fail_fe(appNodeIndex = ::llc::jsonExpressionResolve("application.test_udp_client", app.Framework.JSONConfig.Reader, 0));
 	if_fail_w(::llc::loadClientConfig(app.Framework.JSONConfig.Reader, appNodeIndex, app.Client));
@@ -791,6 +792,7 @@ sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSyste
 
 ::llc::err_t cleanup(SApplication & app) {
 	if_fail_w(::llc::clientDisconnect(app.Client.SocketClient));
+	if_fail_w(::remoteDesktopClose(app));
 	if_fail_w(::llc::mainWindowDestroy(app.Framework.RootWindow));
 	if_fail_w(::llc::tcpipShutdown());
 	rtrn 0;
@@ -810,7 +812,7 @@ sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSyste
 			systemExit = true;
 		rtrn result;
 	}));
-	if_true_vif(::llc::APPLICATION_STATE_EXIT, systemExit || systemRequestedExit, "%u || %u", systemExit, systemRequestedExit);
+	if_true_vif(::llc::APPLICATION_STATE_EXIT, app.Closing || systemExit || systemRequestedExit, "%u || %u || %u", app.Closing, systemExit, systemRequestedExit);
 	if_fail_fe(::consoleUpdate(app));
 	cnst ::llc::err_t resultSample = ::sampleGUIComponentsUpdate(app.Sample, app.Client, false, framework.FrameInfo.Seconds.LastFrame);
 	if(resultSample)

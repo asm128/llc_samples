@@ -6,6 +6,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="llc_remote.cpp"><Filter>Source Files</Filter></ClCompile>
+	<ClCompile Include="llc_remote_desktop.cpp"><Filter>Source Files</Filter></ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="llc_remote.h"><Filter>Header Files</Filter></ClInclude>
