@@ -24,7 +24,6 @@ sttc ::llc::err_t lnnIndexChildPath(::llc::vcst_t rootPath, ::llc::u0_t level, :
 sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 	app.IndexStage = LNN_INDEX_STAGE_SOURCE_LIST;
 	app.IndexCurrentPath = app.IndexSource;
-	app.IndexCurrentOffset = 0;
 	app.IndexLastWritten.clear();
 	app.IndexWrittenCount = 0;
 	::llc::aobj<::llc::string> allFiles = {}, inputFiles = {};
@@ -40,12 +39,11 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 	if_fail_fe(inputsSelected);
 	if_true_fef(!inputFiles.size(), "Index source contains no input files:%.*s.", LLC_VIEW_ARGS(app.IndexSource));
 
-	::llc::aobj<SIndexChunk> chunks = {};
+	::llc::aobj<SIndexInput> inputs = {};
 	::llc::au0_t prefix = {};
-	cnst ::llc::err_t chunksBuilt = inputFiles.for_each([&](cnst ::llc::string & path) -> ::llc::err_t {
+	cnst ::llc::err_t inputsClassified = inputFiles.for_each([&](cnst ::llc::string & path) -> ::llc::err_t {
 		app.IndexStage = LNN_INDEX_STAGE_INPUT_SIZE;
 		app.IndexCurrentPath = path;
-		app.IndexCurrentOffset = 0;
 		cnst ::llc::s3_t length = ::llc::fileSize(path);
 		if_true_fef(length < 0, "Index input:%.*s.", LLC_VIEW_ARGS(path));
 		app.IndexStage = LNN_INDEX_STAGE_INPUT_CLASSIFY;
@@ -58,25 +56,16 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 		cnst ::llc::u2_t relativeOffset = app.IndexSource.size() + (app.IndexSource.size() && (app.IndexSource[app.IndexSource.size() - 1] == '/' || app.IndexSource[app.IndexSource.size() - 1] == '\\') ? 0 : 1);
 		if(path.size() > relativeOffset)
 			if_fail_fe(path.slice(relative, relativeOffset));
-		::llc::u3_t offset = 0;
-		while(offset < (::llc::u3_t)length) {
-			SIndexChunk chunk = {};
-			chunk.Path = path;
-			chunk.Offset = offset;
-			chunk.Size = (::llc::u2_t)::llc::min((::llc::u3_t)LNN_INDEX_CHUNK_BYTES, (::llc::u3_t)length - offset);
-			chunk.MediaType = mediaType;
-			if_fail_fe(::llc::append_strings(chunk.Item, relative, "@", ::llc::str(chunk.Offset), "+", ::llc::str(chunk.Size)));
-			if_fail_fe(chunks.push_back(chunk));
-			if(offset + chunk.Size >= (::llc::u3_t)length)
-				break;
-			offset += chunk.Size - LNN_INDEX_CHUNK_OVERLAP;
-		}
-		rtrn 0;
+		SIndexInput input = {};
+		input.Path = path;
+		input.MediaType = mediaType;
+		if_fail_fe(::llc::append_strings(input.Item, relative));
+		rtrn inputs.push_back(input);
 	});
-	if_fail_fe(chunksBuilt);
-	if_true_fef(!chunks.size(), "Index source contains no bytes:%.*s.", LLC_VIEW_ARGS(app.IndexSource));
+	if_fail_fe(inputsClassified);
+	if_true_fef(!inputs.size(), "Index source contains no input files:%.*s.", LLC_VIEW_ARGS(app.IndexSource));
 
-	cnst ::llc::u2_t leafCount = (chunks.size() + LNN_INDEX_LEAF_ITEMS - 1) / LNN_INDEX_LEAF_ITEMS;
+	cnst ::llc::u2_t leafCount = (inputs.size() + LNN_INDEX_LEAF_ITEMS - 1) / LNN_INDEX_LEAF_ITEMS;
 	cnst ::llc::u2_t routeCount = (leafCount + LNN_INDEX_ROUTE_ITEMS - 1) / LNN_INDEX_ROUTE_ITEMS;
 	::llc::aobj<::llc::string> leafPaths = {}, routePaths = {};
 	if_fail_fe(leafPaths.resize(leafCount));
@@ -96,60 +85,43 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 	if_fail_fe(leafPaths.for_each(pathAvailable));
 	if_fail_fe(routePaths.for_each(pathAvailable));
 
-	::llc::string bytes = {};
-	::llc::u2_t chunkBase = 0, iLeaf = 0;
-	while(chunkBase < chunks.size()) {
-		cnst ::llc::u2_t itemCount = ::llc::min(LNN_INDEX_LEAF_ITEMS, chunks.size() - chunkBase);
+	cnst ::llc::err_t leavesBuilt = leafPaths.enumerate([&](::llc::u2_t iLeaf, cnst ::llc::string & leafPath) -> ::llc::err_t {
+		cnst ::llc::u2_t inputBase = iLeaf * LNN_INDEX_LEAF_ITEMS;
+		cnst ::llc::u2_t itemCount = ::llc::min(LNN_INDEX_LEAF_ITEMS, inputs.size() - inputBase);
 		SLNNIndex leaf = {};
 		app.IndexStage = LNN_INDEX_STAGE_LEAF_BUILD;
-		app.IndexCurrentPath = leafPaths[iLeaf];
-		app.IndexCurrentOffset = chunks[chunkBase].Offset;
+		app.IndexCurrentPath = leafPath;
 		leaf.Level = 0;
 		if_fail_fe(leaf.Items.resize(itemCount));
 		if_fail_fe(leaf.Items.enumerate([&](::llc::u2_t iItem, ::llc::vcst_t & item) -> ::llc::err_t {
-			item = {chunks[chunkBase + iItem].Item.begin(), chunks[chunkBase + iItem].Item.size()};
+			item = inputs[inputBase + iItem].Item;
 			rtrn 0;
 		}));
 		::llc::SWordDictData cache = {};
 		cnst ::llc::err_t leafBuilt = ::llc::getWordDict(cache, leaf.Words, itemCount, [&](::llc::u2_t iItem, ::llc::u2_t & itemIndex, ::llc::aobj<::llc::vcst_t> & views) -> ::llc::err_t {
-			cnst SIndexChunk & chunk = chunks[chunkBase + iItem];
-			app.IndexStage = LNN_INDEX_STAGE_INPUT_READ;
-			app.IndexCurrentPath = chunk.Path;
-			app.IndexCurrentOffset = chunk.Offset;
-			if_fail_fe(bytes.clear());
-			if_fail_fef(::llc::fileToMemory(chunk.Path, bytes, chunk.Size, chunk.Offset), "Index input:%.*s. Offset:%llu.", LLC_VIEW_ARGS(chunk.Path), chunk.Offset);
-			cnst ::llc::vcst_t chunkText = {bytes.begin(), bytes.size()};
-			app.IndexStage = LNN_INDEX_STAGE_INPUT_WORDS;
-			cnst bool text = ::llc::cgiMediaTypeIsText(chunk.MediaType);
-			if_fail_fe(bytes.for_each([text](char & character) -> ::llc::err_t {
-				if((::llc::u0_t)character <= ' ' || (!text && (::llc::u0_t)character > '~'))
-					character = ' ';
-				rtrn 0;
-			}));
+			cnst SIndexInput & input = inputs[inputBase + iItem];
 			itemIndex = iItem;
-			if_fail_fe(::llc::split(chunkText, ' ', views));
-			if_fail_fe(views.push_back(chunk.Item));
-			rtrn views.push_back(::llc::cgiMediaTypeName(chunk.MediaType));
+			if_fail_fe(views.push_back(input.Item));
+			rtrn views.push_back(::llc::cgiMediaTypeName(input.MediaType));
 		}, {});
 		if_fail_fe(leafBuilt);
 		app.IndexStage = LNN_INDEX_STAGE_LEAF_SAVE;
-		app.IndexCurrentPath = leafPaths[iLeaf];
-		if_fail_fef(::lnnIndexFileSave(leafPaths[iLeaf], leaf), "Leaf:%u.", iLeaf);
-		app.IndexLastWritten = leafPaths[iLeaf];
+		app.IndexCurrentPath = leafPath;
+		if_fail_fef(::lnnIndexFileSave(leafPath, leaf), "Leaf:%u.", iLeaf);
+		app.IndexLastWritten = leafPath;
 		++app.IndexWrittenCount;
-		chunkBase += itemCount;
-		++iLeaf;
-	}
+		rtrn 0;
+	});
+	if_fail_fe(leavesBuilt);
 
 	cnst auto buildParents = [&](cnst ::llc::aobj<::llc::string> & childPaths, ::llc::u0_t level, ::llc::u2_t groupSize, cnst ::llc::aobj<::llc::string> & outputPaths) -> ::llc::err_t {
 		::llc::au0_t childStorage = {};
-		::llc::u2_t childBase = 0, iOutput = 0;
-		while(childBase < childPaths.size()) {
+		rtrn outputPaths.enumerate([&](::llc::u2_t iOutput, cnst ::llc::string & outputPath) -> ::llc::err_t {
+			cnst ::llc::u2_t childBase = iOutput * groupSize;
 			cnst ::llc::u2_t itemCount = ::llc::min(groupSize, childPaths.size() - childBase);
 			SLNNIndex parent = {}, child = {};
 			app.IndexStage = 1 == level ? LNN_INDEX_STAGE_ROUTE_BUILD : LNN_INDEX_STAGE_ROOT_BUILD;
-			app.IndexCurrentPath = outputPaths[iOutput];
-			app.IndexCurrentOffset = 0;
+			app.IndexCurrentPath = outputPath;
 			parent.Level = level;
 			if_fail_fe(parent.Items.resize(itemCount));
 			if_fail_fe(parent.Items.enumerate([&](::llc::u2_t iItem, ::llc::vcst_t & item) -> ::llc::err_t {
@@ -168,20 +140,18 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 			}, {});
 			if_fail_fe(parentBuilt);
 			app.IndexStage = 1 == level ? LNN_INDEX_STAGE_ROUTE_SAVE : LNN_INDEX_STAGE_ROOT_SAVE;
-			app.IndexCurrentPath = outputPaths[iOutput];
-			if_fail_fef(::lnnIndexFileSave(outputPaths[iOutput], parent), "Index level:%u. Item:%u.", level, iOutput);
-			app.IndexLastWritten = outputPaths[iOutput];
+			app.IndexCurrentPath = outputPath;
+			if_fail_fef(::lnnIndexFileSave(outputPath, parent), "Index level:%u. Item:%u.", level, iOutput);
+			app.IndexLastWritten = outputPath;
 			++app.IndexWrittenCount;
-			childBase += itemCount;
-			++iOutput;
-		}
-		rtrn 0;
+			rtrn 0;
+		});
 	};
 	if_fail_fe(buildParents(leafPaths, 1, LNN_INDEX_ROUTE_ITEMS, routePaths));
 	::llc::aobj<::llc::string> rootPath = {::llc::string{targetPath}};
 	if_fail_fe(buildParents(routePaths, 2, routePaths.size(), rootPath));
 	app.IndexPath = targetPath;
-	app.IndexChunkCount = chunks.size();
+	app.IndexItemCount = inputs.size();
 	app.IndexLeafCount = leafCount;
 	app.IndexRouteCount = routeCount;
 	rtrn 0;
@@ -330,7 +300,7 @@ sttc ::llc::err_t lnnIndexBuild(SApplication & app) {
 		if(app.IndexLastWritten.size())
 			(void)::llc::pathFilename(app.IndexLastWritten, lastName);
 		::llc::astsc_t<512> status = {};
-		cnst ::llc::err_t statusLength = ::llc::sprintf_s(status.Storage, "FAILED %s: %.*s @%llu; error %i. KEPT %u complete .lli file%s; last %.*s.", ::llc::get_value_label(app.IndexStage).begin(), LLC_VIEW_ARGS(currentName), app.IndexCurrentOffset, created, app.IndexWrittenCount, 1 == app.IndexWrittenCount ? "" : "s", LLC_VIEW_ARGS(lastName));
+		cnst ::llc::err_t statusLength = ::llc::sprintf_s(status.Storage, "FAILED %s: %.*s; error %i. KEPT %u complete .lli file%s; last %.*s.", ::llc::get_value_label(app.IndexStage).begin(), LLC_VIEW_ARGS(currentName), created, app.IndexWrittenCount, 1 == app.IndexWrittenCount ? "" : "s", LLC_VIEW_ARGS(lastName));
 		if_fail_fe(statusLength);
 		if_fail_fe(::llc::controlTextSet(gui, app.Status, ::llc::label{{status.Storage, (::llc::u2_t)statusLength}}));
 		rtrn 0;
@@ -339,7 +309,7 @@ sttc ::llc::err_t lnnIndexBuild(SApplication & app) {
 	gui.Controls.SetHidden(app.IndexBuild, true);
 	if_fail_fe(::lnnStateOpen(app, app.IndexPath));
 	::llc::astsc_t<256> status = {};
-	cnst ::llc::err_t statusLength = ::llc::sprintf_s(status.Storage, "Created %s: %u chunks -> %u leaf indices -> %u route indices -> root.", filename.begin(), app.IndexChunkCount, app.IndexLeafCount, app.IndexRouteCount);
+	cnst ::llc::err_t statusLength = ::llc::sprintf_s(status.Storage, "Created %s: %u files -> %u leaf indices -> %u route indices -> root.", filename.begin(), app.IndexItemCount, app.IndexLeafCount, app.IndexRouteCount);
 	if_fail_fe(statusLength);
 	rtrn ::llc::controlTextSet(gui, app.Status, ::llc::label{{status.Storage, (::llc::u2_t)statusLength}});
 }
