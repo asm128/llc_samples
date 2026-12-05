@@ -5,22 +5,5 @@
                     "llc_engine",
                     "ssiege"
                 ],
-    "sources":  [
-                    "llc_samples/ssiege.server.win32/ssiege.server.win32.cpp"
-                ],
-    "headers":  [
-                    "llc_samples/ssiege.server.win32/ssiege.server.win32.h"
-                ],
-    "inputs":  [
-
-               ],
-    "defines":  [
-
-                ],
-    "include_dirs":  [
-                         "llc/llc",
-                         "llc/llc_engine",
-                         "llc_samples/ssiege"
-                     ],
     "interface":  "console"
 }

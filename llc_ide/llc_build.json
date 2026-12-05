@@ -5,23 +5,5 @@
                     "llc_engine",
                     "lrt"
                 ],
-    "sources":  [
-                    "llc_samples/llc_ide/llc_ide.cpp",
-                    "llc_samples/llc_ide/llc_ide_common.cpp"
-                ],
-    "headers":  [
-                    "llc_samples/llc_ide/llc_ide.h",
-                    "llc_samples/llc_ide/llc_ide_common.h"
-                ],
-    "inputs":  [
-
-               ],
-    "defines":  [
-
-                ],
-    "include_dirs":  [
-                         "llc/llc",
-                         "llc/llc_engine"
-                     ],
     "interface":  "window"
 }

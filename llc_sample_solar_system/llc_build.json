@@ -5,21 +5,5 @@
                     "llc_engine",
                     "lrt"
                 ],
-    "sources":  [
-                    "llc_samples/llc_sample_solar_system/llc_sample_solar_system.cpp"
-                ],
-    "headers":  [
-                    "llc_samples/llc_sample_solar_system/llc_sample_solar_system.h"
-                ],
-    "inputs":  [
-
-               ],
-    "defines":  [
-
-                ],
-    "include_dirs":  [
-                         "llc/llc",
-                         "llc/llc_engine"
-                     ],
     "interface":  "window"
 }

@@ -5,21 +5,5 @@
                     "llc_engine",
                     "lrt"
                 ],
-    "sources":  [
-                    "llc_samples/llc_sample_gui/llc_sample_gui.cpp"
-                ],
-    "headers":  [
-                    "llc_samples/llc_sample_gui/llc_sample_gui.h"
-                ],
-    "inputs":  [
-
-               ],
-    "defines":  [
-
-                ],
-    "include_dirs":  [
-                         "llc/llc",
-                         "llc/llc_engine"
-                     ],
     "interface":  "window"
 }

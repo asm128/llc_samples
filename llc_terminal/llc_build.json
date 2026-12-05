@@ -5,21 +5,5 @@
                     "llc_engine",
                     "lrt"
                 ],
-    "sources":  [
-                    "llc_samples/llc_terminal/llc_terminal.cpp"
-                ],
-    "headers":  [
-                    "llc_samples/llc_terminal/llc_terminal.h"
-                ],
-    "inputs":  [
-
-               ],
-    "defines":  [
-
-                ],
-    "include_dirs":  [
-                         "llc/llc",
-                         "llc/llc_engine"
-                     ],
     "interface":  "window"
 }

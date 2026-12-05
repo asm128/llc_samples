@@ -5,21 +5,5 @@
                     "llc_engine",
                     "lrt"
                 ],
-    "sources":  [
-                    "llc_samples/llc_blitter_search/llc_blitter_search.cpp"
-                ],
-    "headers":  [
-                    "llc_samples/llc_blitter_search/llc_blitter_search.h"
-                ],
-    "inputs":  [
-
-               ],
-    "defines":  [
-
-                ],
-    "include_dirs":  [
-                         "llc/llc",
-                         "llc/llc_engine"
-                     ],
     "interface":  "window"
 }
