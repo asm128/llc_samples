@@ -23,16 +23,5 @@
                          "llc_samples/galaxy_hell",
                          "steamworks_sdk_155/public"
                      ],
-    "libraries":  [
-                      "comctl32",
-                      "dxguid",
-                      "gdi32",
-                      "ole32",
-                      "Opengl32",
-                      "shcore",
-                      "user32",
-                      "winmm",
-                      "xaudio2"
-                  ],
     "interface":  "window"
 }
