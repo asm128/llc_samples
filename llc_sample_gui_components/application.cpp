@@ -359,6 +359,7 @@ sttc ::llc::err_t sampleGUIComponentsCreate(SApplication & app, ::llc::SGUI & gu
 	for(::llc::u0_t iControl = 0; iControl < viewport.IdControls.size(); ++iControl)
 		::sampleGUIControlThemeApply(gui, viewport.IdControls[iControl], iViewport);
 	app.UnfoldedSize[iViewport] = area.Size;
+	viewport.UnfoldedSize = area.Size;
 	rtrn ::llc::controlMetricsInvalidate(gui, viewport.IdControl);
 }
 
@@ -547,21 +548,10 @@ sttc ::llc::err_t sampleGUIComponentsUpdate(SApplication & app, double secondsLa
 			if_fail_fe(::sampleGUIComponentsActivate(app, gui, iViewport));
 		if(gui.Controls.IsAction(idClose))
 			gui.Controls.SetHidden(viewport.IdControl, true);
-		if(gui.Controls.IsPressed(idTitle) && (input.MouseCurrent.Deltas.x || input.MouseCurrent.Deltas.y)) {
-			::llc::SControlPlacement & placement = gui.Controls.Placement[viewport.IdControl];
-			cnst ::llc::n2f3_t scale = gui.Zoom.DPI * gui.Zoom.ZoomLevel;
-			if_zero_fef(scale.x && scale.y, "Invalid GUI scale:{%f, %f}.", scale.x, scale.y);
-			cnst ::llc::n2s1_t delta = ::sampleDragDelta(placement.Align, ::llc::n2s2_t{input.MouseCurrent.Deltas.x, input.MouseCurrent.Deltas.y}.f3().GetScaled(1.0 / scale.x, 1.0 / scale.y).s1());
-			placement.Area.Offset += delta;
-			if_fail_fe(::llc::controlMetricsInvalidate(gui, viewport.IdControl));
-		}
-		if(gui.Controls.IsPressed(idResize) && (input.MouseCurrent.Deltas.x || input.MouseCurrent.Deltas.y)) {
-			cnst ::llc::n2s1_t delta = {(::llc::s1_t)input.MouseCurrent.Deltas.x, (::llc::s1_t)input.MouseCurrent.Deltas.y};
-			gui.Controls.Placement[viewport.IdControl].Area.Size += delta;
-			gui.Controls.Placement[viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET]].Area.Size += delta;
+		if(gui.Controls.IsDragging(idResize)) {
 			app.UnfoldedSize[iViewport] = gui.Controls.Placement[viewport.IdControl].Area.Size;
-			if_fail_fe(::llc::controlMetricsInvalidate(gui, viewport.IdControl));
 		}
+		if_fail_fe(::llc::viewportUpdate(gui, input, viewport));
 		if(gui.Controls.IsHovered(idTitle))
 			hoveredViewport = iViewport;
 	}
