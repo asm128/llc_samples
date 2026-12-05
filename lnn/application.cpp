@@ -106,8 +106,8 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 		app.IndexCurrentOffset = chunks[chunkBase].Offset;
 		leaf.Level = 0;
 		if_fail_fe(leaf.Items.resize(itemCount));
-		if_fail_fe(leaf.Items.enumerate([&](::llc::u2_t iItem, ::llc::string & item) -> ::llc::err_t {
-			item = chunks[chunkBase + iItem].Item;
+		if_fail_fe(leaf.Items.enumerate([&](::llc::u2_t iItem, ::llc::vcst_t & item) -> ::llc::err_t {
+			item = {chunks[chunkBase + iItem].Item.begin(), chunks[chunkBase + iItem].Item.size()};
 			rtrn 0;
 		}));
 		::llc::SWordDictData cache = {};
@@ -142,6 +142,7 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 	}
 
 	cnst auto buildParents = [&](cnst ::llc::aobj<::llc::string> & childPaths, ::llc::u0_t level, ::llc::u2_t groupSize, cnst ::llc::aobj<::llc::string> & outputPaths) -> ::llc::err_t {
+		::llc::au0_t childStorage = {};
 		::llc::u2_t childBase = 0, iOutput = 0;
 		while(childBase < childPaths.size()) {
 			cnst ::llc::u2_t itemCount = ::llc::min(groupSize, childPaths.size() - childBase);
@@ -151,7 +152,7 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 			app.IndexCurrentOffset = 0;
 			parent.Level = level;
 			if_fail_fe(parent.Items.resize(itemCount));
-			if_fail_fe(parent.Items.enumerate([&](::llc::u2_t iItem, ::llc::string & item) -> ::llc::err_t {
+			if_fail_fe(parent.Items.enumerate([&](::llc::u2_t iItem, ::llc::vcst_t & item) -> ::llc::err_t {
 				::llc::vcst_t filename = {};
 				if_fail_fe(::llc::pathFilename(childPaths[childBase + iItem], filename));
 				item = filename;
@@ -161,7 +162,7 @@ sttc ::llc::err_t lnnIndexCreate(SApplication & app, ::llc::vcst_t targetPath) {
 			cnst ::llc::err_t parentBuilt = ::llc::wordDictBuild(cache, parent.Words, itemCount, [&](::llc::u2_t iItem, ::llc::u2_t & itemIndex, ::llc::aobj<::llc::vcst_t> & views) -> ::llc::err_t {
 				app.IndexStage = LNN_INDEX_STAGE_CHILD_LOAD;
 				app.IndexCurrentPath = childPaths[childBase + iItem];
-				if_fail_fef(::llc::wordIndexFileLoad(childPaths[childBase + iItem], child), "Index child:%.*s.", LLC_VIEW_ARGS(childPaths[childBase + iItem]));
+				if_fail_fef(::llc::wordIndexFileLoad(childPaths[childBase + iItem], childStorage, child), "Index child:%.*s.", LLC_VIEW_ARGS(childPaths[childBase + iItem]));
 				itemIndex = iItem;
 				rtrn child.Words.for_each([&views](cnst ::llc::SWordIndices & word) -> ::llc::err_t { rtrn views.push_back(word.Text); });
 			}, {});
@@ -221,21 +222,22 @@ sttc ::llc::err_t lnnFolderOpen(SApplication & app, ::llc::vcst_t path) {
 
 sttc ::llc::err_t lnnStateOpen(SApplication & app, ::llc::vcst_t path) {
 	::llc::SGUI & gui = *app.Framework.GUI;
-	cnst ::llc::err_t existing = app.StateFiles.find([&](cnst SNeuralStateFile & state) { rtrn state.Path == path; });
+	cnst ::llc::err_t existing = app.StateFiles.find([&](cnst ::llc::pobj<SNeuralStateFile> & state) { rtrn state->Path == path; });
 	if(existing >= 0) {
 		gui.Controls.SetHidden(app.StateViewports[existing].IdControl, false);
 		rtrn ::llc::viewportActivate(gui, app.Desktop, app.StateViewports, (::llc::u0_t)existing);
 	}
-	SNeuralStateFile state = {};
-	state.Path = path;
-	if_fail_fef(::llc::fileToMemory(state.Path, state.Bytes), "Failed to load neural state: %.*s.", LLC_VIEW_ARGS(path));
+	::llc::pobj<SNeuralStateFile> state = {};
+	if_null_fe(state.create());
+	state->Path = path;
+	if_fail_fef(::llc::fileToMemory(state->Path, state->Bytes), "Failed to load neural state: %.*s.", LLC_VIEW_ARGS(path));
 	::llc::vcst_t ending = {};
 	if(path.size() >= 4)
 		if_fail_fe(path.slice(ending, path.size() - 4));
 	if(ending == ".lli") {
-		::llc::vcu0_t input = state.Bytes;
-		if_fail_fef(::llc::wordIndexLoad(input, state.Index), "Failed to load index: %.*s.", LLC_VIEW_ARGS(path));
-		state.IsIndex = true;
+		::llc::vcu0_t input = state->Bytes;
+		if_fail_fef(::llc::wordIndexLoad(input, state->Index), "Failed to load index: %.*s.", LLC_VIEW_ARGS(path));
+		state->IsIndex = true;
 	}
 	cnst ::llc::err_t iState = app.StateFiles.push_back(state);
 	if_fail_fe(iState);
@@ -257,7 +259,7 @@ sttc ::llc::err_t lnnStateOpen(SApplication & app, ::llc::vcst_t path) {
 	if_fail_fe(::llc::pathFilename(path, filename));
 	if_fail_fe(::llc::controlTextSet(gui, viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE], ::llc::label{filename}));
 	cnst ::llc::cid_t client = viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	SNeuralStateFile & stored = app.StateFiles[iState];
+	SNeuralStateFile & stored = *app.StateFiles[iState];
 	stored.Message = ::llc::controlCreateChild(gui, client);
 	if_true_fe(stored.Message < 0);
 	gui.Controls.Placement[stored.Message].Area = {{8, 8}, {320, 120}};

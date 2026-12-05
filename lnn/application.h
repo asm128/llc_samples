@@ -4,6 +4,7 @@
 #include "llc_cgi_runtime.h"
 #include "llc_index.h"
 #include "llc_path.h"
+#include "llc_aobj_pobj.h"
 
 #ifndef APPLICATION_H_23627
 #define APPLICATION_H_23627
@@ -78,7 +79,7 @@ stct SApplication {
 	::llc::string		IndexLastWritten	= {};
 	::llc::u2_t		IndexWrittenCount	= 0;
 	::llc::aobj<::llc::SViewport>	StateViewports	= {};
-	::llc::aobj<SNeuralStateFile>	StateFiles	= {};
+	::llc::apobj<SNeuralStateFile>	StateFiles	= {};
 
 	SApplication(::llc::SRuntimeValues & runtimeValues) : Framework(runtimeValues, {}) {}
 };
