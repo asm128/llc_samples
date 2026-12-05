@@ -1,4 +1,5 @@
 #include "llc_galaxy_hell.h"
+#include "llc_dialog_controls.h"
 #include "llc_gui_control_list.h"
 #include "llc_deflate.h"
 #include "llc_file.h"
@@ -333,18 +334,18 @@ namespace ghg
 
 		::ghg::APP_STATE				ActiveState					= APP_STATE_Init;
 
-		::llc::err_t					AddNewPlayer				(::llc::vcst_t playerName)			{
-			::llc::trim(playerName);
-			return Players.push_back({::llc::label(::llc::vcst_t{playerName})});
+		::llc::err_t					AddNewPlayer				(::llc::vcsc_t playerName)			{
+			::llc::trim(playerName, playerName);
+			return Players.push_back({::llc::label(playerName)});
 		}
 
 		::llc::err_t					Save						(SAVE_MODE autosaveMode)				{
 			sc_t								fileName[4096]				= {};
-			::llc::au0_t							b64PlayerName				= {};
+			::llc::string							b64PlayerName				= {};
 			for(uint32_t iPlayer = 0; iPlayer < Players.size(); ++iPlayer) {
 				b64PlayerName.clear();
 				const ::ghg::SPlayer				& player					= Players[iPlayer];
-				::llc::base64Encode(player.Name, b64PlayerName);
+				if_fail_fe(::llc::base64Encode(player.Name.as<::llc::u0_c>(), b64PlayerName));
 				sprintf_s(fileName, "%s/%s.%llu%s", SavegameFolder.begin(), b64PlayerName.begin(), 0ULL, ExtensionProfile.begin());
 				if_fail_fef(player.Save(fileName), "iPlayer: %i", iPlayer);
 			}

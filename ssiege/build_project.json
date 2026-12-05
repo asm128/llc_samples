@@ -1,0 +1,49 @@
+{
+    "project_type":  "StaticLibrary",
+    "depends":  [
+                    "llc",
+                    "llc_engine"
+                ],
+    "sources":  [
+                    "llc_samples/ssiege/ssiege.cpp",
+                    "llc_samples/ssiege/ssiege_client.cpp",
+                    "llc_samples/ssiege/ssiege_event_args.cpp",
+                    "llc_samples/ssiege/ssiege_game.cpp",
+                    "llc_samples/ssiege/ssiege_game_handle.cpp",
+                    "llc_samples/ssiege/ssiege_handle.cpp",
+                    "llc_samples/ssiege/ssiege_parse.cpp",
+                    "llc_samples/ssiege/ssiege_server.cpp"
+                ],
+    "headers":  [
+                    "llc_samples/ssiege/ssiege.h",
+                    "llc_samples/ssiege/ssiege_client.h",
+                    "llc_samples/ssiege/ssiege_event.h",
+                    "llc_samples/ssiege/ssiege_event_animal.h",
+                    "llc_samples/ssiege/ssiege_event_args.h",
+                    "llc_samples/ssiege/ssiege_event_game.h",
+                    "llc_samples/ssiege/ssiege_event_user.h",
+                    "llc_samples/ssiege/ssiege_event_vehicle.h",
+                    "llc_samples/ssiege/ssiege_event_world.h",
+                    "llc_samples/ssiege/ssiege_game.h",
+                    "llc_samples/ssiege/ssiege_game_handle.h",
+                    "llc_samples/ssiege/ssiege_handle.h",
+                    "llc_samples/ssiege/ssiege_id.h",
+                    "llc_samples/ssiege/ssiege_parse.h",
+                    "llc_samples/ssiege/ssiege_server.h",
+                    "llc_samples/ssiege/ssiege_world_view.h"
+                ],
+    "inputs":  [
+
+               ],
+    "defines":  [
+                    "_LIB"
+                ],
+    "include_dirs":  [
+                         "llc/llc",
+                         "llc/llc_engine"
+                     ],
+    "libraries":  [
+
+                  ],
+    "interface":  "window"
+}

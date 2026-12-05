@@ -1,0 +1,37 @@
+{
+    "project_type":  "StaticLibrary",
+    "depends":  [
+                    "llc",
+                    "llc_engine"
+                ],
+    "sources":  [
+                    "llc_samples/galaxy_hell/galaxy_hell_app.cpp",
+                    "llc_samples/galaxy_hell/galaxy_hell_deco.cpp",
+                    "llc_samples/galaxy_hell/galaxy_hell_draw.cpp",
+                    "llc_samples/galaxy_hell/galaxy_hell_gui.cpp",
+                    "llc_samples/galaxy_hell/galaxy_hell_setup.cpp",
+                    "llc_samples/galaxy_hell/galaxy_hell_update.cpp"
+                ],
+    "headers":  [
+                    "llc_samples/galaxy_hell/llc_galaxy_hell.h",
+                    "llc_samples/galaxy_hell/llc_galaxy_hell_app.h",
+                    "llc_samples/galaxy_hell/llc_galaxy_hell_deco.h",
+                    "llc_samples/galaxy_hell/llc_galaxy_hell_draw.h",
+                    "llc_samples/galaxy_hell/llc_galaxy_hell_entity.h",
+                    "llc_samples/galaxy_hell/llc_galaxy_hell_ships.h"
+                ],
+    "inputs":  [
+
+               ],
+    "defines":  [
+                    "_LIB"
+                ],
+    "include_dirs":  [
+                         "llc/llc",
+                         "llc/llc_engine"
+                     ],
+    "libraries":  [
+
+                  ],
+    "interface":  "window"
+}
