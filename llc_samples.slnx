@@ -31,6 +31,9 @@
     <BuildDependency Project="../llc/llc_engine/llc_engine.vcxproj" />
     <BuildDependency Project="galaxy_hell/galaxy_hell.vcxproj" />
   </Project>
+  <Project Path="dryer/dryer.vcxproj" Id="73795c6e-a1ac-41fe-af07-da31b1b1ecf7">
+    <BuildDependency Project="../llc/llc/llc.vcxproj" />
+  </Project>
   <Project Path="llc_blitter_dashboard/llc_blitter_dashboard.vcxproj" Id="7b2fc1ee-3064-4519-99eb-b74061dad52a">
     <BuildDependency Project="../llc/llc/llc.vcxproj" />
     <BuildDependency Project="../llc/llc_engine/llc_engine.vcxproj" />
@@ -60,6 +63,9 @@
     <BuildDependency Project="../llc/llc/llc.vcxproj" />
     <BuildDependency Project="../llc/llc_engine/llc_engine.vcxproj" />
     <BuildDependency Project="../llc/lrt/lrt.vcxproj" />
+  </Project>
+  <Project Path="tactical_gui/tactical_gui.vcxproj" Id="d8e0c81a-a5f0-4b79-926f-24a46b54d68f">
+    <BuildDependency Project="../llc/llc/llc.vcxproj" />
   </Project>
   <Project Path="llc_sample_gui_components/llc_sample_gui_components.vcxproj" Id="5e3dc37d-e0b0-4629-957e-fbd01718a7d2">
     <BuildDependency Project="../llc/llc/llc.vcxproj" />

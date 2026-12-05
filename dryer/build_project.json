@@ -1,0 +1,60 @@
+{
+    "project_type": "Application",
+    "depends": [
+        "llc"
+    ],
+    "sources": [
+        "llc_samples/dryer/dryer.cpp",
+        "llc_samples/dryer/dryer_app.cpp",
+        "llc_samples/dryer/dryer_app_modal.cpp",
+        "llc_samples/dryer/dryer_app_palette.cpp",
+        "llc_samples/dryer/dryer_app_setup.cpp",
+        "llc_samples/dryer/dryer_app_setup_home.cpp",
+        "llc_samples/dryer/dryer_app_setup_tactical.cpp",
+        "llc_samples/dryer/dryer_app_update.cpp",
+        "llc_samples/dryer/dryer_app_update_home.cpp",
+        "llc_samples/dryer/dryer_app_update_hud.cpp",
+        "llc_samples/dryer/dryer_app_update_tactical.cpp",
+        "llc_samples/dryer/dryer_gauge.cpp",
+        "llc_samples/dryer/filament_catalog.cpp"
+    ],
+    "headers": [
+        "llc_samples/dryer/dryer.h",
+        "llc_samples/dryer/dryer_app.h",
+        "llc_samples/dryer/dryer_gauge.h",
+        "llc_samples/dryer/dryer_palette.h",
+        "llc_samples/dryer/dryer_screen.h",
+        "llc_samples/dryer/dryer_screen_home.h",
+        "llc_samples/dryer/dryer_screen_tactical.h",
+        "llc_samples/dryer/filament_catalog.h"
+    ],
+    "inputs": [
+        "llc_samples/dryer/icons/icon-wifi-01.024.png",
+        "llc_samples/dryer/icons/icon_ethernet-off.024.png",
+        "llc_samples/dryer/icons/icon_ethernet-on.024.png",
+        "llc_samples/dryer/icons/icon_lock-off.024.png",
+        "llc_samples/dryer/icons/icon_lock-on.024.png",
+        "llc_samples/dryer/icons/icon_play.032.png",
+        "llc_samples/dryer/icons/icon_rfid.024.png",
+        "llc_samples/dryer/icons/icon_stop.032.png",
+        "llc_samples/dryer/filaments.json",
+        "llc_samples/dryer/program.json"
+    ],
+    "defines": [],
+    "include_dirs": [
+        "llc/llc"
+    ],
+    "libraries": [
+        "d2d1",
+        "d3d11",
+        "dwrite",
+        "dxgi",
+        "gdi32",
+        "ole32",
+        "shcore",
+        "user32",
+        "windowscodecs",
+        "ws2_32"
+    ],
+    "interface": "window"
+}

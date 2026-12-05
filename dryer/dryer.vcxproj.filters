@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClCompile Include="dryer.cpp" />
+    <ClCompile Include="dryer_app.cpp" />
+    <ClCompile Include="dryer_app_modal.cpp" />
+    <ClCompile Include="dryer_app_palette.cpp" />
+    <ClCompile Include="dryer_app_setup.cpp" />
+    <ClCompile Include="dryer_app_setup_home.cpp" />
+    <ClCompile Include="dryer_app_setup_tactical.cpp" />
+    <ClCompile Include="dryer_app_update.cpp" />
+    <ClCompile Include="dryer_app_update_home.cpp" />
+    <ClCompile Include="dryer_app_update_hud.cpp" />
+    <ClCompile Include="dryer_app_update_tactical.cpp" />
+    <ClCompile Include="dryer_gauge.cpp" />
+    <ClCompile Include="filament_catalog.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="dryer.h" />
+    <ClInclude Include="dryer_app.h" />
+    <ClInclude Include="dryer_gauge.h" />
+    <ClInclude Include="dryer_palette.h" />
+    <ClInclude Include="dryer_screen.h" />
+    <ClInclude Include="dryer_screen_home.h" />
+    <ClInclude Include="dryer_screen_tactical.h" />
+    <ClInclude Include="filament_catalog.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="icons\icon-wifi-01.024.png" />
+    <None Include="icons\icon_ethernet-off.024.png" />
+    <None Include="icons\icon_ethernet-on.024.png" />
+    <None Include="icons\icon_lock-off.024.png" />
+    <None Include="icons\icon_lock-on.024.png" />
+    <None Include="icons\icon_play.032.png" />
+    <None Include="icons\icon_rfid.024.png" />
+    <None Include="icons\icon_stop.032.png" />
+    <None Include="filaments.json" />
+    <None Include="program.json" />
+  </ItemGroup>
+</Project>
