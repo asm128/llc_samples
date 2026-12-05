@@ -6,10 +6,10 @@
                     "lrt"
                 ],
     "sources":  [
-                    "llc_samples/llc_sample_geometry/llc_sample_geometry.cpp"
+                    "llc_samples/llc_terminal/llc_terminal.cpp"
                 ],
     "headers":  [
-                    "llc_samples/llc_sample_geometry/llc_sample_geometry.h"
+                    "llc_samples/llc_terminal/llc_terminal.h"
                 ],
     "inputs":  [
 
@@ -21,15 +21,5 @@
                          "llc/llc",
                          "llc/llc_engine"
                      ],
-    "libraries":  [
-                      "d2d1",
-                      "d3d11",
-                      "dwrite",
-                      "dxgi",
-                      "gdi32",
-                      "ole32",
-                      "user32",
-                      "windowscodecs"
-                  ],
     "interface":  "window"
 }

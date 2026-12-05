@@ -42,8 +42,5 @@
                          "llc/llc",
                          "llc/llc_engine"
                      ],
-    "libraries":  [
-
-                  ],
     "interface":  "window"
 }

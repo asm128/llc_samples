@@ -1,0 +1,24 @@
+{
+    "project_type":  "DynamicLibrary",
+    "depends":  [
+                    "llc",
+                    "llc_engine"
+                ],
+    "sources":  [
+                    "llc_samples/tiled_terrain_editor/tiled_terrain_editor.cpp"
+                ],
+    "headers":  [
+                    "llc_samples/tiled_terrain_editor/tiled_terrain_editor.h"
+                ],
+    "inputs":  [
+
+               ],
+    "defines":  [
+
+                ],
+    "include_dirs":  [
+                         "llc/llc",
+                         "llc/llc_engine"
+                     ],
+    "interface":  "window"
+}

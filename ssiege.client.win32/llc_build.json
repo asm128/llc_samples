@@ -6,10 +6,10 @@
                     "ssiege"
                 ],
     "sources":  [
-                    "llc_samples/ssiege.server.win32/ssiege.server.win32.cpp"
+                    "llc_samples/ssiege.client.win32/ssiege.client.win32.cpp"
                 ],
     "headers":  [
-                    "llc_samples/ssiege.server.win32/ssiege.server.win32.h"
+                    "llc_samples/ssiege.client.win32/ssiege.client.win32.h"
                 ],
     "inputs":  [
 
@@ -22,16 +22,5 @@
                          "llc/llc_engine",
                          "llc_samples/ssiege"
                      ],
-    "libraries":  [
-                      "d2d1",
-                      "d3d11",
-                      "dwrite",
-                      "dxgi",
-                      "gdi32",
-                      "ole32",
-                      "user32",
-                      "windowscodecs",
-                      "ws2_32"
-                  ],
     "interface":  "console"
 }
