@@ -265,16 +265,13 @@ sttc ::llc::err_t editorControlsUpdate(::gme::SApplication & app) {
 sttc ::llc::err_t viewportCreate(::gme::SApplication & app, ::llc::u0_t index, ::llc::vcst_t title, cnst ::llc::rect2s1_t & area) {
 	::llc::SGUI & gui = *app.Framework.GUI;
 	::llc::SViewport & viewport = app.Viewports[index];
-	if_fail_fe(::llc::guiCreateViewport(gui, viewport, app.Desktop, app.ViewportActions[index], true));
+	if_fail_fe(::llc::guiCreateViewport(gui, viewport, app.Desktop, app.ViewportActions[index]));
 	gui.Controls.Placement[viewport.IdControl].Area = area;
 	gui.Controls.Placement[viewport.IdControl].Border = {3, 3, 3, 3};
 	cnst ::llc::cid_t titleControl = viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE];
-	cnst ::llc::cid_t target = viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
 	if_fail_fe(::llc::controlTextSet(gui, titleControl, title));
-	if_fail_fe(::llc::controlTextSet(gui, app.ViewportActions[index][::llc::GUI_VIEWPORT_ACTION_WRAP], "_"));
-	gui.Controls.Placement[target].Area.Size = area.Size - ::llc::n2s1_t{8, 32};
+	cnst ::llc::cid_t target = viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
 	gui.Controls.Images[target].ImageAlign = ::llc::ALIGN_CENTER;
-	viewport.UnfoldedSize = area.Size;
 	rtrn ::llc::controlMetricsInvalidate(gui, viewport.IdControl);
 }
 
@@ -377,7 +374,7 @@ sttc ::llc::err_t guiSetup(::gme::SApplication & app) {
 	if_fail_fe(::editorSetup(app));
 	if_fail_fe(::consoleSetup(app));
 	if_fail_fe(::networkSetup(app));
-	if_fail_fe(::llc::viewportActivate(gui, app.Desktop, app.Viewports, ::gme::GND_EDITOR_VIEWPORT_TERRAIN));
+	if_fail_fe(::llc::controlToFront(gui.Controls, app.Viewports[::gme::GND_EDITOR_VIEWPORT_TERRAIN].IdControl));
 	rtrn ::llc::guiUpdateMetrics(gui, app.Framework.RootWindow.Size, true);
 }
 
@@ -395,19 +392,14 @@ sttc ::llc::err_t processNetworkEvent(::gme::SApplication & app, cnst ::llc::SEv
 
 sttc ::llc::err_t viewportsUpdate(::gme::SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
-	cnst ::llc::SInput & input = *app.Framework.RootWindow.Input;
-	rtrn (::llc::view<::llc::SViewport>{app.Viewports.begin(), app.Viewports.size()}).enumerate([&](::llc::u2_t iViewport, ::llc::SViewport & viewport) -> ::llc::err_t {
+	rtrn (::llc::view<::llc::SViewport>{app.Viewports.begin(), app.Viewports.size()}).for_each([&](::llc::SViewport & viewport) -> ::llc::err_t {
 		if(::llc::controlHidden(gui, viewport.IdControl))
 			rtrn 0;
-		if(::llc::viewportIsPressed(gui, viewport))
-			if_fail_fe(::llc::viewportActivate(gui, app.Desktop, app.Viewports, (::llc::u0_t)iViewport));
 		if(gui.Controls.IsAction(viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE])) {
 			gui.Controls.SetHidden(viewport.IdControl, true);
 			rtrn 0;
 		}
-		if(gui.Controls.IsAction(app.ViewportActions[iViewport][::llc::GUI_VIEWPORT_ACTION_WRAP]))
-			if_fail_fe(::llc::viewportFold(gui, viewport));
-		rtrn ::llc::viewportUpdate(gui, input, viewport);
+		rtrn 0;
 	});
 }
 

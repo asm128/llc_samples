@@ -9,22 +9,6 @@
 
 stxp ::llc::u0_t SAMPLE_GUI_COMPONENTS_COUNT = 3;
 
-stct SSampleCheckBox {
-	::llc::cid_t		IdControl	= ::llc::CID_INVALID;
-	bool			Checked		= false;
-};
-
-stct SSampleSlider {
-	::llc::cid_t		IdRoot		= ::llc::CID_INVALID;
-	::llc::cid_t		IdThumb		= ::llc::CID_INVALID;
-	::llc::minmaxs3_t	ValueLimits	= {0, 100};
-	::llc::s3_t		ValueCurrent	= 0;
-	::llc::s3_t		ValueStep	= 1;
-	::llc::s3_t		ValuePage	= 10;
-	bool			Vertical	= false;
-	::llc::astsc_t<64>	ValueText	= {};
-};
-
 stct SApplication {
 	::llc::SFramework	Framework;
 	::llc::SEngine		Engine			= {};
@@ -35,9 +19,9 @@ stct SApplication {
 	::llc::cid_t			ComponentsPanel	= ::llc::CID_INVALID;
 	::llc::cid_t			ControlEdit		= ::llc::CID_INVALID;
 	::llc::cid_t			ControlExit		= ::llc::CID_INVALID;
-	SSampleCheckBox		CheckBox			= {};
-	SSampleSlider		SliderHorizontal	= {};
-	SSampleSlider		SliderVertical		= {};
+	::llc::SCheckBox		CheckBox			= {};
+	::llc::SSlider		SliderHorizontal	= {};
+	::llc::SSlider		SliderVertical		= {};
 	::llc::SInputBox		InputBox			= {};
 	::llc::n2s1_t			InputBoxDragOrigin	= {};
 	bool					InputBoxDragging	= false;
@@ -45,10 +29,6 @@ stct SApplication {
 	::llc::acid			ControlsKeyboard	= {};
 	::llc::astatic<::llc::SViewport, SAMPLE_GUI_COMPONENTS_COUNT>
 						Viewports		= {};
-	::llc::astatic<::llc::n2s1_t, SAMPLE_GUI_COMPONENTS_COUNT>
-						UnfoldedSize		= {};
-	::llc::astatic<bool, SAMPLE_GUI_COMPONENTS_COUNT>
-						Folded			= {};
 	::llc::img8bgra		ClientImages[SAMPLE_GUI_COMPONENTS_COUNT] = {};
 	::llc::u2_t			FrameIndex		= 0;
 

@@ -104,51 +104,6 @@ sttc void sampleGUIControlThemeApply(::llc::SGUI & gui, ::llc::cid_t idControl, 
 		draw.Palettes[iState] = (::llc::s1_t)((theme % SAMPLE_GUI_THEME_COUNT) * ::llc::GUI_CONTROL_PALETTE_COUNT + iState);
 }
 
-sttc ::llc::err_t blitterDashboardDoubleClick(cnst ::llc::TQueueSystemEvent & events, bool & doubleClick) {
-	doubleClick = false;
-	for(::llc::u2_t iEvent = 0; iEvent < events.size(); ++iEvent) {
-		cnst ::llc::pobj<::llc::SEventSystem> & eventSystem = events[iEvent];
-		if(0 == eventSystem.get_ref() || eventSystem->Type != ::llc::EVENT_SYSTEM_Mouse)
-			continue;
-		::llc::SEView<::llc::EVENT_MOUSE> eventMouse = {};
-		if_fail_fe(eventSystem->ExtractChild(eventMouse));
-		if(eventMouse.Type != ::llc::EVENT_MOUSE_DoubleClick)
-			continue;
-		::llc::vcu0_t input = eventMouse.Data;
-		::llc::u0_t button = 0;
-		if_fail_fe(::llc::loadPOD(input, button));
-		if_true_fef(input.size(), "Unexpected mouse double-click payload tail:%u.", input.size());
-		if(0 == button)
-			doubleClick = true;
-	}
-	rtrn 0;
-}
-
-sttc bool blitterDashboardPressed(cnst SBlitterDashboard & app, cnst ::llc::SViewport & viewport) nxpt {
-	rtrn app.GUI.Controls.IsPressed(viewport.IdControl)
-		|| app.GUI.Controls.IsPressed(viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE])
-		|| app.GUI.Controls.IsPressed(viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET])
-		;
-}
-
-sttc ::llc::err_t blitterDashboardActivate(SBlitterDashboard & app, ::llc::u0_t iViewport) {
-	if_true_fe(iViewport >= app.Viewports.size());
-	cnst ::llc::cid_t idRoot = app.Viewports[iViewport].IdControl;
-	::llc::acid & desktopChildren = app.GUI.Controls.Children[app.Desktop];
-	if(0 == desktopChildren.size() || desktopChildren[desktopChildren.size() - 1] != idRoot) {
-		cnst ::llc::err_t iChild = desktopChildren.find(idRoot);
-		if(iChild >= 0)
-			if_fail_fe(desktopChildren.remove((::llc::u2_t)iChild));
-		if_fail_fe(desktopChildren.push_back(idRoot));
-	}
-	for(::llc::u0_t iOther = 0; iOther < app.Viewports.size(); ++iOther) {
-		cnst bool active = iOther == iViewport;
-		app.GUI.Controls.SetSelected(app.Viewports[iOther].IdControl, active);
-		app.GUI.Controls.SetSelected(app.Viewports[iOther].IdControls[::llc::VIEWPORT_CONTROL_TITLE], active);
-	}
-	rtrn 0;
-}
-
 sttc void blitterDashboardImageUpdate(::llc::img8bgra & image, ::llc::u0_t theme, ::llc::u2_t frameIndex) nxpt {
 	cnst ::llc::SColorBGRA tone = ::sampleGUIThemeColor(theme);
 	cnst ::llc::bgra background = ::sampleGUIShade(tone, 14);
@@ -169,38 +124,17 @@ sttc ::llc::err_t blitterDashboardCreate(SBlitterDashboard & app, ::llc::u0_t iV
 	::llc::SControlPlacement & root = app.GUI.Controls.Placement[viewport.IdControl];
 	root.Area = area;
 	root.Border = {3, 3, 3, 3};
-	root.Margin = {1, 1, 1, 1};
 	cnst ::llc::cid_t idTitle = viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE];
 	cnst ::llc::cid_t idClient = viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
 	app.GUI.Controls.Text[idTitle].Text = title;
 	app.GUI.Controls.Text[idTitle].FontSelected = 7;
 	app.GUI.Controls.Placement[idTitle].Border = {2, 2, 2, 2};
-	app.GUI.Controls.Placement[idClient].Area.Size = {(::llc::s1_t)(area.Size.x - 8), (::llc::s1_t)(area.Size.y - 32)};
 	app.GUI.Controls.Placement[idClient].Border = {1, 1, 1, 1};
 	::sampleGUIControlThemeApply(app.GUI, viewport.IdControl, iViewport);
 	for(::llc::u0_t iControl = 0; iControl < viewport.IdControls.size(); ++iControl)
 		::sampleGUIControlThemeApply(app.GUI, viewport.IdControls[iControl], iViewport);
 	for(::llc::u0_t iControl = 0; iControl < app.ViewportActions[iViewport].size(); ++iControl)
 		::sampleGUIControlThemeApply(app.GUI, app.ViewportActions[iViewport][iControl], iViewport);
-	app.UnfoldedSize[iViewport] = area.Size;
-	rtrn ::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl);
-}
-
-sttc ::llc::err_t blitterDashboardFold(SBlitterDashboard & app, ::llc::u0_t iViewport) {
-	if_true_fe(iViewport >= app.Viewports.size());
-	::llc::SViewport & viewport = app.Viewports[iViewport];
-	::llc::SControlPlacement & root = app.GUI.Controls.Placement[viewport.IdControl];
-	cnst ::llc::cid_t idClient = viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	if(app.Folded[iViewport]) {
-		root.Area.Size = app.UnfoldedSize[iViewport];
-		app.GUI.Controls.SetHidden(idClient, false);
-	}
-	else {
-		app.UnfoldedSize[iViewport] = root.Area.Size;
-		root.Area.Size.y = 30;
-		app.GUI.Controls.SetHidden(idClient, true);
-	}
-	app.Folded[iViewport] = false == app.Folded[iViewport];
 	rtrn ::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl);
 }
 
@@ -685,35 +619,12 @@ sttc ::llc::err_t desktopFileWindowCheck(SBlitterDashboard & app) {
 	if(app.GUI.Controls.IsAction(app.Exit))
 		rtrn ::llc::APPLICATION_STATE_EXIT;
 	if_fail_fe(::blitterDashboardPerformanceUpdate(app, secondsLastFrame));
-	bool doubleClick = false;
-	if_fail_fe(::blitterDashboardDoubleClick(app.Window.EventQueue, doubleClick));
-	::llc::u2_t hoveredViewport = app.Viewports.size();
 	for(::llc::u0_t iViewport = 0; iViewport < app.Viewports.size(); ++iViewport) {
 		::llc::SViewport & viewport = app.Viewports[iViewport];
-		cnst ::llc::cid_t idTitle = viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE];
 		cnst ::llc::cid_t idClose = viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE];
-		cnst ::llc::cid_t idResize = viewport.IdControls[::llc::VIEWPORT_CONTROL_RESIZE_BOTTOM_RIGHT];
-		if(::blitterDashboardPressed(app, viewport))
-			if_fail_fe(::blitterDashboardActivate(app, iViewport));
 		if(app.GUI.Controls.IsAction(idClose))
 			app.GUI.Controls.SetHidden(viewport.IdControl, true);
-		if(app.GUI.Controls.IsPressed(idTitle) && (app.Window.Input->MouseCurrent.Deltas.x || app.Window.Input->MouseCurrent.Deltas.y)) {
-			cnst ::llc::n2s1_t delta = {(::llc::s1_t)app.Window.Input->MouseCurrent.Deltas.x, (::llc::s1_t)app.Window.Input->MouseCurrent.Deltas.y};
-			app.GUI.Controls.Placement[viewport.IdControl].Area.Offset += delta;
-			if_fail_fe(::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl));
-		}
-		if(app.GUI.Controls.IsPressed(idResize) && (app.Window.Input->MouseCurrent.Deltas.x || app.Window.Input->MouseCurrent.Deltas.y)) {
-			cnst ::llc::n2s1_t delta = {(::llc::s1_t)app.Window.Input->MouseCurrent.Deltas.x, (::llc::s1_t)app.Window.Input->MouseCurrent.Deltas.y};
-			app.GUI.Controls.Placement[viewport.IdControl].Area.Size += delta;
-			app.GUI.Controls.Placement[viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET]].Area.Size += delta;
-			app.UnfoldedSize[iViewport] = app.GUI.Controls.Placement[viewport.IdControl].Area.Size;
-			if_fail_fe(::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl));
-		}
-		if(app.GUI.Controls.IsHovered(idTitle))
-			hoveredViewport = iViewport;
 	}
-	if(doubleClick && hoveredViewport < app.Viewports.size())
-		if_fail_fe(::blitterDashboardFold(app, (::llc::u0_t)hoveredViewport));
 	cnst ::llc::s2_t wheel = app.Window.Input->MouseCurrent.Deltas.z;
 	if(wheel) {
 		cnst ::llc::cid_t idFolder = app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
