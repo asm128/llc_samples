@@ -169,12 +169,12 @@ sttc ::llc::err_t lnnFolderRowsRefresh(SApplication & app) {
 		gui.Controls.SetHidden(check, app.FolderMode != LNN_FOLDER_MODE_OPEN || !visible || !iRow || folder);
 		gui.Controls.SetSelected(row, selected);
 		gui.Controls.SetSelected(check, selected);
-		if_fail_fe(::llc::controlTextSet(gui, check, selected ? ::llc::vcst_t{"X"} : ::llc::vcst_t{}));
+		if_fail_fe(::llc::controlTextSet(gui.Controls, check, selected ? ::llc::vcst_t{"X"} : ::llc::vcst_t{}));
 		if(!visible)
 			rtrn 0;
 		::llc::vcst_t label = iRow ? app.FolderEntries.Name[iEntry] : ::llc::vcst_t{".."};
 		if_fail_fe(label.slice(label, 0, ::llc::min(label.size(), (::llc::u2_t)48)));
-		rtrn ::llc::controlTextSet(gui, row, ::llc::label{label});
+		rtrn ::llc::controlTextSet(gui.Controls, row, ::llc::label{label});
 	});
 }
 
@@ -186,7 +186,7 @@ sttc ::llc::err_t lnnFolderOpen(SApplication & app, ::llc::vcst_t path) {
 	if_fail_fe(app.FolderSelection.resize(app.FolderEntries.Name.size()));
 	app.FolderSelection.fill(0);
 	app.FolderOffset = 0;
-	if_fail_fe(::llc::controlTextSet(*app.Framework.GUI, app.Folder.IdControls[::llc::VIEWPORT_CONTROL_TITLE], ::llc::label{app.FolderPath}));
+	if_fail_fe(::llc::controlTextSet(app.Framework.GUI->Controls, app.Folder.IdControls[::llc::VIEWPORT_CONTROL_TITLE], ::llc::label{app.FolderPath}));
 	rtrn ::lnnFolderRowsRefresh(app);
 }
 
@@ -195,7 +195,8 @@ sttc ::llc::err_t lnnStateOpen(SApplication & app, ::llc::vcst_t path) {
 	cnst ::llc::err_t existing = app.StateFiles.find([&](cnst ::llc::pobj<SNeuralStateFile> & state) { rtrn state->Path == path; });
 	if(existing >= 0) {
 		gui.Controls.SetHidden(app.StateViewports[existing].IdControl, false);
-		rtrn ::llc::viewportActivate(gui, app.Desktop, app.StateViewports, (::llc::u0_t)existing);
+		if_fail_fe(::llc::controlToFront(gui.Controls, app.StateViewports[existing].IdControl));
+		rtrn ::llc::controlSelect(gui.Controls, app.StateViewports[existing].IdControl);
 	}
 	::llc::pobj<SNeuralStateFile> state = {};
 	if_null_fe(state.create());
@@ -218,16 +219,15 @@ sttc ::llc::err_t lnnStateOpen(SApplication & app, ::llc::vcst_t path) {
 	}
 	::llc::SViewport & viewport = app.StateViewports[iViewport];
 	if_fail_fe(::llc::viewportInitialize(gui, viewport));
-	if_fail_fe(::llc::controlSetParent(gui, viewport.IdControl, app.Desktop));
+	if_fail_fe(::llc::controlSetParent(gui.Controls, viewport.IdControl, app.Desktop));
 	::llc::SControlPlacement & placement = gui.Controls.Placement[viewport.IdControl];
 	cnst ::llc::u2_t column = (::llc::u2_t)iViewport % 3;
 	cnst ::llc::u2_t row = ((::llc::u2_t)iViewport / 3) % 3;
 	placement.Area = {{(::llc::s1_t)(32 + column * 360), (::llc::s1_t)(88 + row * 220)}, {340, 206}};
 	gui.Controls.Placement[viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET]].Area.Size = {336, 174};
-	viewport.UnfoldedSize = placement.Area.Size;
 	::llc::vcst_t filename = {};
 	if_fail_fe(::llc::pathFilename(path, filename));
-	if_fail_fe(::llc::controlTextSet(gui, viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE], ::llc::label{filename}));
+	if_fail_fe(::llc::controlTextSet(gui.Controls, viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE], ::llc::label{filename}));
 	cnst ::llc::cid_t client = viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
 	SNeuralStateFile & stored = *app.StateFiles[iState];
 	stored.Message = ::llc::controlCreateChild(gui, client);
@@ -239,9 +239,10 @@ sttc ::llc::err_t lnnStateOpen(SApplication & app, ::llc::vcst_t path) {
 		? ::llc::sprintf_s(message.Storage, "INDEX LEVEL %u\n%u ITEMS\n%u WORDS", stored.Index.Level, stored.Index.Items.size(), stored.Index.Words.size())
 		: ::llc::sprintf_s(message.Storage, "NEURAL STATE\n%u BYTES\nLAYER DECODER REQUIRES THE STATE CONTRACT", stored.Bytes.size());
 	if_fail_fe(messageLength);
-	if_fail_fe(::llc::controlTextSet(gui, stored.Message, ::llc::label{{message.Storage, (::llc::u2_t)messageLength}}));
-	if_fail_fe(::llc::controlMetricsInvalidate(gui, viewport.IdControl));
-	rtrn ::llc::viewportActivate(gui, app.Desktop, app.StateViewports, (::llc::u0_t)iViewport);
+	if_fail_fe(::llc::controlTextSet(gui.Controls, stored.Message, ::llc::label{{message.Storage, (::llc::u2_t)messageLength}}));
+	if_fail_fe(::llc::controlMetricsInvalidate(gui.Controls, viewport.IdControl));
+	if_fail_fe(::llc::controlToFront(gui.Controls, viewport.IdControl));
+	rtrn ::llc::controlSelect(gui.Controls, viewport.IdControl);
 }
 
 sttc ::llc::err_t lnnOpenSelected(SApplication & app) {
@@ -256,12 +257,12 @@ sttc ::llc::err_t lnnOpenSelected(SApplication & app) {
 		rtrn 0;
 	}));
 	if(!opened)
-		rtrn ::llc::controlTextSet(*app.Framework.GUI, app.Status, "Select one or more neural-state files.");
+		rtrn ::llc::controlTextSet(app.Framework.GUI->Controls, app.Status, "Select one or more neural-state files.");
 	app.Framework.GUI->Controls.SetHidden(app.Folder.IdControl, true);
 	::llc::astsc_t<96> status = {};
 	cnst ::llc::err_t statusLength = ::llc::sprintf_s(status.Storage, "Opened %u neural-state file%s.", opened, 1 == opened ? "" : "s");
 	if_fail_fe(statusLength);
-	rtrn ::llc::controlTextSet(*app.Framework.GUI, app.Status, ::llc::label{{status.Storage, (::llc::u2_t)statusLength}});
+	rtrn ::llc::controlTextSet(app.Framework.GUI->Controls, app.Status, ::llc::label{{status.Storage, (::llc::u2_t)statusLength}});
 }
 
 sttc ::llc::err_t lnnIndexPrompt(SApplication & app) {
@@ -272,27 +273,27 @@ sttc ::llc::err_t lnnIndexPrompt(SApplication & app) {
 	if_fail_fe(app.IndexName.Edit(gui, true));
 	gui.Controls.SetHidden(app.IndexName.VirtualKeyboard.IdRoot, true);
 	gui.Controls.SetHidden(app.IndexBuild, false);
-	if_fail_fe(::llc::controlToFront(gui, app.IndexName.IdRoot));
-	if_fail_fe(::llc::controlToFront(gui, app.IndexBuild));
-	rtrn ::llc::controlTextSet(gui, app.Status, "Enter a new .lli filename in the selected source folder, then press CREATE or Enter.");
+	if_fail_fe(::llc::controlToFront(gui.Controls, app.IndexName.IdRoot));
+	if_fail_fe(::llc::controlToFront(gui.Controls, app.IndexBuild));
+	rtrn ::llc::controlTextSet(gui.Controls, app.Status, "Enter a new .lli filename in the selected source folder, then press CREATE or Enter.");
 }
 
 sttc ::llc::err_t lnnIndexBuild(SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
 	::llc::vcst_t filename = {};
 	if(!app.IndexName.Text.size() || ::llc::failed(::llc::pathFilename(app.IndexName.Text, filename)) || filename != app.IndexName.Text || filename.size() < 5) {
-		if_fail_fe(::llc::controlTextSet(gui, app.Status, "Enter a filename ending in .lli; folder separators are not accepted here."));
+		if_fail_fe(::llc::controlTextSet(gui.Controls, app.Status, "Enter a filename ending in .lli; folder separators are not accepted here."));
 		rtrn 0;
 	}
 	::llc::vcst_t ending = {};
 	if_fail_fe(filename.slice(ending, filename.size() - 4));
 	if(ending != ".lli") {
-		if_fail_fe(::llc::controlTextSet(gui, app.Status, "The index filename must end in .lli."));
+		if_fail_fe(::llc::controlTextSet(gui.Controls, app.Status, "The index filename must end in .lli."));
 		rtrn 0;
 	}
 	::llc::string targetPath = {};
 	if_fail_fe(::llc::pathNameCompose(app.IndexSource, filename, targetPath));
-	if_fail_fe(::llc::controlTextSet(gui, app.Status, "Building index batches..."));
+	if_fail_fe(::llc::controlTextSet(gui.Controls, app.Status, "Building index batches..."));
 	cnst ::llc::err_t created = ::lnnIndexCreate(app, targetPath);
 	if(::llc::failed(created)) {
 		::llc::vcst_t currentName = app.IndexCurrentPath, lastName = "none";
@@ -300,9 +301,9 @@ sttc ::llc::err_t lnnIndexBuild(SApplication & app) {
 		if(app.IndexLastWritten.size())
 			(void)::llc::pathFilename(app.IndexLastWritten, lastName);
 		::llc::astsc_t<512> status = {};
-		cnst ::llc::err_t statusLength = ::llc::sprintf_s(status.Storage, "FAILED %s: %.*s; error %i. KEPT %u complete .lli file%s; last %.*s.", ::llc::get_value_label(app.IndexStage).begin(), LLC_VIEW_ARGS(currentName), created, app.IndexWrittenCount, 1 == app.IndexWrittenCount ? "" : "s", LLC_VIEW_ARGS(lastName));
+		cnst ::llc::err_t statusLength = ::llc::sprintf_s(status.Storage, "FAILED %s: %.*s; error %i. KEPT %u complete .lli file%s; last %.*s.", ::llc::get_value_name(app.IndexStage).begin(), LLC_VIEW_ARGS(currentName), created, app.IndexWrittenCount, 1 == app.IndexWrittenCount ? "" : "s", LLC_VIEW_ARGS(lastName));
 		if_fail_fe(statusLength);
-		if_fail_fe(::llc::controlTextSet(gui, app.Status, ::llc::label{{status.Storage, (::llc::u2_t)statusLength}}));
+		if_fail_fe(::llc::controlTextSet(gui.Controls, app.Status, ::llc::label{{status.Storage, (::llc::u2_t)statusLength}}));
 		rtrn 0;
 	}
 	if_fail_fe(app.IndexName.Edit(gui, false));
@@ -311,16 +312,15 @@ sttc ::llc::err_t lnnIndexBuild(SApplication & app) {
 	::llc::astsc_t<256> status = {};
 	cnst ::llc::err_t statusLength = ::llc::sprintf_s(status.Storage, "Created %s: %u files -> %u leaf indices -> %u route indices -> root.", filename.begin(), app.IndexItemCount, app.IndexLeafCount, app.IndexRouteCount);
 	if_fail_fe(statusLength);
-	rtrn ::llc::controlTextSet(gui, app.Status, ::llc::label{{status.Storage, (::llc::u2_t)statusLength}});
+	rtrn ::llc::controlTextSet(gui.Controls, app.Status, ::llc::label{{status.Storage, (::llc::u2_t)statusLength}});
 }
 
 sttc ::llc::err_t lnnFolderSetup(SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
 	if_fail_fe(::llc::viewportInitialize(gui, app.Folder));
-	if_fail_fe(::llc::controlSetParent(gui, app.Folder.IdControl, app.Desktop));
+	if_fail_fe(::llc::controlSetParent(gui.Controls, app.Folder.IdControl, app.Desktop));
 	gui.Controls.Placement[app.Folder.IdControl].Area = {{24, 76}, {620, 570}};
 	gui.Controls.Placement[app.Folder.IdControls[::llc::VIEWPORT_CONTROL_TARGET]].Area.Size = {616, 538};
-	app.Folder.UnfoldedSize = gui.Controls.Placement[app.Folder.IdControl].Area.Size;
 	cnst ::llc::cid_t client = app.Folder.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
 	::llc::vcst_t labels[LNN_FOLDER_ROW_COUNT] = {};
 	::llc::SControlPlacement row = {};
@@ -341,12 +341,12 @@ sttc ::llc::err_t lnnFolderSetup(SApplication & app) {
 	gui.Controls.Placement[app.OpenSelected].Area = {{12, 10}, {180, 30}};
 	gui.Controls.Placement[app.OpenSelected].Align = ::llc::ALIGN_BOTTOM_RIGHT;
 	gui.Controls.Text[app.OpenSelected].Align = ::llc::ALIGN_CENTER;
-	if_fail_fe(::llc::controlTextSet(gui, app.OpenSelected, ::llc::get_value_label(app.FolderMode)));
+	if_fail_fe(::llc::controlTextSet(gui.Controls, app.OpenSelected, ::llc::get_value_name(app.FolderMode)));
 	::llc::string initialFolder = {};
 	if_fail_fe(::llc::pathAbsolute(".", initialFolder));
 	if_fail_fe(::lnnFolderOpen(app, initialFolder));
 	gui.Controls.SetHidden(app.Folder.IdControl, true);
-	rtrn ::llc::controlMetricsInvalidate(gui, app.Folder.IdControl);
+	rtrn ::llc::controlMetricsInvalidate(gui.Controls, app.Folder.IdControl);
 }
 
 sttc ::llc::err_t lnnSetup(SApplication & app) {
@@ -370,12 +370,12 @@ sttc ::llc::err_t lnnSetup(SApplication & app) {
 	gui.Controls.Placement[app.IndexBuild].Area = {{780, 78}, {160, 30}};
 	gui.Controls.Text[app.Open].Align = gui.Controls.Text[app.CreateIndex].Align = gui.Controls.Text[app.Exit].Align = gui.Controls.Text[app.IndexBuild].Align = ::llc::ALIGN_CENTER;
 	gui.Controls.Text[app.Status].Align = ::llc::ALIGN_CENTER_LEFT;
-	if_fail_fe(::llc::controlTextSet(gui, app.Open, "OPEN"));
-	if_fail_fe(::llc::controlTextSet(gui, app.CreateIndex, "CREATE INDEX"));
-	if_fail_fe(::llc::controlTextSet(gui, app.Exit, "EXIT"));
-	if_fail_fe(::llc::controlTextSet(gui, app.IndexBuild, "CREATE"));
+	if_fail_fe(::llc::controlTextSet(gui.Controls, app.Open, "OPEN"));
+	if_fail_fe(::llc::controlTextSet(gui.Controls, app.CreateIndex, "CREATE INDEX"));
+	if_fail_fe(::llc::controlTextSet(gui.Controls, app.Exit, "EXIT"));
+	if_fail_fe(::llc::controlTextSet(gui.Controls, app.IndexBuild, "CREATE"));
 	gui.Controls.SetHidden(app.IndexBuild, true);
-	if_fail_fe(::llc::controlTextSet(gui, app.Status, "Open neural-state files, or create a batched .lli hierarchy from a source folder."));
+	if_fail_fe(::llc::controlTextSet(gui.Controls, app.Status, "Open neural-state files, or create a batched .lli hierarchy from a source folder."));
 	if_fail_fe(::llc::inputBoxCreate(app.IndexName, gui, app.Desktop));
 	app.IndexName.MaxLength = 128;
 	gui.Controls.Placement[app.IndexName.IdRoot].Area = {{250, 78}, {510, 30}};
@@ -390,7 +390,6 @@ sttc ::llc::err_t lnnFolderUpdate(SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
 	if(gui.Controls.IsHidden(app.Folder.IdControl))
 		rtrn 0;
-	if_fail_fe(::llc::viewportUpdate(gui, *app.Framework.RootWindow.Input, app.Folder));
 	if(gui.Controls.IsAction(app.Folder.IdControls[::llc::VIEWPORT_CONTROL_CLOSE])) {
 		gui.Controls.SetHidden(app.Folder.IdControl, true);
 		rtrn 0;
@@ -437,12 +436,15 @@ sttc ::llc::err_t lnnFolderUpdate(SApplication & app) {
 
 sttc ::llc::err_t lnnStateViewportsUpdate(SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
-	if_fail_fe(app.StateViewports.enumerate([&](::llc::u2_t iViewport, ::llc::SViewport & viewport) -> ::llc::err_t {
-		if_fail_fe(::llc::viewportUpdate(gui, *app.Framework.RootWindow.Input, viewport));
+	if_fail_fe(app.StateViewports.enumerate([&](::llc::u2_t, ::llc::SViewport & viewport) -> ::llc::err_t {
+		if(gui.Controls.IsHidden(viewport.IdControl))
+			rtrn 0;
 		if(gui.Controls.IsAction(viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE]))
 			gui.Controls.SetHidden(viewport.IdControl, true);
-		if(::llc::viewportIsPressed(gui, viewport))
-			if_fail_fe(::llc::viewportActivate(gui, app.Desktop, app.StateViewports, (::llc::u0_t)iViewport));
+		if(gui.Controls.IsPressed(viewport.IdControl) || gui.Controls.IsPressed(viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE]) || gui.Controls.IsPressed(viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET])) {
+			if_fail_fe(::llc::controlToFront(gui.Controls, viewport.IdControl));
+			if_fail_fe(::llc::controlSelect(gui.Controls, viewport.IdControl));
+		}
 		rtrn 0;
 	}));
 	rtrn 0;
@@ -468,24 +470,24 @@ sttc ::llc::err_t lnnUpdate(SApplication & app) {
 		if_fail_fe(app.IndexName.Edit(gui, false));
 		gui.Controls.SetHidden(app.IndexBuild, true);
 		app.FolderMode = LNN_FOLDER_MODE_OPEN;
-		if_fail_fe(::llc::controlTextSet(gui, app.OpenSelected, ::llc::get_value_label(app.FolderMode)));
+		if_fail_fe(::llc::controlTextSet(gui.Controls, app.OpenSelected, ::llc::get_value_name(app.FolderMode)));
 		if_fail_fe(::lnnFolderRowsRefresh(app));
 		gui.Controls.SetHidden(app.Folder.IdControl, false);
-		if_fail_fe(::llc::controlToFront(gui, app.Folder.IdControl));
+		if_fail_fe(::llc::controlToFront(gui.Controls, app.Folder.IdControl));
 	}
 	if(gui.Controls.IsAction(app.CreateIndex)) {
 		if_fail_fe(app.IndexName.Edit(gui, false));
 		gui.Controls.SetHidden(app.IndexBuild, true);
 		app.FolderMode = LNN_FOLDER_MODE_INDEX;
-		if_fail_fe(::llc::controlTextSet(gui, app.OpenSelected, ::llc::get_value_label(app.FolderMode)));
+		if_fail_fe(::llc::controlTextSet(gui.Controls, app.OpenSelected, ::llc::get_value_name(app.FolderMode)));
 		if_fail_fe(::lnnFolderRowsRefresh(app));
 		gui.Controls.SetHidden(app.Folder.IdControl, false);
-		if_fail_fe(::llc::controlToFront(gui, app.Folder.IdControl));
-		if_fail_fe(::llc::controlTextSet(gui, app.Status, "Browse to the corpus folder, then select it for indexing."));
+		if_fail_fe(::llc::controlToFront(gui.Controls, app.Folder.IdControl));
+		if_fail_fe(::llc::controlTextSet(gui.Controls, app.Status, "Browse to the corpus folder, then select it for indexing."));
 	}
 	if(app.IndexName.Editing) {
 		::llc::acid processableControls = {};
-		if_fail_fe(::llc::guiGetProcessableControls(gui, processableControls));
+		if_fail_fe(::llc::controlActions(gui.Controls, processableControls));
 		cnst ::llc::err_t inputResult = app.IndexName.Update(gui, app.IndexName.VirtualKeyboard, app.Framework.RootWindow.EventQueue, processableControls);
 		if_fail_fe(inputResult);
 		if(INT_MAX == inputResult || gui.Controls.IsAction(app.IndexBuild))
