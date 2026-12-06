@@ -60,7 +60,7 @@ LLC_DEFINE_APPLICATION_ENTRY_POINT(::gme::SApplication, "Pablo - Tinkercad house
 	memset
 		( (void*)app.Scene.Renderer.VertexColors[app.Scene.Renderer.Nodes[app.IdModel].VertexColor].begin()
 		, 0xC0
-		, app.Scene.Renderer.VertexColors[app.Scene.Renderer.Nodes[app.IdModel].VertexColor].size() * sizeof(uint32_t)
+		, app.Scene.Renderer.VertexColors[app.Scene.Renderer.Nodes[app.IdModel].VertexColor].size() * sizeof(::llc::u2_t)
 		);
 	return 0;
 }
@@ -90,9 +90,9 @@ LLC_DEFINE_APPLICATION_ENTRY_POINT(::gme::SApplication, "Pablo - Tinkercad house
 	//::llc::STimer															timer;
 	::llc::pobj<::llc::rtbgra8d32>	target;
 	target->resize(app.Framework.RootWindow.Size, 0x00102030U, 0xFFFFFFFFU);
-	for(uint32_t y = 0; y < target->Color.View.metrics().y / 3; ++y)
-	for(uint32_t x = 0; x < target->Color.View.metrics().x / 3; ++x) {
-		//target->Color.View[y * 3][x * 3]									= uint32_t(::llc::noise1DBase(y * target->Color.View.metrics().x + x + app.Framework.FrameInfo.Microseconds.Total) + app.Framework.FrameInfo.Seconds.Total) | 0xFF000000;
+	for(::llc::u2_t y = 0; y < target->Color.View.metrics().y / 3; ++y)
+	for(::llc::u2_t x = 0; x < target->Color.View.metrics().x / 3; ++x) {
+		//target->Color.View[y * 3][x * 3]									= ::llc::u2_t(::llc::noise1DBase(y * target->Color.View.metrics().x + x + app.Framework.FrameInfo.Microseconds.Total) + app.Framework.FrameInfo.Seconds.Total) | 0xFF000000;
 	}
 
 	if_true_e(::llc::failed(::llc::nodeRendererDraw(app.Scene.Renderer, 0, target->Color.View, target->DepthStencil.View)));

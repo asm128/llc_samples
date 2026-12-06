@@ -68,8 +68,8 @@ static	::llc::err_t	processKeyboardEvent	(::SApplication & app, const ::llc::SEv
 static	::llc::err_t	processSystemEvent	(::SApplication & app, const ::llc::SEventSystem & sysEvent) { 
 	switch(sysEvent.Type) {
 	default: break;
-	case ::llc::SYSTEM_EVENT_Screen		: if_fail_fe(::llc::eventExtractAndHandle<::llc::EVENT_SCREEN  >(sysEvent, [&app](const ::llc::SScreenEventView & screenEvent) { return ::processScreenEvent  (app, screenEvent); })); break;
-	case ::llc::SYSTEM_EVENT_Keyboard	: if_fail_fe(::llc::eventExtractAndHandle<::llc::EVENT_KEYBOARD>(sysEvent, [&app](const ::llc::SEventView<::llc::EVENT_KEYBOARD> & screenEvent) { return ::processKeyboardEvent(app, screenEvent); })); break;
+	case ::llc::EVENT_SYSTEM_Screen		: if_fail_fe(::llc::eventExtractAndHandle<::llc::EVENT_SCREEN  >(sysEvent, [&app](const ::llc::SScreenEventView & screenEvent) { return ::processScreenEvent  (app, screenEvent); })); break;
+	case ::llc::EVENT_SYSTEM_Keyboard	: if_fail_fe(::llc::eventExtractAndHandle<::llc::EVENT_KEYBOARD>(sysEvent, [&app](const ::llc::SEventView<::llc::EVENT_KEYBOARD> & screenEvent) { return ::processKeyboardEvent(app, screenEvent); })); break;
 	}
 	return 0;
 }
@@ -181,7 +181,7 @@ bool ParseCommandLine( const sc_t *pchCmdLine, const sc_t **ppchServerAddress, c
 	if_true_e(::llc::failed(::llc::mainWindowCreate(mainWindow, framework.RuntimeValues.PlatformDetail, mainWindow.Input)));
 	if_fail_fe(mainWindow.EventQueue.for_each([&app](const ::llc::pobj<::llc::SEventSystem> & sysEvent) { return ::processSystemEvent(app, *sysEvent); }));
 
-	srand((uint32_t)time(0));
+	srand((::llc::u2_t)time(0));
 
 	::ghg::SGalaxyHellDrawCache	& drawCache			= app.GalaxyHellApp.Game.DrawCache;
 	::llc::resize(4096 * 1024, drawCache.PixelCoords, drawCache.PixelVertexWeights, drawCache.LightColorsModel, drawCache.LightColorsWorld, drawCache.LightPointsModel, drawCache.LightPointsWorld);
@@ -203,7 +203,7 @@ bool ParseCommandLine( const sc_t *pchCmdLine, const sc_t **ppchServerAddress, c
 	//joySetCapture(framework.RootWindow.PlatformDetail.WindowHandle, JOYSTICKID2, 10, 0);
 
 	framework.RootWindow.Input->JoystickCurrent.resize(4, {});
-	//for(uint32_t i = 0; i < 4; ++i) 
+	//for(::llc::u2_t i = 0; i < 4; ++i) 
 	//	app.GamePad.Resume();
 
 
@@ -239,7 +239,7 @@ bool ParseCommandLine( const sc_t *pchCmdLine, const sc_t **ppchServerAddress, c
 			app.GalaxyHellApp.RenderTargetPool.push_back(app.Framework.RootWindow.BackBuffer);
 			app.Framework.RootWindow.BackBuffer		= app.GalaxyHellApp.RenderTargetQueue[app.GalaxyHellApp.RenderTargetQueue.size() - 1];
 			app.GalaxyHellApp.RenderTargetQueue.pop_back();
-			for(uint32_t iRT = 0; iRT < app.GalaxyHellApp.RenderTargetQueue.size(); ++iRT) {
+			for(::llc::u2_t iRT = 0; iRT < app.GalaxyHellApp.RenderTargetQueue.size(); ++iRT) {
 				app.GalaxyHellApp.RenderTargetPool.push_back(app.GalaxyHellApp.RenderTargetQueue[iRT]);
 			}
 			app.GalaxyHellApp.RenderTargetQueue.clear();
@@ -278,7 +278,7 @@ bool ParseCommandLine( const sc_t *pchCmdLine, const sc_t **ppchServerAddress, c
 
 	if_true_vi(::llc::APPLICATION_STATE_EXIT, ::llc::APPLICATION_STATE_EXIT == ::llc::updateFramework(app.Framework));
 
-	//for(uint32_t i = 0; i < 4; ++i) {
+	//for(::llc::u2_t i = 0; i < 4; ++i) {
 	//	DirectX::GamePad::State padState = app.GamePad.GetState(i);
 	//	if(false == padState.IsConnected())
 	//		warning_printf("Pad %i not connected", i);

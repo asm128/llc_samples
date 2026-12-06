@@ -65,8 +65,8 @@ static	llc::err_t	processScreenEvent	(::SApplication & app, const ::llc::SEventV
 static	llc::err_t	processSystemEvent	(::SApplication & app, const ::llc::SEventSystem & sysEvent) { 
 	switch(sysEvent.Type) {
 	default: break;
-	case ::llc::SYSTEM_EVENT_Screen	: return ::llc::eventExtractAndHandle<::llc::EVENT_SCREEN		>(sysEvent, [&app](const ::llc::SEventView<::llc::EVENT_SCREEN		> & screenEvent) { return processScreenEvent(app, screenEvent); });
-	case ::llc::SYSTEM_EVENT_GUI	: return ::llc::eventExtractAndHandle<::llc::EVENT_GUI_CONTROL	>(sysEvent, [&app](const ::llc::SEventView<::llc::EVENT_GUI_CONTROL	> & screenEvent) { return processGUIEvent	(app.Client, *app.Framework.GUI, screenEvent); });
+	case ::llc::EVENT_SYSTEM_Screen	: return ::llc::eventExtractAndHandle<::llc::EVENT_SCREEN		>(sysEvent, [&app](const ::llc::SEventView<::llc::EVENT_SCREEN		> & screenEvent) { return processScreenEvent(app, screenEvent); });
+	case ::llc::EVENT_SYSTEM_GUI	: return ::llc::eventExtractAndHandle<::llc::EVENT_GUI_CONTROL	>(sysEvent, [&app](const ::llc::SEventView<::llc::EVENT_GUI_CONTROL	> & screenEvent) { return processGUIEvent	(app.Client, *app.Framework.GUI, screenEvent); });
 	}
 	return 0;
 }

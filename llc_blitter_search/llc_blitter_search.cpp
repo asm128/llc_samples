@@ -150,7 +150,7 @@ sttc void sampleGUIControlThemeApply(::llc::SGUI & gui, ::llc::cid_t idControl, 
 sttc ::llc::err_t sampleGUIViewportDoubleClick(cnst ::llc::TQueueSystemEvent & events, bool & doubleClick) {
 	doubleClick = false;
 	if_fail_fe(events.for_each([&doubleClick](cnst ::llc::pobj<::llc::SEventSystem> & eventSystem) -> ::llc::err_t {
-		if(0 == eventSystem.get_ref() || eventSystem->Type != ::llc::SYSTEM_EVENT_Mouse)
+		if(0 == eventSystem.get_ref() || eventSystem->Type != ::llc::EVENT_SYSTEM_Mouse)
 			rtrn 0;
 		::llc::SEView<::llc::EVENT_MOUSE> eventMouse = {};
 		if_fail_fe(eventSystem->ExtractChild(eventMouse));
@@ -1956,7 +1956,7 @@ sttc ::llc::err_t fileIndexSearchSharded(SFileSearchWork & work) {
 	if(chordCurrent || chordPrevious) {
 		::llc::view<::llc::pobj<::llc::SEventSystem>> frameEvents = app.Window.EventQueue;
 		if_fail_fe(frameEvents.for_each([&filteredEvents](cnst ::llc::pobj<::llc::SEventSystem> & event) -> ::llc::err_t {
-			rtrn event && event->Type == ::llc::SYSTEM_EVENT_Text ? 0 : filteredEvents.push_back(event);
+			rtrn event && event->Type == ::llc::EVENT_SYSTEM_Text ? 0 : filteredEvents.push_back(event);
 		}));
 		inputEvents = filteredEvents;
 	}

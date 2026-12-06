@@ -28,7 +28,7 @@ struct SApplication {
 
 	::ssg::SSiegeClient	SSiegeApp			= {};
 
-							SApplication	(::llc::SRuntimeValues & runtimeValues)	noexcept
+							SApplication	(::llc::SRuntimeValues & runtimeValues)	nxpt
 	: Framework(runtimeValues) { 
 		if(!Framework.GUI) 
 			Framework.GUI.create(); 
