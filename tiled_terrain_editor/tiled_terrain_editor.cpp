@@ -382,7 +382,7 @@ sttc ::llc::err_t guiSetup(::gme::SApplication & app) {
 }
 
 sttc ::llc::err_t processNetworkEvent(::gme::SApplication & app, cnst ::llc::SEventSystem & systemEvent) {
-	if(systemEvent.Type != ::llc::SYSTEM_EVENT_GUI)
+	if(systemEvent.Type != ::llc::EVENT_SYSTEM_GUI)
 		rtrn 0;
 	rtrn ::llc::eventExtractAndHandle<::llc::EVENT_GUI_CONTROL>(systemEvent, [&](cnst ::llc::SEventView<::llc::EVENT_GUI_CONTROL> & controlEvent) -> ::llc::err_t {
 		cnst ::llc::err_t clientResult = ::llc::processGUIEvent(app.Client, *app.Framework.GUI, controlEvent);

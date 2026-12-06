@@ -290,7 +290,7 @@ sttc ::llc::err_t sampleGUIComponentsDoubleClick(cnst ::llc::TQueueSystemEvent &
 	doubleClick = false;
 	for(::llc::u2_t iEvent = 0; iEvent < events.size(); ++iEvent) {
 		cnst ::llc::pobj<::llc::SEventSystem> & eventSystem = events[iEvent];
-		if(0 == eventSystem.get_ref() || eventSystem->Type != ::llc::SYSTEM_EVENT_Mouse)
+		if(0 == eventSystem.get_ref() || eventSystem->Type != ::llc::EVENT_SYSTEM_Mouse)
 			continue;
 		::llc::SEView<::llc::EVENT_MOUSE> eventMouse = {};
 		if_fail_fe(eventSystem->ExtractChild(eventMouse));
@@ -758,7 +758,7 @@ sttc ::llc::err_t consoleUpdate(SApplication & app) {
 sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSystem & sysEvent) {
 	switch(sysEvent.Type) {
 	default: break;
-	case ::llc::SYSTEM_EVENT_GUI: rtrn ::llc::eventExtractAndHandle<::llc::EVENT_GUI_CONTROL>(sysEvent, [&app](cnst ::llc::SEventView<::llc::EVENT_GUI_CONTROL> & screenEvent) { rtrn ::llc::processGUIEvent(app.Client, *app.Framework.GUI, screenEvent); });
+	case ::llc::EVENT_SYSTEM_GUI: rtrn ::llc::eventExtractAndHandle<::llc::EVENT_GUI_CONTROL>(sysEvent, [&app](cnst ::llc::SEventView<::llc::EVENT_GUI_CONTROL> & screenEvent) { rtrn ::llc::processGUIEvent(app.Client, *app.Framework.GUI, screenEvent); });
 	}
 	rtrn 0;
 }

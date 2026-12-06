@@ -178,7 +178,7 @@ sttc ::llc::err_t sampleGeometryGUIUpdate(SSampleGeometry & app, double secondsL
 
 	bool doubleClick = false;
 	for(cnst auto & event : app.Window.EventQueue) {
-		if(!event || event->Type != ::llc::SYSTEM_EVENT_Mouse)
+		if(!event || event->Type != ::llc::EVENT_SYSTEM_Mouse)
 			continue;
 		::llc::SEView<::llc::EVENT_MOUSE> mouse = {};
 		if_fail_fe(event->ExtractChild(mouse));

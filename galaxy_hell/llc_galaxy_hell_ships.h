@@ -104,16 +104,16 @@ namespace ghg
 			return 0;
 		}
 
-		inline	::llc::SBodyCenter&			GetShipPivot		(uint32_t indexShip)				{ return Engine.Integrator.Centers[EntitySystem.Entities[ShipCoreEntity[indexShip]].Body]; }
-		inline	const ::llc::SBodyCenter&	GetShipPivot		(uint32_t indexShip)		const	{ return Engine.Integrator.Centers[EntitySystem.Entities[ShipCoreEntity[indexShip]].Body]; }
+		inline	::llc::SBodyCenter&			GetShipPivot		(::llc::u2_t indexShip)				{ return Engine.Integrator.Centers[EntitySystem.Entities[ShipCoreEntity[indexShip]].Body]; }
+		inline	const ::llc::SBodyCenter&	GetShipPivot		(::llc::u2_t indexShip)		const	{ return Engine.Integrator.Centers[EntitySystem.Entities[ShipCoreEntity[indexShip]].Body]; }
 
-		inline	::llc::n3f2_t&				GetShipPosition		(uint32_t indexShip)				{ return GetShipPivot(indexShip).Position; }
-		inline	const ::llc::n3f2_t&			GetShipPosition		(uint32_t indexShip)		const	{ return GetShipPivot(indexShip).Position; }
+		inline	::llc::n3f2_t&				GetShipPosition		(::llc::u2_t indexShip)				{ return GetShipPivot(indexShip).Position; }
+		inline	const ::llc::n3f2_t&			GetShipPosition		(::llc::u2_t indexShip)		const	{ return GetShipPivot(indexShip).Position; }
 
-		::llc::err_t						GetShipPosition		(uint32_t iShip, ::llc::n3f2_t & output) const { output = GetShipPosition(iShip); return 0; }
+		::llc::err_t						GetShipPosition		(::llc::u2_t iShip, ::llc::n3f2_t & output) const { output = GetShipPosition(iShip); return 0; }
 		
-		::llc::SBodyCenter&					GetOrbiterTransform	(uint32_t iPart)		{ return Engine.Integrator.Centers[EntitySystem.Entities[ShipPartEntity[iPart] + 1].Body]; }
-		::llc::SBodyForces&					GetShipOrbiterForces(uint32_t iPart)		{ return Engine.Integrator.Forces [EntitySystem.Entities[ShipPartEntity[iPart] + 1].Body]; }
+		::llc::SBodyCenter&					GetOrbiterTransform	(::llc::u2_t iPart)		{ return Engine.Integrator.Centers[EntitySystem.Entities[ShipPartEntity[iPart] + 1].Body]; }
+		::llc::SBodyForces&					GetShipOrbiterForces(::llc::u2_t iPart)		{ return Engine.Integrator.Forces [EntitySystem.Entities[ShipPartEntity[iPart] + 1].Body]; }
 
 
 		::llc::err_t				Save				(::llc::au0_t & output)	const	{ 

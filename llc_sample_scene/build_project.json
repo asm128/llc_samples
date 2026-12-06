@@ -1,0 +1,35 @@
+{
+    "project_type":  "Application",
+    "depends":  [
+                    "llc",
+                    "llc_engine"
+                ],
+    "sources":  [
+                    "llc/llc/llc_component_scene_draw.cpp",
+                    "llc_samples/llc_sample_scene/application.cpp"
+                ],
+    "headers":  [
+                    "llc_samples/llc_sample_scene/application.h"
+                ],
+    "inputs":  [
+
+               ],
+    "defines":  [
+
+                ],
+    "include_dirs":  [
+                         "llc/llc",
+                         "llc/llc_engine"
+                     ],
+    "libraries":  [
+                      "d2d1",
+                      "d3d11",
+                      "dwrite",
+                      "dxgi",
+                      "gdi32",
+                      "ole32",
+                      "user32",
+                      "windowscodecs"
+                  ],
+    "interface":  "window"
+}

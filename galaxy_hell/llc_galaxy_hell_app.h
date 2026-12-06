@@ -8,7 +8,7 @@
 
 namespace ghg
 {
-	GDEFINE_ENUM_TYPE (UI_HOME, uint8_t);
+	GDEFINE_ENUM_TYPE (UI_HOME, ::llc::u0_t);
 	GDEFINE_ENUM_VALUE(UI_HOME, Continue		, 0);
 	GDEFINE_ENUM_VALUE(UI_HOME, Shop			, 1);
 	GDEFINE_ENUM_VALUE(UI_HOME, Save			, 2);
@@ -19,21 +19,21 @@ namespace ghg
 	GDEFINE_ENUM_VALUE(UI_HOME, Settings		, 7);
 	GDEFINE_ENUM_VALUE(UI_HOME, Exit			, 8);
 	
-	GDEFINE_ENUM_TYPE (UI_PROFILE, uint8_t);
+	GDEFINE_ENUM_TYPE (UI_PROFILE, ::llc::u0_t);
 	GDEFINE_ENUM_VALUE(UI_PROFILE, Name				, 0);
 	GDEFINE_ENUM_VALUE(UI_PROFILE, Score			, 1);
 
-	GDEFINE_ENUM_TYPE (UI_PLAY, uint8_t);
+	GDEFINE_ENUM_TYPE (UI_PLAY, ::llc::u0_t);
 	GDEFINE_ENUM_VALUE(UI_PLAY, Menu			, 0);
 	GDEFINE_ENUM_VALUE(UI_PLAY, Level			, 1);
 	GDEFINE_ENUM_VALUE(UI_PLAY, TimeReal		, 2);
 	GDEFINE_ENUM_VALUE(UI_PLAY, TimeStage		, 3);
 	
-	GDEFINE_ENUM_TYPE (UI_PILOT, uint8_t);
+	GDEFINE_ENUM_TYPE (UI_PILOT, ::llc::u0_t);
 	GDEFINE_ENUM_VALUE(UI_PILOT, Name				, 0);
 	GDEFINE_ENUM_VALUE(UI_PILOT, Score				, 1);
 	
-	GDEFINE_ENUM_TYPE (UI_PLAYER_SCORE, uint8_t);
+	GDEFINE_ENUM_TYPE (UI_PLAYER_SCORE, ::llc::u0_t);
 	GDEFINE_ENUM_VALUE(UI_PLAYER_SCORE, Score				, 0);
 	GDEFINE_ENUM_VALUE(UI_PLAYER_SCORE, Hits				, 1);
 	GDEFINE_ENUM_VALUE(UI_PLAYER_SCORE, Shots				, 2);
@@ -47,22 +47,22 @@ namespace ghg
 	//GDEFINE_ENUM_VALUE(UI_PLAYER_SCORE, TimeReal			,10);
 	//GDEFINE_ENUM_VALUE(UI_PLAYER_SCORE, TimeSim			,11);
 
-	GDEFINE_ENUM_TYPE (UI_LOAD, uint8_t	);
-	GDEFINE_ENUM_TYPE (UI_DESKTOP, uint8_t);
+	GDEFINE_ENUM_TYPE (UI_LOAD, ::llc::u0_t	);
+	GDEFINE_ENUM_TYPE (UI_DESKTOP, ::llc::u0_t);
 
-	GDEFINE_ENUM_TYPE (UI_SETTINGS, uint8_t);
+	GDEFINE_ENUM_TYPE (UI_SETTINGS, ::llc::u0_t);
 	GDEFINE_ENUM_VALUE(UI_SETTINGS, Back		, 0);
 	GDEFINE_ENUM_VALUE(UI_SETTINGS, Game		, 1);
 	GDEFINE_ENUM_VALUE(UI_SETTINGS, Graphics	, 2);
 	GDEFINE_ENUM_VALUE(UI_SETTINGS, Audio		, 3);
 
-	GDEFINE_ENUM_TYPE (UI_SHOP, uint8_t);
+	GDEFINE_ENUM_TYPE (UI_SHOP, ::llc::u0_t);
 	GDEFINE_ENUM_VALUE(UI_SHOP, Back			, 0);
 
-	GDEFINE_ENUM_TYPE (UI_WELCOME, uint8_t);
+	GDEFINE_ENUM_TYPE (UI_WELCOME, ::llc::u0_t);
 	GDEFINE_ENUM_VALUE(UI_WELCOME, Confirm		, 0);
 
-	GDEFINE_ENUM_TYPE (UI_CREDITS, uint8_t);
+	GDEFINE_ENUM_TYPE (UI_CREDITS, ::llc::u0_t);
 	GDEFINE_ENUM_VALUE(UI_CREDITS, Back			, 0);
 	GDEFINE_ENUM_VALUE(UI_CREDITS, __________	, 1);
 	GDEFINE_ENUM_VALUE(UI_CREDITS, Idea			, 2);
@@ -79,11 +79,11 @@ namespace ghg
 	GDEFINE_ENUM_VALUE(UI_CREDITS, ______		, 13);
 	GDEFINE_ENUM_VALUE(UI_CREDITS, Home			, 14);
 
-	GDEFINE_ENUM_TYPE(UI_BRIEF, uint8_t);
-	GDEFINE_ENUM_TYPE(UI_STAGE, uint8_t);
-	GDEFINE_ENUM_TYPE(UI_STATS, uint8_t);
-	GDEFINE_ENUM_TYPE(UI_STORE, uint8_t);
-	GDEFINE_ENUM_TYPE(UI_SCORE, uint8_t);
+	GDEFINE_ENUM_TYPE(UI_BRIEF, ::llc::u0_t);
+	GDEFINE_ENUM_TYPE(UI_STAGE, ::llc::u0_t);
+	GDEFINE_ENUM_TYPE(UI_STATS, ::llc::u0_t);
+	GDEFINE_ENUM_TYPE(UI_STORE, ::llc::u0_t);
+	GDEFINE_ENUM_TYPE(UI_SCORE, ::llc::u0_t);
 
 	struct SUIRadialGauge {
 		::llc::apod<::llc::n3f2_t>		Vertices				= {};
@@ -97,8 +97,8 @@ namespace ghg
 		stxp	::llc::rgbaf			COLOR_MAX_DEFAULT		= ::llc::RED;
 		stxp	::llc::rgbaf			COLOR_BKG_DEFAULT		= ::llc::BROWN * .5 + ::llc::DARKBLUE * .5;
 		
-		inline	int16_t					SetValue				(float weight)							noexcept	{ return CurrentValue = int16_t(weight * MaxValue); }
-				int16_t					SetValue				(float currentValue, uint32_t maxValue)	noexcept	{ return SetValue(currentValue / maxValue); }
+		inline	int16_t					SetValue				(float weight)							nxpt	{ return CurrentValue = int16_t(weight * MaxValue); }
+				int16_t					SetValue				(float currentValue, ::llc::u2_t maxValue)	nxpt	{ return SetValue(currentValue / maxValue); }
 	};
 
 			::llc::err_t			gaugeBuildRadial		(::ghg::SUIRadialGauge & gauge, const ::llc::circlef2_t & gaugeMetrics, int16_t resolution, int16_t width);
@@ -121,7 +121,7 @@ namespace ghg
 	};
 
 
-	GDEFINE_ENUM_TYPE (SHIP_CONTROLLER, uint16_t);
+	GDEFINE_ENUM_TYPE (SHIP_CONTROLLER, ::llc::u1_t);
 	GDEFINE_ENUM_VALUE(SHIP_CONTROLLER, Forward	, 0x01);
 	GDEFINE_ENUM_VALUE(SHIP_CONTROLLER, Back	, 0x02);
 	GDEFINE_ENUM_VALUE(SHIP_CONTROLLER, Left	, 0x03);
@@ -187,7 +187,7 @@ namespace ghg
 
 
 #pragma pack(push, 1)
-	GDEFINE_ENUM_TYPE (PLAYER_TYPE, uint8_t);
+	GDEFINE_ENUM_TYPE (PLAYER_TYPE, ::llc::u0_t);
 	GDEFINE_ENUM_VALUE(PLAYER_TYPE, Human	, 0);
 	GDEFINE_ENUM_VALUE(PLAYER_TYPE, AI		, 1);
 	GDEFINE_ENUM_VALUE(PLAYER_TYPE, Network	, 2);
@@ -240,8 +240,8 @@ namespace ghg
 			if_fail_fe(::llc::savePOD(output, State));
 			if_fail_fe(::llc::saveView(output, Weapons));
 			if_fail_fe(::llc::saveView(output, Orbiters));
-			if_fail_fe(output.append(::llc::vcu0_t{(const uint8_t*)&Ships.size(), 4}));
-			for(uint32_t iShip = 0; iShip < Ships.size(); ++iShip) {
+			if_fail_fe(output.append(::llc::vcu0_t{(const ::llc::u0_t*)&Ships.size(), 4}));
+			for(::llc::u2_t iShip = 0; iShip < Ships.size(); ++iShip) {
 				if_fail_fef(Ships[iShip].Save(output), "iShip: %u", iShip);
 			}
 			return 0;
@@ -252,9 +252,9 @@ namespace ghg
 			if_fail_fe(::llc::loadPOD		(input, State	));
 			if_fail_fe(::llc::loadView	(input, Weapons	));
 			if_fail_fe(::llc::loadView	(input, Orbiters));
-			if_fail_fe(Ships.resize(*(uint32_t*)input.begin()));
-			input							= {input.begin() + sizeof(uint32_t), input.size() - 4};
-			for(uint32_t iShip = 0; iShip < Ships.size(); ++iShip) {
+			if_fail_fe(Ships.resize(*(::llc::u2_t*)input.begin()));
+			input							= {input.begin() + sizeof(::llc::u2_t), input.size() - 4};
+			for(::llc::u2_t iShip = 0; iShip < Ships.size(); ++iShip) {
 				if_fail_fef(Ships[iShip].Load(input), "iShip: %u", iShip);
 			}
 			return 0;
@@ -272,7 +272,7 @@ namespace ghg
 
 	enum SAVE_MODE { SAVE_MODE_AUTO, SAVE_MODE_QUICK, SAVE_MODE_STAGE, SAVE_MODE_USER };
 
-	GDEFINE_ENUM_TYPE(APP_STATE, uint8_t);
+	GDEFINE_ENUM_TYPE(APP_STATE, ::llc::u0_t);
 	GDEFINE_ENUM_VALUE(APP_STATE, Init		,  0);
 	GDEFINE_ENUM_VALUE(APP_STATE, Welcome	,  1);
 	GDEFINE_ENUM_VALUE(APP_STATE, Home		,  2);
@@ -310,7 +310,7 @@ namespace ghg
 
 		::llc::SDialog						DialogDesktop				= {};
 		::llc::aobj<::ghg::SPlayer>			Players						= {};
-		::llc::pnco<::llc::SDialogTuner<uint8_t>>	TunerPlayerCount;
+		::llc::pnco<::llc::SDialogTuner<::llc::u0_t>>	TunerPlayerCount;
 		::llc::acid							DesktopControls			= {}; 	
 
 		::ghg::SGalaxyHell						Game;
@@ -341,7 +341,7 @@ namespace ghg
 		::llc::err_t					Save						(SAVE_MODE autosaveMode)				{
 			sc_t								fileName[4096]				= {};
 			::llc::au0_t							b64PlayerName				= {};
-			for(uint32_t iPlayer = 0; iPlayer < Players.size(); ++iPlayer) {
+			for(::llc::u2_t iPlayer = 0; iPlayer < Players.size(); ++iPlayer) {
 				b64PlayerName.clear();
 				const ::ghg::SPlayer				& player					= Players[iPlayer];
 				::llc::base64Encode(player.Name, b64PlayerName);

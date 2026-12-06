@@ -42,7 +42,7 @@ LLC_USING_TYPEINT();
 
 static	::llc::err_t	shipCreate				(::ghg::SShipManager & shipState, int32_t teamId, int32_t iGeometry, int32_t iImage)	{
 	::ghg::SShipScene			& scene					= shipState.Scene;
-	const uint32_t				countParts				= 6;
+	const ::llc::u2_t				countParts				= 6;
 
 	::llc::SSpaceshipCore		ship					= {};
 	//shipState.Engine.CreateSphere();
@@ -66,7 +66,7 @@ static	::llc::err_t	shipCreate				(::ghg::SShipManager & shipState, int32_t team
 
 	//ship.Parts.reserve(countParts);
 	::ghg::SGHEntity			entityOrbit				= {};
-	for(uint32_t iPart = 0; iPart < countParts; ++iPart) {	// Create child parts
+	for(::llc::u2_t iPart = 0; iPart < countParts; ++iPart) {	// Create child parts
 		::ghg::SGHEntity			entityPart				= {-1};
 		entityOrbit.Parent		= iEntityMain;
 		entityOrbit.Geometry	= -1;
@@ -98,7 +98,7 @@ static	::llc::err_t	shipCreate				(::ghg::SShipManager & shipState, int32_t team
 
 		::llc::SSpaceshipOrbiter				shipPart				= {};
 		shipState.ShipPartEntity.push_back(entityPart.Parent);
-		shipState.SpaceshipManager.ShipParts[indexShip].push_back((uint16_t)shipState.SpaceshipManager.Orbiters.push_back(shipPart));
+		shipState.SpaceshipManager.ShipParts[indexShip].push_back((::llc::u1_t)shipState.SpaceshipManager.Orbiters.push_back(shipPart));
 		shipState.SpaceshipManager.ShipOrbiterActionQueue.push_back({});
 
 		::llc::au2_t					& parentEntityChildren	= shipState.EntitySystem.EntityChildren[iEntityMain];
@@ -216,19 +216,19 @@ static	::llc::err_t	modelsSetupOld			(::ghg::SShipScene & scene)			{
 	{
 
 		::llc::apod<::llc::rgbaf>	baseColors;
-		for(uint32_t i = 0; i < 4096; ++i)
+		for(::llc::u2_t i = 0; i < 4096; ++i)
 			baseColors.push_back({(float)::llc::noiseNormal1D(rand()), (float)::llc::noiseNormal1D(rand()), (float)::llc::noiseNormal1D(rand()), 1});
 
 		scene.Image.resize(256);
-		for(uint32_t iImage = 0; iImage < scene.Image.size(); ++iImage) {
+		for(::llc::u2_t iImage = 0; iImage < scene.Image.size(); ++iImage) {
 			::llc::img<::llc::bgra>		& image					= scene.Image[iImage];
 			if(image.Texels.size())
 				continue;
 			image.resize(::llc::n2u2_t{32, 5});
-			for(uint32_t y = 0; y < image.metrics().y; ++y) {// Generate noise color for planet texture
+			for(::llc::u2_t y = 0; y < image.metrics().y; ++y) {// Generate noise color for planet texture
 				bool						xAffect					= (y % 2);
 				::llc::rgbaf				lineColor				= baseColors[(iImage + (rand() % 4)) % (baseColors.size() - 4)];
-				for(uint32_t x = 0; x < image.metrics().x; ++x) {
+				for(::llc::u2_t x = 0; x < image.metrics().x; ++x) {
 					image.Texels[y * image.metrics().x + x]				= (lineColor * (xAffect ? ::llc::max(.25, ::llc::sin(x * (1.0 / image.metrics().x * ::llc::math_pi))) : 1)).Clamp();
 				}
 			}
@@ -239,25 +239,25 @@ static	::llc::err_t	modelsSetupOld			(::ghg::SShipScene & scene)			{
 
 static	::llc::err_t	shipNodeCreateRoot	(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) {
 	llc::SMeshManager			& meshes			= graphics.Meshes;
-	const uint32_t				rootNode			= (uint32_t)nodes.Create();
-	nodes[rootNode].Mesh	= (uint32_t)meshes.Create();
+	const ::llc::u2_t				rootNode			= (::llc::u2_t)nodes.Create();
+	nodes[rootNode].Mesh	= (::llc::u2_t)meshes.Create();
 	meshes[nodes[rootNode].Mesh]->ConstantBuffers.clear();
 	meshes[nodes[rootNode].Mesh]->Desc.Type			= ::llc::GEOMETRY_TYPE_Triangle;
 	meshes[nodes[rootNode].Mesh]->Desc.Mode			= ::llc::MESH_MODE_List;
 	return rootNode;
 }
 
-static	::llc::err_t	shipNodeBuildEngine			(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) { const uint32_t rootNode = (uint32_t)shipNodeCreateRoot(nodes, graphics); return rootNode; }
-static	::llc::err_t	shipNodeBuildWafer			(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) { const uint32_t rootNode = (uint32_t)shipNodeCreateRoot(nodes, graphics); return rootNode; }
-static	::llc::err_t	shipNodeBuildWaferShotgun	(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) { const uint32_t rootNode = (uint32_t)shipNodeCreateRoot(nodes, graphics); return rootNode; }
-static	::llc::err_t	shipNodeBuildGun			(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) { const uint32_t rootNode = (uint32_t)shipNodeCreateRoot(nodes, graphics); return rootNode; }
-static	::llc::err_t	shipNodeBuildShotgun		(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) { const uint32_t rootNode = (uint32_t)shipNodeCreateRoot(nodes, graphics); return rootNode; }
-static	::llc::err_t	shipNodeBuildCannon			(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) { const uint32_t rootNode = (uint32_t)shipNodeCreateRoot(nodes, graphics); return rootNode; }
-static	::llc::err_t	shipNodeBuildCannonball		(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) { const uint32_t rootNode = (uint32_t)shipNodeCreateRoot(nodes, graphics); return rootNode; }
-static	::llc::err_t	shipNodeBuildRocket			(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) { const uint32_t rootNode = (uint32_t)shipNodeCreateRoot(nodes, graphics); return rootNode; }
-static	::llc::err_t	shipNodeBuildMissile		(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) { const uint32_t rootNode = (uint32_t)shipNodeCreateRoot(nodes, graphics); return rootNode; }
-static	::llc::err_t	shipNodeBuildBullet			(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) { const uint32_t rootNode = (uint32_t)shipNodeCreateRoot(nodes, graphics); return rootNode; }
-static	::llc::err_t	shipNodeBuildShred			(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) { const uint32_t rootNode = (uint32_t)shipNodeCreateRoot(nodes, graphics); return rootNode; }
+static	::llc::err_t	shipNodeBuildEngine			(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) { const ::llc::u2_t rootNode = (::llc::u2_t)shipNodeCreateRoot(nodes, graphics); return rootNode; }
+static	::llc::err_t	shipNodeBuildWafer			(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) { const ::llc::u2_t rootNode = (::llc::u2_t)shipNodeCreateRoot(nodes, graphics); return rootNode; }
+static	::llc::err_t	shipNodeBuildWaferShotgun	(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) { const ::llc::u2_t rootNode = (::llc::u2_t)shipNodeCreateRoot(nodes, graphics); return rootNode; }
+static	::llc::err_t	shipNodeBuildGun			(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) { const ::llc::u2_t rootNode = (::llc::u2_t)shipNodeCreateRoot(nodes, graphics); return rootNode; }
+static	::llc::err_t	shipNodeBuildShotgun		(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) { const ::llc::u2_t rootNode = (::llc::u2_t)shipNodeCreateRoot(nodes, graphics); return rootNode; }
+static	::llc::err_t	shipNodeBuildCannon			(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) { const ::llc::u2_t rootNode = (::llc::u2_t)shipNodeCreateRoot(nodes, graphics); return rootNode; }
+static	::llc::err_t	shipNodeBuildCannonball		(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) { const ::llc::u2_t rootNode = (::llc::u2_t)shipNodeCreateRoot(nodes, graphics); return rootNode; }
+static	::llc::err_t	shipNodeBuildRocket			(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) { const ::llc::u2_t rootNode = (::llc::u2_t)shipNodeCreateRoot(nodes, graphics); return rootNode; }
+static	::llc::err_t	shipNodeBuildMissile		(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) { const ::llc::u2_t rootNode = (::llc::u2_t)shipNodeCreateRoot(nodes, graphics); return rootNode; }
+static	::llc::err_t	shipNodeBuildBullet			(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) { const ::llc::u2_t rootNode = (::llc::u2_t)shipNodeCreateRoot(nodes, graphics); return rootNode; }
+static	::llc::err_t	shipNodeBuildShred			(::llc::SRenderNodeManager & nodes, ::llc::SEngineGraphics & graphics) { const ::llc::u2_t rootNode = (::llc::u2_t)shipNodeCreateRoot(nodes, graphics); return rootNode; }
 
 static	::llc::err_t	modelsSetup			(::llc::SEngine & engine)			{
 	llc::pobj<llc::SEngineScene>	scene			= engine.Scene;
@@ -299,7 +299,7 @@ static	::llc::err_t	modelsSetup			(::llc::SEngine & engine)			{
 
 
 ::llc::err_t			ghg::stageSetup			(::ghg::SGalaxyHell & solarSystem)	{	// Set up enemy ships
-	stxp	uint32_t			partHealth				= 100;
+	stxp	::llc::u2_t			partHealth				= 100;
 
 	solarSystem.PlayState.TimeStage		= 0;
 	solarSystem.PlayState.TimeRealStage	= 0;
@@ -320,14 +320,14 @@ static	::llc::err_t	modelsSetup			(::llc::SEngine & engine)			{
 #pragma pack(push, 1)
 	struct SShipOrbiterSetup {
 		::llc::SHIP_PART_TYPE	Type			;
-		uint32_t				MaxHealth		;
+		::llc::u2_t				MaxHealth		;
 		::llc::WEAPON_TYPE		Weapon			;
 		double					MaxDelay		;
 		double					Stability		;
 		::llc::WEAPON_LOAD		Munition		;
 		float					Speed			;
 		int32_t					Damage			;
-		uint8_t					ParticleCount	;
+		::llc::u0_t					ParticleCount	;
 		double					Cooldown		;
 		double					OverheatPerShot	;
 		double					ShotLifetime	;
@@ -378,7 +378,7 @@ static	::llc::err_t	modelsSetup			(::llc::SEngine & engine)			{
 			solarSystem.PlayState.GlobalState.CameraSwitchDelay	= 0;
 			solarSystem.ShipState.Scene.Global.CameraReset();
 
-			for(uint32_t iPlayer = 0; iPlayer < solarSystem.PlayState.Constants.Players; ++iPlayer) {
+			for(::llc::u2_t iPlayer = 0; iPlayer < solarSystem.PlayState.Constants.Players; ++iPlayer) {
 				const int32_t				indexShip			= ::shipCreate(solarSystem.ShipState, 0, 0, iPlayer);
 				::llc::SBodyCenter			& shipPivot			= solarSystem.ShipState.GetShipPivot(indexShip);
 				shipPivot.Orientation.MakeFromEuler({0, 0, (float)(-::llc::math_pi_2)});
@@ -394,7 +394,7 @@ static	::llc::err_t	modelsSetup			(::llc::SEngine & engine)			{
 			shipPivot.Position		= {5.0f + 5 * solarSystem.ShipState.SpaceshipManager.ShipCores.size()};
 
 			::llc::au1_t					& enemyShipOrbiters		= solarSystem.ShipState.SpaceshipManager.ShipParts[indexShip];
-			for(uint32_t iPart = 0; iPart < enemyShipOrbiters.size(); ++iPart) {
+			for(::llc::u2_t iPart = 0; iPart < enemyShipOrbiters.size(); ++iPart) {
 				solarSystem.ShipState.Engine.Integrator.Forces[solarSystem.ShipState.EntitySystem.Entities[solarSystem.ShipState.ShipPartEntity[enemyShipOrbiters[iPart]]].Body].Rotation.y *= float(1 + indexShip * .35);
 			}
 		}
@@ -402,19 +402,19 @@ static	::llc::err_t	modelsSetup			(::llc::SEngine & engine)			{
 
 		cxpr int32_t				DEFAULT_NITRO					= 1;
 		// set up weapons
-		for(uint32_t iShip = 0; iShip < solarSystem.ShipState.SpaceshipManager.ShipCores.size(); ++iShip) {
+		for(::llc::u2_t iShip = 0; iShip < solarSystem.ShipState.SpaceshipManager.ShipCores.size(); ++iShip) {
 			::llc::SSpaceshipCore		& ship							= solarSystem.ShipState.SpaceshipManager.ShipCores[iShip];
 			::llc::au1_t					& shipParts						= solarSystem.ShipState.SpaceshipManager.ShipParts[iShip];
 			ship.Health				= 0;
 			ship.Nitro				= {DEFAULT_NITRO, DEFAULT_NITRO};
 
-			for(uint32_t iPart = 0; iPart < shipParts.size(); ++iPart) {
+			for(::llc::u2_t iPart = 0; iPart < shipParts.size(); ++iPart) {
 				::llc::SSpaceshipOrbiter			& shipPart						= solarSystem.ShipState.SpaceshipManager.Orbiters[shipParts[iPart]];
 				//ship.Team			= iShip ? 1 : 0;
 				int32_t					weapon							= 0;
 				if(0 == ship.Team) {
-					uint32_t				minWeapon						= solarSystem.PlayState.GlobalState.Stage / 4;
-					uint32_t				maxWeapon						= ::llc::min(solarSystem.PlayState.GlobalState.Stage, ::llc::size(weaponDefinitions) - 1);
+					::llc::u2_t				minWeapon						= solarSystem.PlayState.GlobalState.Stage / 4;
+					::llc::u2_t				maxWeapon						= ::llc::min(solarSystem.PlayState.GlobalState.Stage, ::llc::size(weaponDefinitions) - 1);
 
 					weapon				= (int32_t)::llc::clamped(minWeapon + iPart, minWeapon, maxWeapon);
 					solarSystem.ShipState.SpaceshipManager.ShipOrbiterActionQueue[shipParts[0]]->push_back(::llc::SHIP_ACTION_Spawn);
@@ -457,9 +457,9 @@ static	::llc::err_t	modelsSetup			(::llc::SEngine & engine)			{
  				else if(shipPart.Type == ::llc::SHIP_PART_TYPE_Cannon		) { solarSystem.ShipState.EntitySystem.Entities[solarSystem.ShipState.ShipPartEntity[shipParts[iPart]] + 1].Geometry = ::llc::SHIP_GEOMETRY_Cannon;		}
  				else if(shipPart.Type == ::llc::SHIP_PART_TYPE_ShotgunWafer	) { solarSystem.ShipState.EntitySystem.Entities[solarSystem.ShipState.ShipPartEntity[shipParts[iPart]] + 1].Geometry = ::llc::SHIP_GEOMETRY_WaferShotgun;	}
 				ship.Health				+= shipPart.Health.Value;
-				const uint32_t				width		= ::llc::get_value_count<::llc::WEAPON_LOAD>();
-				const uint32_t				height		= ::llc::get_value_count<::llc::WEAPON_TYPE>();
-				const uint32_t				depth		= ::llc::get_value_count<::llc::SHIP_PART_TYPE>();
+				const ::llc::u2_t				width		= ::llc::get_value_count<::llc::WEAPON_LOAD>();
+				const ::llc::u2_t				height		= ::llc::get_value_count<::llc::WEAPON_TYPE>();
+				const ::llc::u2_t				depth		= ::llc::get_value_count<::llc::SHIP_PART_TYPE>();
 				solarSystem.ShipState.EntitySystem.Entities[solarSystem.ShipState.ShipPartEntity[shipParts[iPart]] + 1].Image	= iShip * width * height * depth + shipPart.Type * width * height + newWeapon.Type * width + newWeapon.Shot.Type;
 				solarSystem.ShipState.EntitySystem.Entities[solarSystem.ShipState.ShipPartEntity[shipParts[iPart]] + 1].Image	%= solarSystem.ShipState.Scene.Image.size();
 				solarSystem.ShipState.Engine.Integrator.Centers[solarSystem.ShipState.EntitySystem.Entities[solarSystem.ShipState.ShipPartEntity[shipParts[iPart]] + 1].Body].Orientation = {0, 0, 0, 1};

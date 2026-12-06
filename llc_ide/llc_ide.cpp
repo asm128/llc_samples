@@ -107,7 +107,7 @@ sttc ::llc::err_t sampleGUIViewportDoubleClick(cnst ::llc::TQueueSystemEvent & e
 	doubleClick = false;
 	for(::llc::u2_t iEvent = 0; iEvent < events.size(); ++iEvent) {
 		cnst ::llc::pobj<::llc::SEventSystem> & eventSystem = events[iEvent];
-		if(0 == eventSystem.get_ref() || eventSystem->Type != ::llc::SYSTEM_EVENT_Mouse)
+		if(0 == eventSystem.get_ref() || eventSystem->Type != ::llc::EVENT_SYSTEM_Mouse)
 			continue;
 		::llc::SEView<::llc::EVENT_MOUSE> eventMouse = {};
 		if_fail_fe(eventSystem->ExtractChild(eventMouse));
@@ -791,7 +791,7 @@ stct SApplication {
 	::llc::s2_t configNode = {};
 	if(app.Framework.JSONConfig.Reader.size()) {
 		if(0 <= (configNode = ::llc::jsonExpressionResolve("application.test_udp_client", app.Framework.JSONConfig.Reader, 0)))
-			if_fail_w(::llc::loadClientConfig(app.Framework.JSONConfig.Reader, configNode, app.Client.RemoteIp, app.Client.RemotePort));
+			if_fail_w(::llc::loadClientConfig(app.Framework.JSONConfig.Reader, configNode, app.Client.RemoteIp, app.Client.RemotePort, app.Client.Adapter));
 		if(0 <= (configNode = ::llc::jsonExpressionResolve("application.test_udp_server", app.Framework.JSONConfig.Reader, 0)))
 			if_fail_w(::llc::loadServerConfig(app.Framework.JSONConfig.Reader, configNode, app.Server.Port, app.Server.Adapter));
 	}
@@ -857,7 +857,7 @@ stct SApplication {
 		rtrn result;
 		::llc::SGUI & gui = *app.Framework.GUI;
 	if_fail_fe(gui.Controls.EventQueue.for_each([&app, &gui](cnst ::llc::pobj<::llc::SEventSystem> & event) {
-		if(event->Type == ::llc::SYSTEM_EVENT_GUI)
+		if(event->Type == ::llc::EVENT_SYSTEM_GUI)
 			if_fail_w(::llc::eventExtractAndHandle<::llc::EVENT_GUI_CONTROL>(*event, [&app, &gui](cnst ::llc::SEventView<::llc::EVENT_GUI_CONTROL> & controlEvent) {
 				if_fail_w(::llc::processGUIEvent(app.Client, gui, controlEvent));
 				if_fail_w(::llc::processGUIEvent(app.Server, gui, controlEvent));

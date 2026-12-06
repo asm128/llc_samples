@@ -38,7 +38,7 @@ static	::llc::err_t			dialogCreateCommon		(::llc::SDialog & dialogLoad, const ::
 }
 
 // -------------------------------- Set up player GUI for home screen
-static	::llc::err_t			uiPlayerSetupHome		(::ghg::SUIPlayer & uiPlayer, ::llc::pobj<::llc::SInput> input, ::llc::n2f2_t cursorPos, uint32_t iPlayer, const ::llc::vcst_t playerName) {
+static	::llc::err_t			uiPlayerSetupHome		(::ghg::SUIPlayer & uiPlayer, ::llc::pobj<::llc::SInput> input, ::llc::n2f2_t cursorPos, ::llc::u2_t iPlayer, const ::llc::vcst_t playerName) {
 	::llc::ALIGN						playerAlign			= {};
 	::llc::n2s1_t						playerPosition		= {};
 	switch(iPlayer) {
@@ -63,13 +63,13 @@ static	::llc::err_t			uiPlayerSetupHome		(::ghg::SUIPlayer & uiPlayer, ::llc::po
 	playerGUI.Colors->Palette = palette;
 	playerGUI.ThemeDefault	= ::llc::ASCII_COLOR_DARKGREY * 16 + 12;
 	::llc::guiCreateControlList<::ghg::UI_PROFILE>(playerGUI, playerDialog.Root, PLAYER_UI_SIZE, playerPosition, playerAlign, ::llc::ALIGN_CENTER, uiPlayer.ControlsDialogHome);
-	for(uint32_t iButton = 0, iStop = ::llc::get_value_count<::ghg::UI_PROFILE>() - 1, iOffset = playerDialog.Root + 1 + ghg::UI_PROFILE_Name; iButton < iStop; ++iButton) {
+	for(::llc::u2_t iButton = 0, iStop = ::llc::get_value_count<::ghg::UI_PROFILE>() - 1, iOffset = playerDialog.Root + 1 + ghg::UI_PROFILE_Name; iButton < iStop; ++iButton) {
 		playerGUI.Controls.Placement	[iOffset + iButton].Margin				= {}; 
 		//playerGUI.Controls.Controls		[iButton].Border				= {2, 2, 2, 2};
 		//playerGUI.Controls.Draw			[iOffset + iButton].NoBorder		= true;
 		playerGUI.Controls.Draw			[iOffset + iButton].NoClient		= true;
 	}
-	for(uint32_t iButton = 0, iStop = ::llc::get_value_count<::ghg::UI_PROFILE>() - 1, iOffset = playerDialog.Root + 1 + ghg::UI_PROFILE_Score; iButton < iStop; ++iButton) {
+	for(::llc::u2_t iButton = 0, iStop = ::llc::get_value_count<::ghg::UI_PROFILE>() - 1, iOffset = playerDialog.Root + 1 + ghg::UI_PROFILE_Score; iButton < iStop; ++iButton) {
 		playerGUI.Controls.Placement[iOffset + iButton].Area.Offset.y		-= int16_t(16 * iButton);
 		playerGUI.Controls.Placement[iOffset + iButton].Area.Size.y			= 24; 
 	}
@@ -92,7 +92,7 @@ static	::llc::err_t			uiPlayerSetupHome		(::ghg::SUIPlayer & uiPlayer, ::llc::po
 }
 
 // -------------------------------- Set up player GUI for in-stage display
-static	::llc::err_t	uiPlayerSetupPlay	(::ghg::SUIPlayer & uiPlayer, ::llc::pobj<::llc::SInput> input, ::llc::n2f2_t cursorPos, uint32_t iPlayer, const ::llc::vcst_t pilotName, uint32_t nShipParts) {
+static	::llc::err_t	uiPlayerSetupPlay	(::ghg::SUIPlayer & uiPlayer, ::llc::pobj<::llc::SInput> input, ::llc::n2f2_t cursorPos, ::llc::u2_t iPlayer, const ::llc::vcst_t pilotName, ::llc::u2_t nShipParts) {
 	::llc::n2s1_t				playerPosition;
 	::llc::ALIGN				playerAlign		;
 	switch(iPlayer) {
@@ -117,14 +117,14 @@ static	::llc::err_t	uiPlayerSetupPlay	(::ghg::SUIPlayer & uiPlayer, ::llc::pobj<
 	playerGUI.Colors->Palette = palette;
 	playerGUI.ThemeDefault	= ::llc::ASCII_COLOR_DARKGREY * 16 + 12;
 	::llc::guiCreateControlList<::ghg::UI_PROFILE>(playerGUI, playerDialog.Root, PLAYER_UI_SIZE, playerPosition, playerAlign, ::llc::ALIGN_CENTER, uiPlayer.ControlsDialogPlay);
-	for(uint32_t iButton = 0, iStop = ::llc::get_value_count<::ghg::UI_PROFILE>() - 1, iOffset = playerDialog.Root + 1 + ghg::UI_PROFILE_Name; iButton < iStop; ++iButton) {
+	for(::llc::u2_t iButton = 0, iStop = ::llc::get_value_count<::ghg::UI_PROFILE>() - 1, iOffset = playerDialog.Root + 1 + ghg::UI_PROFILE_Name; iButton < iStop; ++iButton) {
 		playerGUI.Controls.Placement[iOffset + iButton].Margin		= {}; 
 		//playerGUI.Controls.Controls	[iOffset + iButton].Border	= {};
 		//playerGUI.Controls.Draw		[iOffset + iButton].NoBorder	= true;
 		playerGUI.Controls.Draw		[iOffset + iButton].NoClient	= true;
 		//playerGUI.Controls.Constraints[iOffset + iButton].AttachSizeToControl.x	= ::llc::cid_t(iOffset + iButton + 1);
 	}
-	for(uint32_t iButton = 0, iStop = ::llc::get_value_count<::ghg::UI_PROFILE>() - 1, iOffset = playerDialog.Root + 1 + ghg::UI_PROFILE_Score; iButton < iStop; ++iButton) {
+	for(::llc::u2_t iButton = 0, iStop = ::llc::get_value_count<::ghg::UI_PROFILE>() - 1, iOffset = playerDialog.Root + 1 + ghg::UI_PROFILE_Score; iButton < iStop; ++iButton) {
 		playerGUI.Controls.Placement[iOffset + iButton].Area.Offset.y	-= int16_t(16 * iButton);
 		playerGUI.Controls.Placement[iOffset + iButton].Area.Size.y		= 24; 
 		//playerGUI.Controls.Placement[iOffset + iButton].Area.Size.x		= 24; 
@@ -135,12 +135,12 @@ static	::llc::err_t	uiPlayerSetupPlay	(::ghg::SUIPlayer & uiPlayer, ::llc::pobj<
 	if_fail_fe(::llc::controlTextSet(playerGUI, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, pilotName));
 	if_fail_fe(::llc::controlTextSet(playerGUI, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Score, ""));
 
-	for(uint32_t iOrbiter = 0, countViewports = nShipParts; iOrbiter < countViewports; ++iOrbiter) {
+	for(::llc::u2_t iOrbiter = 0, countViewports = nShipParts; iOrbiter < countViewports; ++iOrbiter) {
 		int32_t						indexVP				= uiPlayer.ModuleViewports.push_back({});
 		uiPlayer.ModuleViewports[indexVP]->Viewport = ::llc::controlCreate(playerGUI); // Orbiter
 		::llc::controlCreate(playerGUI); // Weapon Load
 		::llc::controlCreate(playerGUI); // Weapon Type
-		for(uint32_t iControl = 0; iControl < 3; ++iControl)
+		for(::llc::u2_t iControl = 0; iControl < 3; ++iControl)
 			::llc::controlSetParent(playerGUI, ::llc::cid_t(uiPlayer.ModuleViewports[indexVP]->Viewport + iControl), playerDialog.Root); // Weapon Load
 
 		::ghg::SUIPlayShipPartViewport	& viewport		= *uiPlayer.ModuleViewports[indexVP];
@@ -222,10 +222,10 @@ static	::llc::err_t	guiSetupLoad		(::llc::SDialog & /*dialog*/) {
 
 static	::llc::err_t	guiSetupHome		(::ghg::SGalaxyHellApp & app, ::llc::SDialog & dialog) { 
 	if_fail_fe(::llc::guiCreateControlList<::ghg::UI_HOME>(*dialog.GUI, dialog.Root, HOME_BUTTON_SIZE, {0, int16_t(-HOME_BUTTON_SIZE.y * ::llc::get_value_count<::ghg::UI_HOME>() / 2)}, ::llc::ALIGN_CENTER, ::llc::ALIGN_CENTER, app.DialogControls[::ghg::APP_STATE_Home])); 
-	for(uint32_t iButton = 0; iButton < ::llc::get_value_count<::ghg::UI_HOME>(); ++iButton)
+	for(::llc::u2_t iButton = 0; iButton < ::llc::get_value_count<::ghg::UI_HOME>(); ++iButton)
 		dialog.GUI->Controls.Placement[iButton + 1].Area.Offset.y += 0;
 
-	for(uint32_t iButton = ::ghg::UI_HOME_Start; iButton < ::llc::get_value_count<::ghg::UI_HOME>(); ++iButton)
+	for(::llc::u2_t iButton = ::ghg::UI_HOME_Start; iButton < ::llc::get_value_count<::ghg::UI_HOME>(); ++iButton)
 		dialog.GUI->Controls.Placement[iButton + 1].Area.Offset.y += 36;
 
 	dialog.GUI->Controls.Text[::ghg::UI_HOME_Start + 1].Text = "Start new game";
@@ -233,7 +233,7 @@ static	::llc::err_t	guiSetupHome		(::ghg::SGalaxyHellApp & app, ::llc::SDialog &
 	if_fail_fe(::llc::tunerCreate(dialog, app.TunerPlayerCount));
 	app.TunerPlayerCount->ValueLimits.Min	= 1;
 	app.TunerPlayerCount->ValueLimits.Max	= ::ghg::MAX_PLAYERS;
-	app.TunerPlayerCount->FuncValueFormat	= [](::llc::vcst_t & string, uint8_t value, const ::llc::minmax<uint8_t> & /*limits*/) { 
+	app.TunerPlayerCount->FuncValueFormat	= [](::llc::vcst_t & string, ::llc::u0_t value, const ::llc::minmax<::llc::u0_t> & /*limits*/) { 
 		string = (value == 1) ? ::llc::vcst_t("%lli Player") : ::llc::vcst_t("%lli Players"); 
 		return 0; 
 	};
@@ -246,7 +246,7 @@ static	::llc::err_t	guiSetupHome		(::ghg::SGalaxyHellApp & app, ::llc::SDialog &
 	control.Align			= ::llc::ALIGN_CENTER;
 
 	app.UIPlay.PlayerUI.resize(::ghg::MAX_PLAYERS);	
-	for(uint32_t iPlayer = 0; iPlayer < ::ghg::MAX_PLAYERS; ++iPlayer) {
+	for(::llc::u2_t iPlayer = 0; iPlayer < ::ghg::MAX_PLAYERS; ++iPlayer) {
 		::ghg::SUIPlayer			& uiPlayer					= app.UIPlay.PlayerUI[iPlayer];
 		if_fail_fef(::uiPlayerSetupHome(uiPlayer, dialog.Input, dialog.GUI->CursorPos, iPlayer, ""/*app.Players[iPlayer].Name*/), "iPlayer: %i", iPlayer);
 	}
@@ -286,10 +286,10 @@ static	::llc::err_t	guiSetupPlay		(::ghg::SGalaxyHellApp & app, ::llc::SDialog &
 	dialog.GUI->SelectedFont	= 6;
 
 	if_fail_fe(::llc::guiCreateControlList<::ghg::UI_PLAY>(*dialog.GUI, dialog.Root, {220, 18}, {}, ::llc::ALIGN_TOP_RIGHT, ::llc::ALIGN_CENTER, app.DialogControls[::ghg::APP_STATE_Play]));
-	for(uint32_t iButton = 0; iButton < ::ghg::UI_PLAY_Level; ++iButton) {
+	for(::llc::u2_t iButton = 0; iButton < ::ghg::UI_PLAY_Level; ++iButton) {
 		//dialog.GUI->Controls.Text	[iButton + 1].FontSelected	= ::llc::ALIGN_TOP_LEFT;
 	}
-	for(uint32_t iButton = ::ghg::UI_PLAY_Level; iButton < ::llc::get_value_count<::ghg::UI_PLAY>(); ++iButton) {
+	for(::llc::u2_t iButton = ::ghg::UI_PLAY_Level; iButton < ::llc::get_value_count<::ghg::UI_PLAY>(); ++iButton) {
 		dialog.GUI->Controls.Text		[iButton + 1].FontSelected	= 7;
 		dialog.GUI->Controls.Draw		[iButton + 1].ColorTheme	= ::llc::ASCII_COLOR_GREEN * 16 + 6;
 		dialog.GUI->Controls.Placement[iButton + 1].Align			= ::llc::ALIGN_TOP_LEFT;
@@ -299,7 +299,7 @@ static	::llc::err_t	guiSetupPlay		(::ghg::SGalaxyHellApp & app, ::llc::SDialog &
 
 	// Setup new viewports if necessary. This may happen if the ship acquires new modules while playing the stage
 	app.UIPlay.PlayerUI.resize(::ghg::MAX_PLAYERS);	
-	for(uint32_t iPlayer = 0; iPlayer < ::ghg::MAX_PLAYERS; ++iPlayer) {
+	for(::llc::u2_t iPlayer = 0; iPlayer < ::ghg::MAX_PLAYERS; ++iPlayer) {
 		::ghg::SUIPlayer			& uiPlayer			= app.UIPlay.PlayerUI[iPlayer];
 		if_fail_fef(::uiPlayerSetupPlay(uiPlayer, app.DialogPerState[0].Input, app.DialogPerState[0].GUI->CursorPos, iPlayer, ""/*app.Game.Pilots[iPlayer].Name*/, ::ghg::MAX_ORBITER_COUNT), "iPlayer: %i", iPlayer);
 	}
@@ -312,7 +312,7 @@ static	::llc::err_t	guiSetupSettings	(::ghg::SGalaxyHellApp & app, ::llc::SDialo
 ::llc::err_t			ghg::guiSetup		(::ghg::SGalaxyHellApp & app, const ::llc::pobj<::llc::SInput> & input) {
 	if_true_e(failed(::dialogCreateCommon(app.DialogDesktop, input, {})));
 
-	for(uint32_t iGUI = 0; iGUI < app.DialogPerState.size(); ++iGUI)
+	for(::llc::u2_t iGUI = 0; iGUI < app.DialogPerState.size(); ++iGUI)
 		if_true_ef(failed(::dialogCreateCommon(app.DialogPerState[iGUI], input, {})), "iGUI: %i", iGUI);
 
 	if_true_e(failed(::guiSetupWelcome	(app, app.DialogPerState[::ghg::APP_STATE_Welcome	])));
@@ -328,7 +328,7 @@ static	::llc::err_t	guiSetupSettings	(::ghg::SGalaxyHellApp & app, ::llc::SDialo
 	return 0;
 }
 
-static	::llc::err_t	guiHandleLoad		(::ghg::SGalaxyHellApp & app, ::llc::SGUI & gui, uint32_t idControl, ::ghg::SGalaxyHell & /*game*/) { 
+static	::llc::err_t	guiHandleLoad		(::ghg::SGalaxyHellApp & app, ::llc::SGUI & gui, ::llc::u2_t idControl, ::ghg::SGalaxyHell & /*game*/) { 
 	if(idControl < (gui.Controls.Text.size() - 2)) {
 		try {
 			if_true_ef(0 > ::ghg::solarSystemLoad(app.Game, gui.Controls.Text[idControl + 1].Text), "Failed to load file %i: '%s'", idControl + 1, gui.Controls.Text[idControl + 1].Text.begin());
@@ -337,10 +337,10 @@ static	::llc::err_t	guiHandleLoad		(::ghg::SGalaxyHellApp & app, ::llc::SGUI & g
 			::ghg::solarSystemReset(app.Game);
 			return -1;
 		}
-		app.TunerPlayerCount->SetValue((uint8_t)app.Game.PlayState.Constants.Players);
-		for(uint32_t iPilot = 0; iPilot < app.Game.PlayState.Constants.Players; ++iPilot) {
+		app.TunerPlayerCount->SetValue((::llc::u0_t)app.Game.PlayState.Constants.Players);
+		for(::llc::u2_t iPilot = 0; iPilot < app.Game.PlayState.Constants.Players; ++iPilot) {
 			const ::llc::vcst_t			namePilot	= app.Game.Pilots[iPilot].Name;
-			for(uint32_t iPlayer = 0; iPlayer < app.Game.PlayState.Constants.Players; ++iPlayer) {
+			for(::llc::u2_t iPlayer = 0; iPlayer < app.Game.PlayState.Constants.Players; ++iPlayer) {
 				if(iPlayer >= app.Players.size())
 					app.AddNewPlayer(namePilot);
 
@@ -350,7 +350,7 @@ static	::llc::err_t	guiHandleLoad		(::ghg::SGalaxyHellApp & app, ::llc::SGUI & g
 					break;
 				}
 			}
-			for(uint32_t iPlayer = app.Game.PlayState.Constants.Players; iPlayer < app.Players.size(); ++iPlayer) {
+			for(::llc::u2_t iPlayer = app.Game.PlayState.Constants.Players; iPlayer < app.Players.size(); ++iPlayer) {
 				const ::llc::vcst_t			namePlayer	= app.Players[iPlayer].Name;
 				if(namePilot == namePlayer) {
 					::std::swap(app.Players[iPlayer], app.Players[iPilot]);
@@ -367,17 +367,17 @@ static	::llc::err_t	dialogCreateLoad	(::ghg::SGalaxyHellApp & app, ::llc::SDialo
 	return ::llc::guiCreateControlList(*dialogLoad.GUI, pathFileNames, dialogLoad.Root, {256, 20}, {0, int16_t(-20 * pathFileNames.size() / 2)}, ::llc::ALIGN_CENTER, ::llc::ALIGN_LEFT, app.DialogControls[::ghg::APP_STATE_Load]);
 }
 
-static	::llc::err_t	guiHandleHome		(::ghg::SGalaxyHellApp & app, ::llc::SGUI & /*gui*/, uint32_t idControl, ::ghg::SGalaxyHell & game) { 
+static	::llc::err_t	guiHandleHome		(::ghg::SGalaxyHellApp & app, ::llc::SGUI & /*gui*/, ::llc::u2_t idControl, ::ghg::SGalaxyHell & game) { 
 	switch((::ghg::UI_HOME)idControl) {
 	case ::ghg::UI_HOME_Start: 
 		::ghg::solarSystemReset(game);
-		game.PlayState.Constants.Players = (uint32_t)app.TunerPlayerCount->ValueCurrent;
-		for(uint32_t iPlayer = app.Players.size(); iPlayer < app.Game.PlayState.Constants.Players; ++iPlayer) {
+		game.PlayState.Constants.Players = (::llc::u2_t)app.TunerPlayerCount->ValueCurrent;
+		for(::llc::u2_t iPlayer = app.Players.size(); iPlayer < app.Game.PlayState.Constants.Players; ++iPlayer) {
 			sc_t				text [64]			= {};
 			sprintf_s(text, "Player %i", app.Players.size() + 1);
 			app.AddNewPlayer(text);
 		}
-		for(uint32_t iPlayer = 0; iPlayer < app.Players.size(); ++iPlayer) {
+		for(::llc::u2_t iPlayer = 0; iPlayer < app.Players.size(); ++iPlayer) {
 			if(iPlayer >= app.Game.Pilots.size())
 				app.Game.PilotCreate({app.Players[iPlayer].Name, ::ghg::PLAYER_COLORS[iPlayer]});
 			else
@@ -409,23 +409,23 @@ static	::llc::err_t	guiHandleHome		(::ghg::SGalaxyHellApp & app, ::llc::SGUI & /
 	return ::ghg::APP_STATE_Home; 
 }
 
-static	::llc::err_t	guiHandleUser		(::llc::SGUI & /*gui*/, uint32_t /*idControl*/, ::ghg::SGalaxyHell & /*game*/) { return ::ghg::APP_STATE_Profile; }
-static	::llc::err_t	guiHandleShop		(::llc::SGUI & /*gui*/, uint32_t idControl, ::ghg::SGalaxyHell & /*game*/) { 
-	if(idControl == (uint32_t)::ghg::UI_SHOP_Back) {
+static	::llc::err_t	guiHandleUser		(::llc::SGUI & /*gui*/, ::llc::u2_t /*idControl*/, ::ghg::SGalaxyHell & /*game*/) { return ::ghg::APP_STATE_Profile; }
+static	::llc::err_t	guiHandleShop		(::llc::SGUI & /*gui*/, ::llc::u2_t idControl, ::ghg::SGalaxyHell & /*game*/) { 
+	if(idControl == (::llc::u2_t)::ghg::UI_SHOP_Back) {
 		return ::ghg::APP_STATE_Home;
 	}
 	return ::ghg::APP_STATE_Shop; 
 }
-static	::llc::err_t	guiHandlePlay		(::ghg::SGalaxyHellApp & app, ::llc::SGUI & /*gui*/, uint32_t idControl, ::ghg::SGalaxyHell & /*game*/) { 
-	if(idControl == (uint32_t)::ghg::UI_PLAY_Menu) {
+static	::llc::err_t	guiHandlePlay		(::ghg::SGalaxyHellApp & app, ::llc::SGUI & /*gui*/, ::llc::u2_t idControl, ::ghg::SGalaxyHell & /*game*/) { 
+	if(idControl == (::llc::u2_t)::ghg::UI_PLAY_Menu) {
 		app.Save(::ghg::SAVE_MODE_AUTO);
 		return ::ghg::APP_STATE_Home;
 	}
 	return ::ghg::APP_STATE_Play; 
 }
 
-static	::llc::err_t	guiHandleWelcome	(::ghg::SGalaxyHellApp & app, ::llc::SGUI & /*gui*/, uint32_t idControl, ::ghg::SGalaxyHell & /*game*/) { 
-	if(idControl == (uint32_t)::ghg::UI_WELCOME_Confirm && app.InputboxText.size()) {
+static	::llc::err_t	guiHandleWelcome	(::ghg::SGalaxyHellApp & app, ::llc::SGUI & /*gui*/, ::llc::u2_t idControl, ::ghg::SGalaxyHell & /*game*/) { 
+	if(idControl == (::llc::u2_t)::ghg::UI_WELCOME_Confirm && app.InputboxText.size()) {
 		app.AddNewPlayer(app.InputboxText.cc());
 		if(app.Game.Pilots.size())
 			app.Game.Pilots[0] = {app.Players[0].Name, ::ghg::PLAYER_COLORS[0]};
@@ -437,20 +437,20 @@ static	::llc::err_t	guiHandleWelcome	(::ghg::SGalaxyHellApp & app, ::llc::SGUI &
 	}
 	return ::ghg::APP_STATE_Welcome; 
 }
-static	::llc::err_t	guiHandleSetup		(::llc::SGUI & /*gui*/, uint32_t idControl, ::ghg::SGalaxyHell & /*game*/) { 
-	if(idControl == (uint32_t)::ghg::UI_SETTINGS_Audio) {
+static	::llc::err_t	guiHandleSetup		(::llc::SGUI & /*gui*/, ::llc::u2_t idControl, ::ghg::SGalaxyHell & /*game*/) { 
+	if(idControl == (::llc::u2_t)::ghg::UI_SETTINGS_Audio) {
 		return ::ghg::APP_STATE_Home;
 	}
-	else if(idControl == (uint32_t)::ghg::UI_SETTINGS_Graphics) {
+	else if(idControl == (::llc::u2_t)::ghg::UI_SETTINGS_Graphics) {
 		return ::ghg::APP_STATE_Home;
 	}
-	else if(idControl == (uint32_t)::ghg::UI_SETTINGS_Back) {
+	else if(idControl == (::llc::u2_t)::ghg::UI_SETTINGS_Back) {
 		return ::ghg::APP_STATE_Home;
 	}
 	return ::ghg::APP_STATE_Settings; 
 }
-static	::llc::err_t	guiHandleAbout		(::llc::SGUI & /*gui*/, uint32_t idControl, ::ghg::SGalaxyHell & /*game*/) { 
-	if(idControl == (uint32_t)::ghg::UI_CREDITS_Back || idControl == (uint32_t)::ghg::UI_CREDITS_Home) {
+static	::llc::err_t	guiHandleAbout		(::llc::SGUI & /*gui*/, ::llc::u2_t idControl, ::ghg::SGalaxyHell & /*game*/) { 
+	if(idControl == (::llc::u2_t)::ghg::UI_CREDITS_Back || idControl == (::llc::u2_t)::ghg::UI_CREDITS_Home) {
 		return ::ghg::APP_STATE_Home;
 	}
 	return ::ghg::APP_STATE_About; 
@@ -458,10 +458,10 @@ static	::llc::err_t	guiHandleAbout		(::llc::SGUI & /*gui*/, uint32_t idControl, 
 
 tplt<size_t _nStorageSize>
 static	::llc::err_t	sprintfTime			(const sc_t *prefix, sc_t (&dest)[_nStorageSize], double seconds) {
-	uint32_t					timeHours			= (int)seconds / 3600;
-	uint32_t					timeMinutes			= (int)seconds / 60 % 60;
-	uint32_t					timeSeconds			= (int)seconds % 60;
-	uint32_t					timeCents			= int (seconds * 10) % 10;
+	::llc::u2_t					timeHours			= (int)seconds / 3600;
+	::llc::u2_t					timeMinutes			= (int)seconds / 60 % 60;
+	::llc::u2_t					timeSeconds			= (int)seconds % 60;
+	::llc::u2_t					timeCents			= int (seconds * 10) % 10;
 	sprintf_s(dest, "%s%i:%.2i:%.2i.%.2i", prefix, timeHours, timeMinutes, timeSeconds, timeCents);
 	return 0;
 }
@@ -471,7 +471,7 @@ static	::llc::err_t	sprintfScore		(sc_t (&buffer)[_bufSize], const ::llc::SSpace
 	return sprintf_s(buffer, "%c %llu  %c %llu  %c %llu  %c %llu  %c %.2f", 4, shipScore.Score, 94, shipScore.Shots, 1, (uint64_t)shipScore.KilledShips, 2, (uint64_t)shipScore.KilledOrbiters, 24, nitro);
 }
 
-static	::llc::err_t	uiPlayerUpdateHome	(::ghg::SUIPlayer & uiPlayer, uint16_t iPlayer, const ::llc::vcst_t playerName, const ::llc::bgra & shipColor, const ::llc::SSpaceshipScore & shipScore, const double nitro) { 
+static	::llc::err_t	uiPlayerUpdateHome	(::ghg::SUIPlayer & uiPlayer, ::llc::u1_t iPlayer, const ::llc::vcst_t playerName, const ::llc::bgra & shipColor, const ::llc::SSpaceshipScore & shipScore, const double nitro) { 
 	sprintfScore(uiPlayer.TextScore.Storage, shipScore, nitro);
 	::llc::SDialog				& playerDialog		= uiPlayer.DialogHome;
 	::llc::SGUI					& playerGUI			= *playerDialog.GUI;
@@ -492,7 +492,7 @@ static	::llc::err_t	uiPlayerUpdateHome	(::ghg::SUIPlayer & uiPlayer, uint16_t iP
 	return 0;
 }
 
-static	::llc::err_t	uiPlayerUpdatePlay	(::ghg::SUIPlayer & uiPlayer, uint32_t iPlayer, const ::ghg::SGalaxyHell & game, const ::llc::SSpaceshipScore & shipScore, ::std::mutex & lockGame, ::ghg::SGalaxyHellDrawCache & drawCache) {
+static	::llc::err_t	uiPlayerUpdatePlay	(::ghg::SUIPlayer & uiPlayer, ::llc::u2_t iPlayer, const ::ghg::SGalaxyHell & game, const ::llc::SSpaceshipScore & shipScore, ::std::mutex & lockGame, ::ghg::SGalaxyHellDrawCache & drawCache) {
 	::llc::SDialog				& playerDialog		= uiPlayer.DialogPlay;
 	::llc::SGUI					& playerGUI			= *playerDialog.GUI;
 
@@ -509,7 +509,7 @@ static	::llc::err_t	uiPlayerUpdatePlay	(::ghg::SUIPlayer & uiPlayer, uint32_t iP
 		(*playerGUI.Colors->Palette)[colorCombo[::llc::UI_CONTROL_AREA_TEXT_FACE	]] = shipColor;
 		(*playerGUI.Colors->Palette)[colorCombo[::llc::UI_CONTROL_AREA_BACKGROUND	]] = shipColor;
 	}
-	for(uint32_t iOrbiter = 0, countViewports = game.ShipState.SpaceshipManager.ShipParts[iPlayer].size(); iOrbiter < countViewports; ++iOrbiter) {
+	for(::llc::u2_t iOrbiter = 0, countViewports = game.ShipState.SpaceshipManager.ShipParts[iPlayer].size(); iOrbiter < countViewports; ++iOrbiter) {
 		::ghg::SUIPlayShipPartViewport	& viewport		= *uiPlayer.ModuleViewports[iOrbiter];
 
 		const ::llc::SSpaceshipOrbiter	& orbiter		= game.ShipState.SpaceshipManager.Orbiters[game.ShipState.SpaceshipManager.ShipParts[iPlayer][iOrbiter]];
@@ -540,14 +540,14 @@ static	::llc::err_t	uiPlayerUpdatePlay	(::ghg::SUIPlayer & uiPlayer, uint32_t iP
 
 			::ghg::TRenderTarget		& renderTarget	= viewport.RenderTargetOrbiter;
 			::llc::g8bgra	targetPixels	= renderTarget.Color		; 
-			::llc::grid<uint32_t>		depthBuffer		= renderTarget.DepthStencil	;
+			::llc::grid<::llc::u2_t>		depthBuffer		= renderTarget.DepthStencil	;
 			//targetPixels.fill(tone);
 			::std::lock_guard			lock			(lockGame);
 			memset(targetPixels.begin(), 0, targetPixels.byte_count());
 			memset(depthBuffer.begin(), -1, depthBuffer.byte_count());
 
 			drawCache.PixelCoords.clear();
-			uint32_t					pixelsDrawn		= 0;
+			::llc::u2_t					pixelsDrawn		= 0;
 			pixelsDrawn				+= ::ghg::drawOrbiter(game.ShipState, game.ShipState.ShipPartEntity[iOrbiter], {}, (float)game.DecoState.AnimationTime, matrixView, targetPixels, depthBuffer, drawCache);
 
 			if(healthRatio) {
@@ -558,17 +558,17 @@ static	::llc::err_t	uiPlayerUpdatePlay	(::ghg::SUIPlayer & uiPlayer, uint32_t iP
 		{ // Update weapon load bar
 			::ghg::TRenderTarget		& renderTarget	= viewport.RenderTargetWeaponLoad;
 			::llc::g8bgra	targetPixels	= renderTarget.Color		; 
-			::llc::grid<uint32_t>		depthBuffer		= renderTarget.DepthStencil	;
+			::llc::grid<::llc::u2_t>		depthBuffer		= renderTarget.DepthStencil	;
 			::std::lock_guard			lock			(lockGame);
 			memset(targetPixels.begin(), 0, targetPixels.byte_count());
 			memset(depthBuffer.begin(), -1, depthBuffer.byte_count());
 
 			if(ratioDelay) {
 				drawCache.PixelCoords.clear();
-				for(uint32_t iLine = 0; iLine < targetPixels.metrics().y; ++iLine)
+				for(::llc::u2_t iLine = 0; iLine < targetPixels.metrics().y; ++iLine)
 					::llc::drawLine(targetPixels.metrics() .u1(), ::llc::line2<int16_t>{{0, (int16_t)iLine}, {int16_t((targetPixels.metrics().x - 1) * ratioDelay), (int16_t)iLine}}, drawCache.PixelCoords);
 				
-				for(uint32_t iPixel = 0; iPixel < drawCache.PixelCoords.size(); ++iPixel) {
+				for(::llc::u2_t iPixel = 0; iPixel < drawCache.PixelCoords.size(); ++iPixel) {
 					const ::llc::n2s1_t		& pixelCoord = drawCache.PixelCoords[iPixel];
 					const ::llc::n2f2_t		floatCoord			= pixelCoord .f2();
 					const double			distanceFromCenter	= fabs((floatCoord.y / (targetPixels.metrics().y)) - .5) * 2.0;
@@ -581,15 +581,15 @@ static	::llc::err_t	uiPlayerUpdatePlay	(::ghg::SUIPlayer & uiPlayer, uint32_t iP
 			::std::lock_guard			lock			(lockGame);
 			::ghg::TRenderTarget		& renderTarget	= viewport.RenderTargetWeaponType;
 			::llc::g8bgra	targetPixels	= renderTarget.Color		; 
-			::llc::grid<uint32_t>		depthBuffer		= renderTarget.DepthStencil	;
+			::llc::grid<::llc::u2_t>		depthBuffer		= renderTarget.DepthStencil	;
 			memset(targetPixels.begin(), 0, targetPixels.byte_count());
 			memset(depthBuffer.begin(), -1, depthBuffer.byte_count());
 			if(ratioOverheat) {
 				drawCache.PixelCoords.clear();
-				for(uint32_t iLine = 0; iLine < targetPixels.metrics().y; ++iLine)
+				for(::llc::u2_t iLine = 0; iLine < targetPixels.metrics().y; ++iLine)
 					::llc::drawLine(targetPixels.metrics() .u1(), ::llc::line2<int16_t>{{0, (int16_t)iLine}, {int16_t((targetPixels.metrics().x - 1) * ratioOverheat), (int16_t)iLine}}, drawCache.PixelCoords);
 				
-				for(uint32_t iPixel = 0; iPixel < drawCache.PixelCoords.size(); ++iPixel) {
+				for(::llc::u2_t iPixel = 0; iPixel < drawCache.PixelCoords.size(); ++iPixel) {
 					const ::llc::n2s1_t			& pixelCoord		= drawCache.PixelCoords[iPixel];
 					const ::llc::n2f2_t			floatCoord			= pixelCoord .f2();
 					const double				distanceFromCenter	= fabs((floatCoord.y / (targetPixels.metrics().y)) - .5) * 2.0;
@@ -617,8 +617,8 @@ static	::llc::err_t	guiUpdatePlay		(::ghg::SGalaxyHellApp & app) {
 	if(0 == game.ShipState.SpaceshipManager.ShipCores.size())
 		return 0;
 
-	for(uint32_t iPlayer = 0; iPlayer < app.TunerPlayerCount->ValueCurrent &&	iPlayer < app.UIPlay.PlayerUI.size(); ++iPlayer) { app.UIPlay.PlayerUI[iPlayer].DialogHome.GUI->Controls.SetHidden(0, false); }
-	for(uint32_t iPlayer = (uint32_t)app.TunerPlayerCount->ValueCurrent;		iPlayer < app.UIPlay.PlayerUI.size(); ++iPlayer) { app.UIPlay.PlayerUI[iPlayer].DialogHome.GUI->Controls.SetHidden(0, true); }
+	for(::llc::u2_t iPlayer = 0; iPlayer < app.TunerPlayerCount->ValueCurrent &&	iPlayer < app.UIPlay.PlayerUI.size(); ++iPlayer) { app.UIPlay.PlayerUI[iPlayer].DialogHome.GUI->Controls.SetHidden(0, false); }
+	for(::llc::u2_t iPlayer = (::llc::u2_t)app.TunerPlayerCount->ValueCurrent;		iPlayer < app.UIPlay.PlayerUI.size(); ++iPlayer) { app.UIPlay.PlayerUI[iPlayer].DialogHome.GUI->Controls.SetHidden(0, true); }
 
 	::ghg::SGalaxyHellDrawCache	& drawCache			= app.UIPlay.DrawCache;
 	drawCache.LightPointsWorld.clear();
@@ -627,12 +627,12 @@ static	::llc::err_t	guiUpdatePlay		(::ghg::SGalaxyHellApp & app) {
 	drawCache.LightPointsModel.reserve(drawCache.LightPointsWorld.size());
 	drawCache.LightColorsModel.reserve(drawCache.LightColorsWorld.size());
 	if(app.ActiveState == ::ghg::APP_STATE_Play) {
-		for(uint32_t iPlayer = 0; iPlayer < game.PlayState.Constants.Players; ++iPlayer) {
+		for(::llc::u2_t iPlayer = 0; iPlayer < game.PlayState.Constants.Players; ++iPlayer) {
 			::ghg::SUIPlayer			& uiPlayer			= app.UIPlay.PlayerUI[iPlayer];
 			if_fail_fef(::uiPlayerUpdatePlay(uiPlayer, iPlayer, app.Game, app.Game.ShipState.SpaceshipManager.ShipScores[iPlayer], app.Game.LockUpdate, drawCache), "iPlayer: %i", iPlayer);
 			uiPlayer.DialogPlay.GUI->Controls.SetHidden(0, false);
 		}
-		for(uint32_t iPlayer = app.Game.PlayState.Constants.Players; iPlayer < ghg::MAX_PLAYERS; ++iPlayer) { 
+		for(::llc::u2_t iPlayer = app.Game.PlayState.Constants.Players; iPlayer < ghg::MAX_PLAYERS; ++iPlayer) { 
 			app.UIPlay.PlayerUI[iPlayer].DialogPlay.GUI->Controls.SetHidden(0, true); 
 		}
 	}
@@ -640,7 +640,7 @@ static	::llc::err_t	guiUpdatePlay		(::ghg::SGalaxyHellApp & app) {
 }
 
 static	::llc::err_t	guiUpdateHome				(::ghg::SGalaxyHellApp & app, ::llc::vpobj<::llc::SEventSystem> frameEvents) {
-	for(uint32_t iPlayer = 0; iPlayer < app.TunerPlayerCount->ValueCurrent; ++iPlayer) {
+	for(::llc::u2_t iPlayer = 0; iPlayer < app.TunerPlayerCount->ValueCurrent; ++iPlayer) {
 		::ghg::SUIPlayer			& uiPlayer					= app.UIPlay.PlayerUI[iPlayer];
 		::llc::SDialog				& dialog					= uiPlayer.DialogHome;
 		::llc::SGUI					& gui						= *dialog.GUI;
@@ -681,8 +681,8 @@ static	::llc::err_t	guiUpdateHome				(::ghg::SGalaxyHellApp & app, ::llc::vpobj<
 			}
 		}
 		else {
-			::llc::guiProcessControls(gui, controlsToProcess, [&](uint32_t iControl) {
-				uint32_t					offsetControl				= dialog.Root + 1;
+			::llc::guiProcessControls(gui, controlsToProcess, [&](::llc::u2_t iControl) {
+				::llc::u2_t					offsetControl				= dialog.Root + 1;
 				switch(iControl - (offsetControl)) {
 				case ::ghg::UI_PROFILE_Name:
 					uiPlayer.InputBox.SetText(gui, gui.Controls.Text[offsetControl + ::ghg::UI_PROFILE_Name].Text);
@@ -693,7 +693,7 @@ static	::llc::err_t	guiUpdateHome				(::ghg::SGalaxyHellApp & app, ::llc::vpobj<
 		}
 	}
 
-	for(uint32_t iPlayer = (uint32_t)app.TunerPlayerCount->ValueCurrent; iPlayer < ghg::MAX_PLAYERS; ++iPlayer) {
+	for(::llc::u2_t iPlayer = (::llc::u2_t)app.TunerPlayerCount->ValueCurrent; iPlayer < ghg::MAX_PLAYERS; ++iPlayer) {
 		::ghg::SUIPlayer			& uiPlayer		= app.UIPlay.PlayerUI[iPlayer];
 		::llc::SDialog				& dialog		= uiPlayer.DialogHome;
 		::llc::SGUI					& gui			= *dialog.GUI;
@@ -714,14 +714,14 @@ static	::llc::err_t	guiUpdateHome				(::ghg::SGalaxyHellApp & app, ::llc::vpobj<
 	::ghg::SGalaxyHell			& game						= app.Game;
 
 	::ghg::APP_STATE			appState					= app.ActiveState; 
-	for(uint32_t iAppState = 0; iAppState < ::ghg::APP_STATE_COUNT; ++iAppState) {
+	for(::llc::u2_t iAppState = 0; iAppState < ::ghg::APP_STATE_COUNT; ++iAppState) {
 		::llc::SDialog				& dialog					= app.DialogPerState[iAppState];
 		::llc::SGUI					& gui						= *dialog.GUI;
 		::llc::SInput				& input						= *dialog.Input;
 		::llc::guiProcessInput(gui, input, sysEvents); 
 	}
 
-	for(uint32_t iPlayer = 0; iPlayer < app.UIPlay.PlayerUI.size(); ++iPlayer) {
+	for(::llc::u2_t iPlayer = 0; iPlayer < app.UIPlay.PlayerUI.size(); ++iPlayer) {
 		::ghg::SUIPlayer			& uiPlayer					= app.UIPlay.PlayerUI[iPlayer];
 		::llc::guiProcessInput(*uiPlayer.DialogPlay.GUI, *uiPlayer.DialogPlay.Input, sysEvents);
 		::llc::guiProcessInput(*uiPlayer.DialogHome.GUI, *uiPlayer.DialogHome.Input, sysEvents);
@@ -796,7 +796,7 @@ static	::llc::err_t	guiUpdateHome				(::ghg::SGalaxyHellApp & app, ::llc::vpobj<
 	dummyDepth.resize(target.metrics(), 0xFFFFFFFFU);
 	::llc::apod<::llc::n2s1_t>		pixelCoords;
 	::llc::apod<::llc::trif2_t>		triangleWeights;
-	for(uint32_t iTriangle = 0, triangleCount = gauge.Indices.size(); iTriangle < triangleCount; ++iTriangle) {
+	for(::llc::u2_t iTriangle = 0, triangleCount = gauge.Indices.size(); iTriangle < triangleCount; ++iTriangle) {
 		const ::llc::tri3f2_t			triangleCoords				=
 			{ gauge.Vertices[gauge.Indices[iTriangle].A]
 			, gauge.Vertices[gauge.Indices[iTriangle].B]
@@ -804,7 +804,7 @@ static	::llc::err_t	guiUpdateHome				(::ghg::SGalaxyHellApp & app, ::llc::vpobj<
 			};
 		const double					colorFactor					= radialColor ? ::llc::min(1.0, iTriangle / (double)triangleCount) : gauge.CurrentValue / (float)gauge.MaxValue;
 		::llc::rgbaf					finalColor;
-		const bool						isEmptyGauge				= ((iTriangle + 2) >> 1) >= (uint32_t)gauge.CurrentValue * 2;
+		const bool						isEmptyGauge				= ((iTriangle + 2) >> 1) >= (::llc::u2_t)gauge.CurrentValue * 2;
 		finalColor					= isEmptyGauge
 			? ::llc::rgbaf(colorEmpty)
 			: (colorFactor < .5)
@@ -813,7 +813,7 @@ static	::llc::err_t	guiUpdateHome				(::ghg::SGalaxyHellApp & app, ::llc::vpobj<
 				;
 		pixelCoords.clear();
 		::llc::drawTriangle(target.metrics(), triangleCoords, pixelCoords, triangleWeights, dummyDepth);
-		for(uint32_t iPixelCoords = 0; iPixelCoords < pixelCoords.size(); ++iPixelCoords) {
+		for(::llc::u2_t iPixelCoords = 0; iPixelCoords < pixelCoords.size(); ++iPixelCoords) {
 			const ::llc::n2s1_t		pixelCoord					= pixelCoords[iPixelCoords];
 //#define GAUGE_NO_SHADING
 #ifndef GAUGE_NO_SHADING
@@ -827,7 +827,7 @@ static	::llc::err_t	guiUpdateHome				(::ghg::SGalaxyHellApp & app, ::llc::vpobj<
 			::llc::bgra						& targetPixel				= target[pixelCoord.y][pixelCoord.x];
 			finalColor.Clamp();
 			targetPixel					= ::llc::interpolate_linear(::llc::rgbaf{targetPixel}, finalColor, finalColor.a);
-			targetPixel.a				= uint8_t(finalColor.a * 255);
+			targetPixel.a				= ::llc::u0_t(finalColor.a * 255);
 		}
 	}
 	return 0;

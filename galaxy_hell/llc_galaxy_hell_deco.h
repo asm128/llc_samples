@@ -14,13 +14,13 @@ namespace ghg
 		::llc::af2_t		Speed				= {};
 		::llc::af2_t		Brightness			= {};
 
-		int					Reset				(::llc::n2u1_t targetSize, uint16_t starCount = 128)	{
+		int					Reset				(::llc::n2u1_t targetSize, ::llc::u1_t starCount = 128)	{
 			if(0 == targetSize.y || 0 == targetSize.x) 
 				return 0;
 			Speed		.resize(starCount);
 			Brightness	.resize(starCount);
 			Position	.resize(starCount);
-			for(uint32_t iStar = 0; iStar < Brightness.size(); ++iStar) {
+			for(::llc::u2_t iStar = 0; iStar < Brightness.size(); ++iStar) {
 				Speed		[iStar]		= float(16 + (rand() % 64));
 				Brightness	[iStar]		= float(1.0 / RAND_MAX * rand());
 				Position	[iStar].y	= float(rand() % targetSize.y);
@@ -31,7 +31,7 @@ namespace ghg
 
 		int					Update				(::llc::n2u1_t targetSize, float secondsLastFrame)	{
 			stxp	double			randUnit			= 1.0 / RAND_MAX;
-			for(uint32_t iStar = 0; iStar < Brightness.size(); ++iStar) {
+			for(::llc::u2_t iStar = 0; iStar < Brightness.size(); ++iStar) {
 				::llc::n2f2_t			& starPos			= Position[iStar];
 				float					& starSpeed			= Speed[iStar];
 				starPos.y			+= starSpeed * secondsLastFrame;
@@ -63,9 +63,9 @@ namespace ghg
 			return Brightness.push_back(brightness);
 		}
 
-		int					SpawnSpherical		(uint32_t countDebris, const ::llc::n3f2_t & position, float speedDebris, float brightness)	{
+		int					SpawnSpherical		(::llc::u2_t countDebris, const ::llc::n3f2_t & position, float speedDebris, float brightness)	{
 			stxp	double			randUnit			= ::llc::math_2pi / RAND_MAX;
-			for(uint32_t iDebris = 0; iDebris < countDebris; ++iDebris) {
+			for(::llc::u2_t iDebris = 0; iDebris < countDebris; ++iDebris) {
 				::llc::n3f2_t									direction			= {0, 1, 0};
 				direction.RotateX(rand() * randUnit);
 				direction.RotateY(rand() * randUnit);
@@ -75,9 +75,9 @@ namespace ghg
 			return 0;
 		}
 
-		int					SpawnDirected		(uint32_t countDebris, double noiseFactor, const ::llc::n3f2_t & direction, const ::llc::n3f2_t & position, float speedDebris, float brightness)	{
+		int					SpawnDirected		(::llc::u2_t countDebris, double noiseFactor, const ::llc::n3f2_t & direction, const ::llc::n3f2_t & position, float speedDebris, float brightness)	{
 			stxp	double			randUnit			= ::llc::math_2pi / RAND_MAX;
-			for(uint32_t iDebris = 0; iDebris < countDebris; ++iDebris) {
+			for(::llc::u2_t iDebris = 0; iDebris < countDebris; ++iDebris) {
 				::llc::n3f2_t									finalDirection		= {0, 1, 0};
 				finalDirection.RotateX(rand() * randUnit);
 				finalDirection.RotateY(rand() * randUnit);
@@ -89,7 +89,7 @@ namespace ghg
 
 		int					Update				(float secondsLastFrame)	{
 			Particles.IntegrateSpeed(secondsLastFrame);
-			for(uint32_t iShot = 0; iShot < Particles.Position.size(); ++iShot) {
+			for(::llc::u2_t iShot = 0; iShot < Particles.Position.size(); ++iShot) {
 				float					& speed				= Particles.Speed		[iShot];
 				float					& brightness 		= Brightness			[iShot];
 				brightness			-= secondsLastFrame;
@@ -105,14 +105,14 @@ namespace ghg
 
 #pragma pack(push, 1)
 	struct STriColor {
-		uint32_t			Min;
-		uint32_t			Mid;
-		uint32_t			Max;
+		::llc::u2_t			Min;
+		::llc::u2_t			Mid;
+		::llc::u2_t			Max;
 	};
 	struct SScoreParticle {
 		int32_t				Score;
 		float				Brightness;
-		uint8_t				IndexColor;
+		::llc::u0_t				IndexColor;
 	};
 #pragma pack(pop)
 
@@ -133,7 +133,7 @@ namespace ghg
 
 		int								Update				(float secondsLastFrame)	{
 			Particles.IntegrateSpeed(secondsLastFrame);
-			for(uint32_t iShot = 0; iShot < Particles.Position.size(); ++iShot) {
+			for(::llc::u2_t iShot = 0; iShot < Particles.Position.size(); ++iShot) {
 				::ghg::SScoreParticle		& particle			= Scores[iShot];
 				float						& brightness 		= particle.Brightness;
 				brightness				-= secondsLastFrame;
@@ -157,13 +157,13 @@ namespace ghg
 		::llc::arangeu1_t				Slices;
 		::llc::SParticles3				Particles;
 
-		int								Remove				(uint32_t iSlice)			{
+		int								Remove				(::llc::u2_t iSlice)			{
 			Particles.Remove(iSlice);
 			return Slices.remove_unordered(iSlice);
 		}
 		int								Update				(float secondsLastFrame)	{
 			Particles.IntegrateSpeed(secondsLastFrame);
-			for(uint32_t iSlice = 0; iSlice < Particles.Speed.size(); ++iSlice) {
+			for(::llc::u2_t iSlice = 0; iSlice < Particles.Speed.size(); ++iSlice) {
 				float								& speed				= Particles.Speed[iSlice];
 				//speed							-= secondsLastFrame * (rand() % 16);
 				speed							-= secondsLastFrame * ((0 > speed) ? (rand() % 16) * 5 : (rand() % 16));
@@ -186,7 +186,7 @@ namespace ghg
 		::llc::SRasterFontManager		FontManager						= {};
 	};
 
-	::llc::err_t					decoExplosionAdd	(::llc::aobj<::ghg::SExplosion> & explosions, int32_t indexMesh, int32_t indexImage, uint32_t triangleCount, const ::llc::n3f2_t &collisionPoint, double debrisSpeed);
+	::llc::err_t					decoExplosionAdd	(::llc::aobj<::ghg::SExplosion> & explosions, int32_t indexMesh, int32_t indexImage, ::llc::u2_t triangleCount, const ::llc::n3f2_t &collisionPoint, double debrisSpeed);
 	::llc::err_t					decoUpdate			(::ghg::SDecoState & decoState, double secondsLastFrame, double relativeSpeed, const ::llc::n2u1_t & screenMetrics);
 }
 

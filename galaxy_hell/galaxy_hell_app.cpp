@@ -21,15 +21,15 @@ static	::llc::err_t	processScreenEvent		(::ghg::SGalaxyHellApp & app, const ::ll
 		break;
 	case ::llc::EVENT_SCREEN_Create:
 	case ::llc::EVENT_SCREEN_Resize: {
-		::llc::n2<uint16_t>			newMetrics				= *(const ::llc::n2<uint16_t>*)screenEvent.Data.begin();
+		::llc::n2<::llc::u1_t>			newMetrics				= *(const ::llc::n2<::llc::u1_t>*)screenEvent.Data.begin();
 		::llc::guiUpdateMetrics(*app.DialogDesktop.GUI, newMetrics, true);
-		for(uint32_t iPlayer = 0; iPlayer < app.UIPlay.PlayerUI.size(); ++iPlayer) {
+		for(::llc::u2_t iPlayer = 0; iPlayer < app.UIPlay.PlayerUI.size(); ++iPlayer) {
 			if(app.UIPlay.PlayerUI[iPlayer].DialogHome.GUI) ::llc::guiUpdateMetrics(*app.UIPlay.PlayerUI[iPlayer].DialogHome.GUI, newMetrics, true);
 			if(app.UIPlay.PlayerUI[iPlayer].DialogPlay.GUI) ::llc::guiUpdateMetrics(*app.UIPlay.PlayerUI[iPlayer].DialogPlay.GUI, newMetrics, true);
 		}
 
 		app.RenderTargetPool.resize(16);
-		for(uint32_t iRT = 0; iRT < 16; ++iRT) {
+		for(::llc::u2_t iRT = 0; iRT < 16; ++iRT) {
 			app.RenderTargetPool[iRT]->resize(newMetrics);
 		}
 
@@ -37,9 +37,9 @@ static	::llc::err_t	processScreenEvent		(::ghg::SGalaxyHellApp & app, const ::ll
 		double						currentRatio			= app.Game.DrawCache.RenderTargetMetrics.y / (double)app.Game.DrawCache.RenderTargetMetrics.x;
 		double						targetRatioY			=  9 / 16.0;
 		if(currentRatio >= targetRatioY)
-			app.Game.DrawCache.RenderTargetMetrics.y = (uint16_t)(app.Game.DrawCache.RenderTargetMetrics.x * targetRatioY + .1f);
+			app.Game.DrawCache.RenderTargetMetrics.y = (::llc::u1_t)(app.Game.DrawCache.RenderTargetMetrics.x * targetRatioY + .1f);
 		else 
-			app.Game.DrawCache.RenderTargetMetrics.x = (uint16_t)(app.Game.DrawCache.RenderTargetMetrics.y / targetRatioY + .1f);
+			app.Game.DrawCache.RenderTargetMetrics.x = (::llc::u1_t)(app.Game.DrawCache.RenderTargetMetrics.y / targetRatioY + .1f);
 		}
 		break;
 	}
@@ -70,7 +70,7 @@ static	::llc::err_t	processKeyboardEvent	(::ghg::SGalaxyHellApp & app, const ::l
 			}
 			else { 
 				bool editing = false;
-				for(uint32_t iPlayer = 0; iPlayer < app.TunerPlayerCount->ValueCurrent; ++iPlayer) {
+				for(::llc::u2_t iPlayer = 0; iPlayer < app.TunerPlayerCount->ValueCurrent; ++iPlayer) {
 					if(app.UIPlay.PlayerUI[iPlayer].InputBox.Editing) {
 						editing = true;
 						break;
@@ -90,9 +90,9 @@ static	::llc::err_t	processKeyboardEvent	(::ghg::SGalaxyHellApp & app, const ::l
 static	::llc::err_t	processSystemEvent		(::ghg::SGalaxyHellApp & app, const ::llc::SEventSystem & sysEvent) { 
 	switch(sysEvent.Type) {
 	default: break;
-	case ::llc::SYSTEM_EVENT_Screen		: if_true_e(failed(::llc::eventExtractAndHandle<::llc::EVENT_SCREEN	>(sysEvent, [&app](auto ev) { return processScreenEvent		(app, ev); }))); break;
-	case ::llc::SYSTEM_EVENT_Text		: if_true_e(failed(::llc::eventExtractAndHandle<::llc::EVENT_TEXT		>(sysEvent, [&app](auto ev) { return processTextEvent		(app, ev); }))); break;
-	case ::llc::SYSTEM_EVENT_Keyboard	: if_true_e(failed(::llc::eventExtractAndHandle<::llc::EVENT_KEYBOARD	>(sysEvent, [&app](auto ev) { return processKeyboardEvent	(app, ev); }))); break;
+	case ::llc::EVENT_SYSTEM_Screen		: if_true_e(failed(::llc::eventExtractAndHandle<::llc::EVENT_SCREEN	>(sysEvent, [&app](auto ev) { return processScreenEvent		(app, ev); }))); break;
+	case ::llc::EVENT_SYSTEM_Text		: if_true_e(failed(::llc::eventExtractAndHandle<::llc::EVENT_TEXT		>(sysEvent, [&app](auto ev) { return processTextEvent		(app, ev); }))); break;
+	case ::llc::EVENT_SYSTEM_Keyboard	: if_true_e(failed(::llc::eventExtractAndHandle<::llc::EVENT_KEYBOARD	>(sysEvent, [&app](auto ev) { return processKeyboardEvent	(app, ev); }))); break;
 	}
 	return 0;
 }
@@ -118,7 +118,7 @@ static	::llc::err_t	processSystemEvent		(::ghg::SGalaxyHellApp & app, const ::ll
 		::llc::pathList(app.SavegameFolder, fileNames, app.ExtensionProfile);
 		app.Players.resize(fileNames.size());
 
-		for(uint32_t iPlayer = 0; iPlayer < fileNames.size(); ++iPlayer) {
+		for(::llc::u2_t iPlayer = 0; iPlayer < fileNames.size(); ++iPlayer) {
 			try {
 				if_fail_fef(app.Players[iPlayer].Load(fileNames[iPlayer]), "fileNames[iPlayer]: %s", fileNames[iPlayer].begin());
 			}
@@ -127,10 +127,10 @@ static	::llc::err_t	processSystemEvent		(::ghg::SGalaxyHellApp & app, const ::ll
 			}
 
 		}
-		app.TunerPlayerCount->SetValue((uint8_t)app.Game.PlayState.Constants.Players);
-		for(uint32_t iPilot = 0; iPilot < app.Game.PlayState.Constants.Players; ++iPilot) {
+		app.TunerPlayerCount->SetValue((::llc::u0_t)app.Game.PlayState.Constants.Players);
+		for(::llc::u2_t iPilot = 0; iPilot < app.Game.PlayState.Constants.Players; ++iPilot) {
 			const ::llc::vcst_t namePilot	= app.Game.Pilots[iPilot].Name;
-			for(uint32_t iPlayer = 0; iPlayer < app.Game.PlayState.Constants.Players; ++iPlayer) {
+			for(::llc::u2_t iPlayer = 0; iPlayer < app.Game.PlayState.Constants.Players; ++iPlayer) {
 				if(iPlayer >= app.Players.size())
 					app.AddNewPlayer(namePilot);
 
@@ -140,7 +140,7 @@ static	::llc::err_t	processSystemEvent		(::ghg::SGalaxyHellApp & app, const ::ll
 					break;
 				}
 			}
-			for(uint32_t iPlayer = app.Game.PlayState.Constants.Players; iPlayer < app.Players.size(); ++iPlayer) {
+			for(::llc::u2_t iPlayer = app.Game.PlayState.Constants.Players; iPlayer < app.Players.size(); ++iPlayer) {
 				const ::llc::vcst_t namePlayer	= app.Players[iPlayer].Name;
 				if(namePilot == namePlayer) {
 					::std::swap(app.Players[iPlayer], app.Players[iPilot]);
@@ -188,11 +188,11 @@ static	::llc::err_t	processSystemEvent		(::ghg::SGalaxyHellApp & app, const ::ll
 	}
 
 	::ghg::solarSystemUpdate(app.Game, (false == inGame) ? 0 : lastTimeSeconds, *inputState, systemEventsNew);
-	for(uint32_t iShip = 0; iShip < app.Game.ShipState.SpaceshipManager.ShipOrbiterActionQueue.size(); ++iShip)
+	for(::llc::u2_t iShip = 0; iShip < app.Game.ShipState.SpaceshipManager.ShipOrbiterActionQueue.size(); ++iShip)
 		if(iShip < app.Game.PlayState.Constants.Players) {
 			if(app.Game.ShipState.SpaceshipManager.ShipOrbiterActionQueue[iShip]) {
 				::llc::apod<::llc::SHIP_ACTION> & actionQueue = *app.Game.ShipState.SpaceshipManager.ShipOrbiterActionQueue[iShip];
-				for(uint32_t iEvent = 0; iEvent < actionQueue.size(); ++iEvent)
+				for(::llc::u2_t iEvent = 0; iEvent < actionQueue.size(); ++iEvent)
 					if(actionQueue[iEvent] == ::llc::SHIP_ACTION_Spawn) {
 						app.Save(::ghg::SAVE_MODE_STAGE);
 						actionQueue[iEvent] = (::llc::SHIP_ACTION)-1;
@@ -228,7 +228,7 @@ static	::llc::err_t	processSystemEvent		(::ghg::SGalaxyHellApp & app, const ::ll
 	target->resize(renderTargetSize .u2(), {0, 0, 0, 1}, 0xFFFFFFFFU);
 
 	::llc::g8bgra							targetPixels			= target->Color.View;
-	::llc::grid<uint32_t>									depthBuffer				= target->DepthStencil.View;
+	::llc::grid<::llc::u2_t>									depthBuffer				= target->DepthStencil.View;
 	switch(app.ActiveState) {
 	default					: 
 	case APP_STATE_Play		: 
@@ -240,7 +240,7 @@ static	::llc::err_t	processSystemEvent		(::ghg::SGalaxyHellApp & app, const ::ll
 
 		::llc::g8bgra			cameraView			= sourceRT->Color.View;
 		::llc::n2s1_t						cameraViewMetrics	= cameraView.metrics() .s1();
-		::llc::grid_copy(targetPixels, cameraView, ::llc::n2<uint32_t>
+		::llc::grid_copy(targetPixels, cameraView, ::llc::n2<::llc::u2_t>
 				{ (targetPixels.metrics().x >> 1) - (cameraView.metrics().x >> 1)
 				, (targetPixels.metrics().y >> 1) - (cameraView.metrics().y >> 1)
 				}
@@ -275,7 +275,7 @@ static	::llc::err_t	processSystemEvent		(::ghg::SGalaxyHellApp & app, const ::ll
 		::std::lock_guard							lockUpdate			(app.Game.LockUpdate);
 		::llc::guiDraw(*app.DialogDesktop.GUI, targetPixels);
 	}
-	for(uint32_t iPlayer = 0; iPlayer < app.UIPlay.PlayerUI.size(); ++iPlayer) {
+	for(::llc::u2_t iPlayer = 0; iPlayer < app.UIPlay.PlayerUI.size(); ++iPlayer) {
 		::std::lock_guard							lockUpdate			(app.Game.LockUpdate);
 		::llc::guiDraw((app.ActiveState == ::ghg::APP_STATE_Play)
 			? *app.UIPlay.PlayerUI[iPlayer].DialogPlay.GUI
@@ -295,7 +295,7 @@ static	::llc::err_t	processSystemEvent		(::ghg::SGalaxyHellApp & app, const ::ll
 	if_true_ef(failed(::llc::pathList(saveGameFolder, fileNames, app.ExtensionSave)), "%s", saveGameFolder.begin());
 
 	::llc::aobj<::llc::vcst_t>				pathFileNames;
-	for(uint32_t iFile = 0; iFile < fileNames.size(); ++iFile)
+	for(::llc::u2_t iFile = 0; iFile < fileNames.size(); ++iFile)
 		pathFileNames.push_back(fileNames[iFile]);
 
 	::llc::aobj<::llc::vcst_t>				pathFileNamesSaveAuto;
@@ -305,9 +305,9 @@ static	::llc::err_t	processSystemEvent		(::ghg::SGalaxyHellApp & app, const ::ll
 	::llc::filterPostfix(pathFileNames, app.ExtensionSaveUser	, pathFileNamesSaveUser);
 	::llc::filterPostfix(pathFileNames, app.ExtensionSaveStage	, pathFileNamesSaveStage);
 		
-	for(uint32_t iPath = 0; iPath < pathFileNamesSaveAuto .size(); ++iPath) savegameFilenames.push_back(::llc::label(pathFileNamesSaveAuto [iPath]));
-	for(uint32_t iPath = 0; iPath < pathFileNamesSaveUser .size(); ++iPath) savegameFilenames.push_back(::llc::label(pathFileNamesSaveUser [iPath]));
-	for(uint32_t iPath = 0; iPath < pathFileNamesSaveStage.size(); ++iPath) savegameFilenames.push_back(::llc::label(pathFileNamesSaveStage[iPath]));
+	for(::llc::u2_t iPath = 0; iPath < pathFileNamesSaveAuto .size(); ++iPath) savegameFilenames.push_back(::llc::label(pathFileNamesSaveAuto [iPath]));
+	for(::llc::u2_t iPath = 0; iPath < pathFileNamesSaveUser .size(); ++iPath) savegameFilenames.push_back(::llc::label(pathFileNamesSaveUser [iPath]));
+	for(::llc::u2_t iPath = 0; iPath < pathFileNamesSaveStage.size(); ++iPath) savegameFilenames.push_back(::llc::label(pathFileNamesSaveStage[iPath]));
 	return 0;
 }
 
@@ -316,7 +316,7 @@ static	::llc::err_t	processSystemEvent		(::ghg::SGalaxyHellApp & app, const ::ll
 	if_true_ef(failed(::llc::pathList(saveGameFolder, fileNames, app.ExtensionProfile)), "%s", saveGameFolder.begin());
 
 	::llc::aobj<::llc::vcst_t>				pathFileNames;
-	for(uint32_t iFile = 0; iFile < fileNames.size(); ++iFile)
+	for(::llc::u2_t iFile = 0; iFile < fileNames.size(); ++iFile)
 		savegameFilenames.push_back(::llc::label(fileNames[iFile].cc()));
 	return 0;
 }
