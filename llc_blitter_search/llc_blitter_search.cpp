@@ -178,7 +178,7 @@ sttc ::llc::err_t previewRowsRefresh(SSampleGUIViewport & app) {
 		if(visible) {
 			::llc::vcst_t text = app.PreviewLines[i];
 			if_fail_fe(text.slice(text, 0, ::llc::min(text.size(), ::llc::guiViewportTextColumns(app.GUI, id))));
-			app.GUI.Controls.Text[id].Text = text;
+			if_fail_fe(::llc::controlTextSet(app.GUI.Controls, id, text));
 			if_fail_fe(app.GUI.Controls.TextState[id].resize(text.size(), ::llc::STextState{}));
 		}
 		++i;
@@ -213,7 +213,7 @@ sttc ::llc::err_t consoleRowsRefresh(SSampleGUIViewport & app) {
 			::llc::vcst_t text = app.ConsoleLines[first + i];
 			cnst ::llc::u2_t columns = ::llc::guiViewportTextColumns(app.GUI, id);
 			if_fail_fe(text.slice(text, 0, ::llc::min(text.size(), columns)));
-			app.GUI.Controls.Text[id].Text = text;
+			if_fail_fe(::llc::controlTextSet(app.GUI.Controls, id, text));
 			if_fail_fe(app.GUI.Controls.TextState[id].resize(text.size(), ::llc::STextState{}));
 		}
 		rtrn 0;
@@ -221,6 +221,7 @@ sttc ::llc::err_t consoleRowsRefresh(SSampleGUIViewport & app) {
 }
 
 sttc ::llc::err_t consoleWrite(SSampleGUIViewport & app, ::llc::vcst_t message) {
+	if_fail_fe(app.ConsoleControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI.Controls, id, {}); }));
 	::llc::string & line = app.ConsoleLines[app.ConsoleLines.push_back({})];
 	if_fail_fe(::llc::append_strings(line, message));
 	if(app.ConsoleLines.size() > 512)
@@ -1844,6 +1845,7 @@ sttc ::llc::err_t fileIndexSearchSharded(SFileSearchWork & work) {
 	if(!app.SearchFocused && consoleInput == INT_MAX && app.ConsoleInput.Text.size()) {
 		::llc::string command = app.ConsoleInput.Text;
 		if(command == "clear") {
+			if_fail_fe(app.ConsoleControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI.Controls, id, {}); }));
 			if_fail_fe(app.ConsoleLines.clear());
 		}
 		else if(command == "pwd") {
