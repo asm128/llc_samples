@@ -53,11 +53,6 @@ stct SFileSearchWork {
 	::std::atomic<int> Status = 0;
 };
 
-stct SConsoleWork {
-	::llc::err_t Job = -1;
-	::std::atomic<int> Status = 0;
-};
-
 stct SSampleGUIViewport {
 	::llc::SEngine		Engine			= {};
 	::llc::SProcessBroker ProcessBroker	= {};
@@ -133,7 +128,10 @@ stct SSampleGUIViewport {
 	::llc::acid ConsoleControls = {};
 	::llc::acid ProcessableControls = {};
 	::llc::aobj<::llc::string> ConsoleLines = {};
-	::std::shared_ptr<SConsoleWork> PendingConsole = {};
+	::llc::err_t PendingConsole = -1;
+	::llc::err_t ServiceJob = -1;
+	::llc::au0_t ServiceOutput;
+	bool ConsoleLineOpen = false;
 	::llc::u2_t			FileOffset			= 0;
 	::llc::u2_t			FileColumnOffset	= 0;
 	::llc::u2_t			FileLineWidthMax	= 0;

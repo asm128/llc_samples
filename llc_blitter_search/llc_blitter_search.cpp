@@ -62,89 +62,13 @@ stct SGramRoute {
 stxp ::llc::u0_t SAMPLE_GUI_THEME_COUNT = 3;
 stxp ::llc::u0_t PALETTE_SHADE_COUNT = 16;
 
-sttc ::llc::SColorBGRA sampleGUIThemeColor(::llc::u0_t theme) nxpt {
-	stxp ::llc::SColorBGRA colors[SAMPLE_GUI_THEME_COUNT] =
-		{ {248, 208,  72}
-		, { 32, 176, 248}
-		, {232, 232, 232}
-		};
-	rtrn colors[theme % SAMPLE_GUI_THEME_COUNT];
-}
-
-sttc ::llc::SColorBGRA sampleGUIShade(::llc::SColorBGRA color, ::llc::u0_t shade) nxpt {
-	shade = ::llc::min(shade, (::llc::u0_t)(PALETTE_SHADE_COUNT - 1));
-	rtrn color * ((PALETTE_SHADE_COUNT - (::llc::f2_t)shade) / PALETTE_SHADE_COUNT);
-}
-
-sttc ::llc::SColorBGRA sampleGUIDesaturate(::llc::SColorBGRA color) nxpt {
-	cnst ::llc::u0_t gray = (::llc::u0_t)(((::llc::u2_t)color.r + color.g + color.b) / 3);
-	rtrn
-		{ (::llc::u0_t)((color.b + (::llc::u1_t)gray * 2) / 3)
-		, (::llc::u0_t)((color.g + (::llc::u1_t)gray * 2) / 3)
-		, (::llc::u0_t)((color.r + (::llc::u1_t)gray * 2) / 3)
-		};
-}
-
-sttc ::llc::u0_t sampleGUIStateShade(::llc::u0_t state) nxpt {
-	stxp ::llc::u0_t shades[::llc::GUI_CONTROL_PALETTE_COUNT] = {8, 10, 5, 11, 4, 7, 2, 7, 1, 13};
-	rtrn shades[state % ::llc::GUI_CONTROL_PALETTE_COUNT];
-}
-
-sttc ::llc::u0_t sampleGUIStateBorderOffset(::llc::u0_t state) nxpt {
-	stxp ::llc::u0_t offsets[::llc::GUI_CONTROL_PALETTE_COUNT] = {5, 1, 7, 3, 0, 1, 7, 3, 5, 5};
-	rtrn offsets[state % ::llc::GUI_CONTROL_PALETTE_COUNT];
-}
-
-sttc ::llc::SColorBGRA sampleGUITextColor(::llc::SColorBGRA background) nxpt {
-	cnst ::llc::u2_t luminance = (::llc::u2_t)background.r * 299 + (::llc::u2_t)background.g * 587 + (::llc::u2_t)background.b * 114;
-	rtrn ::sampleGUIShade({255, 255, 255}, luminance > 150000 ? 15 : 1);
-}
-
-sttc ::llc::err_t sampleGUIResourcesCreate(::llc::SGUI & gui) {
-	if_true_fe(0 == gui.Colors.create());
-	if_fail_fe(gui.Colors->Palettes.resize(SAMPLE_GUI_THEME_COUNT * ::llc::GUI_CONTROL_PALETTE_COUNT));
-	::llc::view<::llc::astatic<::llc::bgra, ::llc::UI_CONTROL_AREA_COUNT>> palettes = gui.Colors->Palettes;
-	if_fail_fe(palettes.enumerate([&](::llc::u2_t iPalette, ::llc::astatic<::llc::bgra, ::llc::UI_CONTROL_AREA_COUNT> & palette) -> ::llc::err_t {
-		cnst ::llc::u0_t iTheme = (::llc::u0_t)(iPalette / ::llc::GUI_CONTROL_PALETTE_COUNT);
-		cnst ::llc::u0_t iState = (::llc::u0_t)(iPalette % ::llc::GUI_CONTROL_PALETTE_COUNT);
-		::llc::SColorBGRA tone = ::sampleGUIThemeColor(iTheme);
-		if(iState == ::llc::GUI_CONTROL_PALETTE_DISABLED || iState == ::llc::GUI_CONTROL_PALETTE_SELECTED_DISABLED)
-			tone = ::sampleGUIDesaturate(tone);
-		cnst ::llc::u0_t shade = ::sampleGUIStateShade(iState);
-		cnst ::llc::SColorBGRA base = ::sampleGUIShade(tone, shade);
-		cnst ::llc::u0_t borderOffset = ::sampleGUIStateBorderOffset(iState);
-		cnst ::llc::u0_t borderShade = shade > 7
-			? (::llc::u0_t)(shade > borderOffset ? shade - borderOffset : 0)
-			: (::llc::u0_t)::llc::min((::llc::u2_t)shade + borderOffset, (::llc::u2_t)PALETTE_SHADE_COUNT - 1);
-		cnst ::llc::SColorBGRA borderColor = ::sampleGUIShade(tone, borderShade);
-		::llc::view<::llc::bgra> areas = palette;
-		if_fail_fe(areas.fill(::sampleGUIShade(tone, (::llc::u0_t)::llc::min((::llc::u2_t)shade + 5, (::llc::u2_t)PALETTE_SHADE_COUNT - 1))));
-		palette[::llc::UI_CONTROL_AREA_BACKGROUND] = ::sampleGUIShade(tone, (::llc::u0_t)::llc::min((::llc::u2_t)shade + 6, (::llc::u2_t)PALETTE_SHADE_COUNT - 1));
-		palette[::llc::UI_CONTROL_AREA_CLIENT] = base;
-		palette[::llc::UI_CONTROL_AREA_BORDER_LEFT] = borderColor;
-		palette[::llc::UI_CONTROL_AREA_BORDER_TOP] = borderColor;
-		palette[::llc::UI_CONTROL_AREA_BORDER_RIGHT] = borderColor;
-		palette[::llc::UI_CONTROL_AREA_BORDER_BOTTOM] = borderColor;
-		palette[::llc::UI_CONTROL_AREA_TEXT_BACKGROUND] = ::sampleGUIShade(tone, (::llc::u0_t)::llc::min((::llc::u2_t)shade + 2, (::llc::u2_t)PALETTE_SHADE_COUNT - 1));
-		palette[::llc::UI_CONTROL_AREA_TEXT_FACE] = ::sampleGUITextColor(base);
-		rtrn 0;
-	}));
-	::llc::SRasterFontManager fonts = {};
-	if_fail_fe(::llc::rasterFontDefaults(fonts));
-	gui.Fonts = fonts.Fonts;
-	rtrn 0;
-}
-
 sttc void sampleGUIControlThemeApply(::llc::SGUI & gui, ::llc::cid_t idControl, ::llc::u0_t theme) nxpt {
-	if(::llc::controlInvalid(gui, idControl))
+	if(::llc::controlInvalid(gui.Controls, idControl))
 		rtrn;
 	::llc::SControlDraw & draw = gui.Controls.Draw[idControl];
-	draw.UseNewPalettes = true;
-	::llc::view<::llc::s1_t> palettes = draw.Palettes;
-	(void)palettes.enumerate([theme](::llc::u2_t iState, ::llc::s1_t & palette) -> ::llc::err_t {
-		palette = (::llc::s1_t)((theme % SAMPLE_GUI_THEME_COUNT) * ::llc::GUI_CONTROL_PALETTE_COUNT + iState);
-		rtrn 0;
-	});
+	draw.UseNewPalettes = false;
+	// Existing default Azure, Amber and Mono ranges follow the two VGA ranges.
+	draw.ColorTheme = (::llc::s1_t)((32 + theme % SAMPLE_GUI_THEME_COUNT) * PALETTE_SHADE_COUNT + 8 + 1);
 }
 
 sttc ::llc::err_t sampleGUIViewportDoubleClick(cnst ::llc::TQueueSystemEvent & events, bool & doubleClick) {
@@ -216,7 +140,7 @@ sttc ::llc::err_t sampleGUIViewportCreate(SSampleGUIViewport & app, ::llc::u0_t 
 	if_fail_fe(actions.for_each([&app, iViewport](cnst ::llc::cid_t & id) -> ::llc::err_t { ::sampleGUIControlThemeApply(app.GUI, id, iViewport); rtrn 0; }));
 	app.UnfoldedSize[iViewport] = area.Size;
 	viewport.UnfoldedSize = area.Size;
-	rtrn ::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl);
+	rtrn ::llc::controlMetricsInvalidate(app.GUI.Controls, viewport.IdControl);
 }
 
 sttc ::llc::err_t sampleGUIViewportFold(SSampleGUIViewport & app, ::llc::u0_t iViewport) {
@@ -234,7 +158,7 @@ sttc ::llc::err_t sampleGUIViewportFold(SSampleGUIViewport & app, ::llc::u0_t iV
 		app.GUI.Controls.SetHidden(idClient, true);
 	}
 	app.Folded[iViewport] = false == app.Folded[iViewport];
-	rtrn ::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl);
+	rtrn ::llc::controlMetricsInvalidate(app.GUI.Controls, viewport.IdControl);
 }
 
 sttc ::llc::err_t sampleGUIViewportPerformanceUpdate(SSampleGUIViewport & app, double secondsLastFrame) {
@@ -344,7 +268,7 @@ sttc ::llc::err_t previewRowsRefresh(SSampleGUIViewport & app) {
 }
 
 sttc ::llc::err_t previewFile(SSampleGUIViewport & app, ::llc::vcst_t path) {
-	if_fail_fe(app.PreviewControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI, id, {}); }));
+	if_fail_fe(app.PreviewControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI.Controls, id, {}); }));
 	if_fail_fe(app.PreviewLines.clear());
 	if_fail_fe(app.PreviewBytes.clear());
 	cnst ::llc::err_t loaded = ::llc::fileToMemory(path, app.PreviewBytes, 8192);
@@ -370,7 +294,7 @@ sttc ::llc::err_t consoleRowsRefresh(SSampleGUIViewport & app) {
 			::llc::vcst_t text = app.ConsoleLines[first + i];
 			cnst ::llc::u2_t columns = ::llc::guiViewportTextColumns(app.GUI, id);
 			if_fail_fe(text.slice(text, 0, ::llc::min(text.size(), columns)));
-			app.GUI.Controls.Text[id].Text = text;
+			if_fail_fe(::llc::controlTextSet(app.GUI.Controls, id, text));
 			if_fail_fe(app.GUI.Controls.TextState[id].resize(text.size(), ::llc::STextState{}));
 		}
 		rtrn 0;
@@ -386,22 +310,28 @@ sttc ::llc::err_t consoleWrite(SSampleGUIViewport & app, ::llc::vcst_t message) 
 }
 
 sttc ::llc::err_t consoleOutputAppend(SSampleGUIViewport & app, ::llc::vcu0_t output) {
-	::llc::vcst_t remaining = {(cnst char*)output.begin(), ::llc::min(output.size(), (::llc::u2_t)(64 * 1024))};
+	::llc::vcst_t remaining = output.as<const char>();
 	while(remaining.size()) {
 		::llc::vcst_t line = {}, next = {};
 		cnst ::llc::err_t found = ::llc::split('\n', remaining, line, next);
-		if(line.size() && line[line.size() - 1] == '\r')
-			if_fail_fe(line.slice(line, 0, line.size() - 1));
-		if_fail_fe(::consoleWrite(app, line));
+		if(app.ConsoleLineOpen) {
+			if_fail_fe(app.ConsoleLines[app.ConsoleLines.size() - 1].append(line));
+		}
+		else {
+			if_fail_fe(::consoleWrite(app, line));
+		}
+		::llc::string & current = app.ConsoleLines[app.ConsoleLines.size() - 1];
+		if(found >= 0 && current.size() && current[current.size() - 1] == '\r')
+			if_fail_fe(current.resize(current.size() - 1));
+		app.ConsoleLineOpen = found < 0;
 		remaining = found < 0 ? ::llc::vcst_t{} : next;
 	}
-	rtrn 0;
+	rtrn ::consoleRowsRefresh(app);
 }
-
 sttc ::llc::err_t consoleBrokerRun(SSampleGUIViewport & app, ::llc::vcst_t command) {
-	if(app.PendingConsole)
+	if(0 <= app.PendingConsole)
 		rtrn ::consoleWrite(app, "Previous command is still running.");
-	app.PendingConsole = ::std::make_shared<SConsoleWork>();
+	
 	::llc::string commandLineApp, commandLine;
 #if defined(_WIN32)
 	char systemDirectory[MAX_PATH] = {};
@@ -413,10 +343,8 @@ sttc ::llc::err_t consoleBrokerRun(SSampleGUIViewport & app, ::llc::vcst_t comma
 	commandLineApp = "/bin/sh";
 	commandLine = "sh -s";
 #endif
-	::llc::aobj<::llc::vcst_t> environmentViews = {};
-	if_fail_fe(::llc::viewsFromEnvp(environmentViews, environ));
-	::llc::as0_t environment = {};
-	if_fail_fe(::llc::environmentBlock(environment, environmentViews));
+	::llc::asc_t environment = {};
+	if_fail_fe(::llc::environmentBlock(environment));
 	::llc::au0_t request;
 	if_fail_fe(request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)environment.begin(), environment.size()}));
 #if defined(_WIN32)
@@ -431,13 +359,15 @@ sttc ::llc::err_t consoleBrokerRun(SSampleGUIViewport & app, ::llc::vcst_t comma
 	stxp char tail[] = "\nexit\n";
 #endif
 	if_fail_fe(request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)tail, ::llc::size(tail) - 1}));
-	if_fail_fe(app.PendingConsole->Job = ::llc::processBrokerCreate(app.ProcessBroker, request, commandLineApp, commandLine));
-	::std::shared_ptr<SConsoleWork> work = app.PendingConsole;
-	::llc::SProcessBroker * broker = &app.ProcessBroker;
-	::std::thread([work, broker] {
-		cnst ::llc::err_t result = ::llc::processBrokerRun(*broker, work->Job);
-		work->Status.store(::llc::failed(result) ? -1 : 1, ::std::memory_order_release);
-	}).detach();
+	if_fail_fe(app.PendingConsole = ::llc::processBrokerCreate(app.ProcessBroker, request, commandLineApp, commandLine));
+	::llc::err_t submitted;
+	if_fail_ef(submitted = ::llc::processBrokerRun(app.ProcessBroker, app.PendingConsole), "Command: %.*s.", LLC_VIEW_ARGS(command));
+	if(::llc::failed(submitted)) {
+		if_fail_fe(::llc::processBrokerClose(app.ProcessBroker, app.PendingConsole));
+		app.PendingConsole = -1;
+		rtrn submitted;
+	}
+	app.ConsoleLineOpen = false;
 	::llc::string prompt = {};
 	if_fail_fe(::llc::append_strings(prompt, app.FolderPath, "> ", command));
 	if_fail_fe(::consoleWrite(app, prompt));
@@ -484,7 +414,7 @@ template<typename TCallback> sttc ::llc::err_t processList(TCallback && callback
 #endif
 }
 
-template<typename TCallback> sttc ::llc::err_t serviceList(TCallback && callback) {
+template<typename TCallback> sttc ::llc::err_t serviceList(TCallback && callback, [[maybe_unused]] ::llc::vcu0_t response) {
 #if defined(_WIN32)
 	cnst SC_HANDLE manager = ::OpenSCManagerA(nullptr, nullptr, SC_MANAGER_ENUMERATE_SERVICE);
 	if_null_fef(manager, "OpenSCManager error:%u.", ::GetLastError());
@@ -511,18 +441,6 @@ template<typename TCallback> sttc ::llc::err_t serviceList(TCallback && callback
 	if_fail_fef(result, "Service snapshot callback error:%i.", result);
 	rtrn 0;
 #elif defined(__linux__)
-	::llc::SProcessBroker broker;
-	::llc::au0_t request;
-	if_fail_fe(request.push_back(0));
-	if_fail_fe(request.push_back(0));
-	cnst ::llc::err_t process = ::llc::processBrokerCreate(broker, request, "/usr/bin/systemctl", "systemctl list-units --type=service --all --no-legend --plain --no-pager");
-	if_fail_fe(process);
-	cnst ::llc::err_t listed = ::llc::processBrokerRun(broker, process);
-	::llc::u2_t processId = 0, exitCode = 0;
-	if_fail_fe(::llc::processBrokerInfo(broker, process, processId, exitCode));
-	if(::llc::failed(listed) || exitCode) rtrn 0;
-	::llc::vcu0_t response, errorOutput;
-	if_fail_fe(::llc::processBrokerRead(broker, process, response, errorOutput));
 	::llc::aobj<::llc::vcst_t> lines = {};
 	if_fail_fe(::llc::split(::llc::vcst_t{(cnst char*)response.begin(), response.size()}, '\n', lines));
 	rtrn lines.for_each([&](cnst ::llc::vcst_t & line) -> ::llc::err_t {
@@ -556,11 +474,11 @@ sttc ::llc::err_t processSnapshot(::llc::aobj<::llc::string> & names) {
 	});
 }
 
-sttc ::llc::err_t serviceSnapshot(::llc::aobj<::llc::string> & names) {
+sttc ::llc::err_t serviceSnapshot(::llc::aobj<::llc::string> & names, ::llc::vcu0_t response = {}) {
 	rtrn ::serviceList([&names](::llc::vcst_t displayName, ::llc::vcst_t state) -> ::llc::err_t {
 		::llc::string & name = names[names.push_back({})];
 		rtrn ::llc::append_strings(name, state, displayName);
-	});
+	}, response);
 }
 
 sttc ::llc::err_t inventoryIndexBuild(::llc::aobj<::llc::SWordIndices> & words, cnst ::llc::aobj<::llc::string> & names) {
@@ -572,12 +490,28 @@ sttc ::llc::err_t inventoryIndexBuild(::llc::aobj<::llc::SWordIndices> & words, 
 }
 
 sttc ::llc::err_t inventorySnapshotRefresh(SSampleGUIViewport & app) {
-	if_fail_fe(app.ProcessControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI, id, {}); }));
-	if_fail_fe(app.ServiceControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI, id, {}); }));
+	if_fail_fe(app.ProcessControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI.Controls, id, {}); }));
+	if_fail_fe(app.ServiceControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI.Controls, id, {}); }));
 	if_fail_fe(app.ProcessNames.clear());
 	if_fail_fe(app.ServiceNames.clear());
 	if_fail_fe(::processSnapshot(app.ProcessNames));
+	#if defined(LLC_LINUX)
+	if(app.ServiceJob < 0) {
+		::llc::au0_t request;
+		if_fail_fe(request.resize(2, 0));
+		app.ServiceOutput.clear();
+		if_fail_fe(app.ServiceJob = ::llc::processBrokerCreate(app.ProcessBroker, request, "/usr/bin/systemctl", "systemctl list-units --type=service --all --no-legend --plain --no-pager"));
+		::llc::err_t submitted;
+		if_fail_ef(submitted = ::llc::processBrokerRun(app.ProcessBroker, app.ServiceJob), "Service listing job: %i.", app.ServiceJob);
+		if(::llc::failed(submitted)) {
+			if_fail_fe(::llc::processBrokerClose(app.ProcessBroker, app.ServiceJob));
+			app.ServiceJob = -1;
+			rtrn submitted;
+		}
+	}
+#else
 	if_fail_fe(::serviceSnapshot(app.ServiceNames));
+#endif
 	if_fail_fe(::inventoryIndexBuild(app.ProcessWords, app.ProcessNames));
 	if_fail_fe(::inventoryIndexBuild(app.ServiceWords, app.ServiceNames));
 	app.ProcessOffset = ::llc::min(app.ProcessOffset, app.ProcessNames.size() > app.ProcessControls.size() ? app.ProcessNames.size() - app.ProcessControls.size() : 0);
@@ -654,7 +588,7 @@ sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path
 	app.FolderEntries = entries;
 	app.SelectedFileEntry = (::llc::u2_t)-1;
 	if_fail_fe(app.SelectedFile.clear());
-	if_fail_fe(app.PreviewControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI, id, {}); }));
+	if_fail_fe(app.PreviewControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI.Controls, id, {}); }));
 	if_fail_fe(app.PreviewLines.clear());
 	if_fail_fe(app.PreviewBytes.clear());
 	if_fail_fe(::previewRowsRefresh(app));
@@ -663,7 +597,7 @@ sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path
 	::llc::vcst_t folderName = {};
 	if_fail_fe(::llc::pathFilename(app.FolderPath, folderName));
 	app.GUI.Controls.Text[app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = folderName.size() ? folderName : ::llc::vcst_t{"ROOT"};
-	if_fail_fe(app.FileControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI, id, {}); }));
+	if_fail_fe(app.FileControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI.Controls, id, {}); }));
 	if_fail_fe(app.TextRows.clear());
 	if_fail_fe(app.FileLines.clear());
 	if_fail_fe(app.FileBytes.clear());
@@ -681,7 +615,7 @@ sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path
 }
 
 sttc ::llc::err_t desktopFileChunkLoad(SSampleGUIViewport & app, ::llc::u3_t chunkOffset, ::llc::u3_t cursorOffset) {
-	if_fail_fe(app.FileControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI, id, {}); }));
+	if_fail_fe(app.FileControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI.Controls, id, {}); }));
 	if_fail_fe(app.TextRows.clear());
 	if_fail_fe(app.FileLines.clear());
 	if_fail_fe(app.FileBytes.clear());
@@ -773,7 +707,7 @@ sttc ::llc::err_t fileResultsRefresh(SSampleGUIViewport & app) {
 			app.GUI.Controls.SetSelected(id, app.SelectedFile == app.IndexPaths[app.FileResults[result]]);
 		}
 		else {
-			if_fail_fe(::llc::controlTextSet(app.GUI, id, {}));
+			if_fail_fe(::llc::controlTextSet(app.GUI.Controls, id, {}));
 		}
 		rtrn 0;
 	});
@@ -1657,7 +1591,7 @@ sttc ::llc::err_t fileIndexSearchSharded(SFileSearchWork & work) {
 ::llc::err_t sampleGUIViewportSetup(SSampleGUIViewport & app) {
 	app.GUI.SelectedFont = 7;
 	app.GUI.ColorModeDefault = ::llc::GUI_COLOR_MODE_3D;
-	if_fail_fe(::sampleGUIResourcesCreate(app.GUI));
+	if_fail_fe(::llc::guiSetupDefaults(app.GUI));
 	app.Desktop = ::llc::controlCreate(app.GUI);
 	if_true_fe(app.Desktop < 0);
 	app.GUI.Controls.Draw[app.Desktop].NoBorder = true;
@@ -1827,23 +1761,62 @@ sttc ::llc::err_t fileIndexSearchSharded(SFileSearchWork & work) {
 	rtrn ::consoleRowsRefresh(app);
 }
 
+sttc ::llc::err_t consoleUpdate(SSampleGUIViewport & app) {
+	::llc::TProcessEventQueue events;
+	if_fail_fe(::llc::processBrokerCollect(app.ProcessBroker, events));
+	rtrn events.for_each([&app](const auto & event) -> ::llc::err_t {
+		::llc::vcu0_t data = event->Data;
+		::llc::err_t handle;
+		if_fail_fe(::llc::loadPOD(data, handle));
+		if(handle == app.ServiceJob) {
+			switch(event->Type) {
+			case ::llc::PROCESS_EVENT_Output: rtrn app.ServiceOutput.append(data);
+			case ::llc::PROCESS_EVENT_Error:
+				warning_printf("Service listing job: %i. Stderr: %.*s.", handle, LLC_VIEW_ARGS(data));
+				break;
+			case ::llc::PROCESS_EVENT_Complete: {
+				::llc::err_t result;
+				if_fail_fe(::llc::loadPOD(data, result));
+				if_fail_fe(::llc::processBrokerClose(app.ProcessBroker, handle));
+				app.ServiceJob = -1;
+				if_fail_ef(result, "Service listing job: %i.", handle);
+				if_fail_fe(app.ServiceNames.clear());
+				if_fail_fe(::serviceSnapshot(app.ServiceNames, app.ServiceOutput));
+				if_fail_fe(::inventoryIndexBuild(app.ServiceWords, app.ServiceNames));
+				app.ServiceOffset = 0;
+				if_fail_fe(::inventoryRowsRefresh(app, app.ServiceControls, app.ServiceNames, app.ServiceWords, app.ServiceOffset));
+				app.ServiceOutput.clear();
+				break;
+			}
+			}
+			rtrn 0;
+		}
+		if_true_fef(handle != app.PendingConsole, "Console job: %i. Event job: %i.", app.PendingConsole, handle);
+		switch(event->Type) {
+		case ::llc::PROCESS_EVENT_Output: rtrn ::consoleOutputAppend(app, data);
+		case ::llc::PROCESS_EVENT_Error:
+			if_fail_fe(::consoleOutputAppend(app, data));
+			break;
+		case ::llc::PROCESS_EVENT_Complete: {
+			::llc::err_t result;
+			if_fail_fe(::llc::loadPOD(data, result));
+			if_fail_fe(::llc::processBrokerClose(app.ProcessBroker, handle));
+			app.PendingConsole = -1;
+			app.ConsoleLineOpen = false;
+			if_fail_ef(result, "Console job: %i.", handle);
+			break;
+		}
+		}
+		rtrn 0;
+	});
+}
 ::llc::err_t sampleGUIViewportUpdate(SSampleGUIViewport & app, bool systemRequestedExit, double secondsLastFrame) {
 	if(systemRequestedExit || app.Window.Closed || app.Window.Input->KeyDown(::llc::SYSTEM_KEY_Escape))
 		rtrn ::llc::APPLICATION_STATE_EXIT;
 	if(app.GUI.Controls.IsAction(app.Exit))
 		rtrn ::llc::APPLICATION_STATE_EXIT;
 	if_fail_fe(::sampleGUIViewportPerformanceUpdate(app, secondsLastFrame));
-	if(app.PendingConsole && app.PendingConsole->Status.load(::std::memory_order_acquire)) {
-		::std::shared_ptr<SConsoleWork> completed = app.PendingConsole;
-		app.PendingConsole.reset();
-		::llc::vcu0_t response, errorOutput;
-		if_fail_fe(::llc::processBrokerRead(app.ProcessBroker, completed->Job, response, errorOutput));
-		if_fail_fe(::consoleOutputAppend(app, response));
-		if_fail_fe(::consoleOutputAppend(app, errorOutput));
-		if_fail_fe(::llc::processBrokerClose(app.ProcessBroker, completed->Job));
-		if(completed->Status.load(::std::memory_order_relaxed) < 0)
-			if_fail_fe(::consoleWrite(app, "Process launch failed."));
-	}
+	if_fail_fe(::consoleUpdate(app));
 	if(app.PendingIndex && app.PendingIndex->Status.load(::std::memory_order_acquire)) {
 		::std::shared_ptr<SFileIndexWork> completed = app.PendingIndex;
 		app.PendingIndex.reset();
@@ -1856,7 +1829,7 @@ sttc ::llc::err_t fileIndexSearchSharded(SFileSearchWork & work) {
 		else {
 			if(app.PendingSearch) app.PendingSearch->Cancel.store(true, ::std::memory_order_relaxed);
 			if_fail_fe(app.FileResults.clear());
-			if_fail_fe(app.FileResultControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI, id, {}); }));
+			if_fail_fe(app.FileResultControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI.Controls, id, {}); }));
 			app.IndexWords = ::std::move(completed->Words);
 			app.IndexPaths = ::std::move(completed->Paths);
 			app.IndexShardStarts = ::std::move(completed->ShardStarts);
@@ -1945,7 +1918,7 @@ sttc ::llc::err_t fileIndexSearchSharded(SFileSearchWork & work) {
 	if(0 == (++app.InventoryFrame % 120))
 		if_fail_fe(::inventorySnapshotRefresh(app));
 	if_fail_fe(app.ProcessableControls.clear());
-	if_fail_fe(::llc::guiGetProcessableControls(app.GUI, app.ProcessableControls));
+	if_fail_fe(::llc::controlActions(app.GUI.Controls, app.ProcessableControls));
 	if(app.GUI.Controls.IsAction(app.SearchInput.IdText)) app.SearchFocused = true;
 	if(app.GUI.Controls.IsAction(app.ConsoleInput.IdText)) app.SearchFocused = false;
 	::llc::string searchBefore = app.SearchInput.Text;

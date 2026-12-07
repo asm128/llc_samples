@@ -1,6 +1,6 @@
 #include "llc_engine.h"
 #include "llc_framework.h"
-#include "llc_process_broker.h"
+#include "../llc_local_console.h"
 #include "llc_client_app.h"
 #include "llc_window.h"
 #include "llc_gui_inputbox.h"
@@ -26,12 +26,6 @@ stct SSampleSlider {
 	::llc::s3_t		ValuePage	= 10;
 	bool			Vertical	= false;
 	::llc::astsc_t<64>	ValueText	= {};
-};
-
-stct SConsoleWork {
-	::llc::SProcessBroker		* Broker = {};
-	::llc::err_t			Job	= -1;
-	::llc::refcount_t		Status	= 0;
 };
 
 stct SSampleGUIComponents {
@@ -73,14 +67,9 @@ stct SSampleGUIComponents {
 
 stct SApplication {
 	::llc::SFramework		Framework;
-	::llc::SProcessBroker	ProcessBroker	= {};
 	::llc::SClient		Client		= {};
 	SSampleGUIComponents	Sample;
-	::llc::astcid<100>		ConsoleControls	= {};
-	::llc::aobj<::llc::string>
-						ConsoleLines	= {};
-	::llc::pobj<SConsoleWork>
-						PendingConsole	= {};
+	::llc::pobj<SLocalConsole> Console = {};
 	::llc::img8bgra		ClientImages[SAMPLE_GUI_COMPONENTS_COUNT] = {};
 	::llc::u2_t			FrameIndex = 0;
 
