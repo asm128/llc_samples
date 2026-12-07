@@ -3,7 +3,7 @@
 #include "llc_gui_composite.h"
 #include "llc_path.h"
 #include "llc_ide_common.h"
-#include "llc_gui_inputbox.h"
+#include "llc_gui_widgets.h"
 #include "llc_json.h"
 
 #ifndef LLC_IDE_H_23627
@@ -48,8 +48,7 @@ stct SSampleGUIViewport {
 	cnst ::llc::sc_t *	TextBytesBegin	= nullptr;
 	::llc::u2_t			TextBytesSize	= 0;
 	::llc::u2_t			TextLineCount	= 0;
-	::llc::astatic<::llc::SViewport, SAMPLE_GUI_VIEWPORT_COUNT>
-						Viewports		= {};
+	::llc::astcid<SAMPLE_GUI_VIEWPORT_COUNT> Viewports = {{::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID}};
 	::llc::astatic<::llc::astcid<::llc::GUI_VIEWPORT_ACTION_COUNT>, SAMPLE_GUI_VIEWPORT_COUNT>
 						ViewportActions = {};
 };

@@ -1,6 +1,6 @@
 #include "llc_framework.h"
 #include "llc_engine.h"
-#include "llc_gui_inputbox.h"
+#include "llc_gui_widgets.h"
 #include "llc_gui_viewport.h"
 #include "llc_minmax.h"
 
@@ -27,8 +27,7 @@ stct SApplication {
 	bool					InputBoxDragging	= false;
 	bool					InputBoxDragCanceled	= false;
 	::llc::acid			ControlsKeyboard	= {};
-	::llc::astatic<::llc::SViewport, SAMPLE_GUI_COMPONENTS_COUNT>
-						Viewports		= {};
+	::llc::astcid<SAMPLE_GUI_COMPONENTS_COUNT> Viewports = {{::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID}};
 	::llc::img8bgra		ClientImages[SAMPLE_GUI_COMPONENTS_COUNT] = {};
 	::llc::u2_t			FrameIndex		= 0;
 

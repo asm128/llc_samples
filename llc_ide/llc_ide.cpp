@@ -20,94 +20,14 @@ stxp ::llc::u2_t DESKTOP_VISIBLE_ROWS = 20;
 stxp ::llc::vcst_c SCREENSHOT_PATH_DEFAULT = "d:/enterprise/logs/screenshots";
 stxp ::llc::u2_t DESKTOP_FILE_MAX_BYTES = 1024 * 1024;
 
-stxp ::llc::u0_t SAMPLE_GUI_THEME_COUNT = 3;
-stxp ::llc::u0_t PALETTE_SHADE_COUNT = 16;
 
-sttc ::llc::SColorBGRA sampleGUIThemeColor(::llc::u0_t theme) nxpt {
-	stxp ::llc::SColorBGRA colors[SAMPLE_GUI_THEME_COUNT] =
-		{ {248, 208,  72}
-		, { 32, 176, 248}
-		, {232, 232, 232}
-		};
-	rtrn colors[theme % SAMPLE_GUI_THEME_COUNT];
-}
 
-sttc ::llc::SColorBGRA sampleGUIShade(::llc::SColorBGRA color, ::llc::u0_t shade) nxpt {
-	shade = ::llc::min(shade, (::llc::u0_t)(PALETTE_SHADE_COUNT - 1));
-	rtrn color * ((PALETTE_SHADE_COUNT - (::llc::f2_t)shade) / PALETTE_SHADE_COUNT);
-}
-
-sttc ::llc::SColorBGRA sampleGUIDesaturate(::llc::SColorBGRA color) nxpt {
-	cnst ::llc::u0_t gray = (::llc::u0_t)(((::llc::u2_t)color.r + color.g + color.b) / 3);
-	rtrn
-		{ (::llc::u0_t)((color.b + (::llc::u1_t)gray * 2) / 3)
-		, (::llc::u0_t)((color.g + (::llc::u1_t)gray * 2) / 3)
-		, (::llc::u0_t)((color.r + (::llc::u1_t)gray * 2) / 3)
-		};
-}
-
-sttc ::llc::u0_t sampleGUIStateShade(::llc::u0_t state) nxpt {
-	stxp ::llc::u0_t shades[::llc::GUI_CONTROL_PALETTE_COUNT] = {8, 10, 5, 11, 4, 7, 2, 7, 1, 13};
-	rtrn shades[state % ::llc::GUI_CONTROL_PALETTE_COUNT];
-}
-
-sttc ::llc::u0_t sampleGUIStateBorderOffset(::llc::u0_t state) nxpt {
-	stxp ::llc::u0_t offsets[::llc::GUI_CONTROL_PALETTE_COUNT] = {5, 1, 7, 3, 0, 1, 7, 3, 5, 5};
-	rtrn offsets[state % ::llc::GUI_CONTROL_PALETTE_COUNT];
-}
-
-sttc ::llc::SColorBGRA sampleGUITextColor(::llc::SColorBGRA background) nxpt {
-	cnst ::llc::u2_t luminance = (::llc::u2_t)background.r * 299 + (::llc::u2_t)background.g * 587 + (::llc::u2_t)background.b * 114;
-	rtrn ::sampleGUIShade({255, 255, 255}, luminance > 150000 ? 15 : 1);
-}
-
-sttc ::llc::err_t sampleGUIResourcesCreate(::llc::SGUI & gui) {
-	if_true_fe(0 == gui.Colors.create());
-	if_fail_fe(gui.Colors->Palettes.resize(SAMPLE_GUI_THEME_COUNT * ::llc::GUI_CONTROL_PALETTE_COUNT));
-	for(::llc::u0_t iTheme = 0; iTheme < SAMPLE_GUI_THEME_COUNT; ++iTheme)
-	for(::llc::u0_t iState = 0; iState < ::llc::GUI_CONTROL_PALETTE_COUNT; ++iState) {
-		::llc::astatic<::llc::bgra, ::llc::UI_CONTROL_AREA_COUNT> & palette = gui.Colors->Palettes[iTheme * ::llc::GUI_CONTROL_PALETTE_COUNT + iState];
-		::llc::SColorBGRA tone = ::sampleGUIThemeColor(iTheme);
-		if(iState == ::llc::GUI_CONTROL_PALETTE_DISABLED || iState == ::llc::GUI_CONTROL_PALETTE_SELECTED_DISABLED)
-			tone = ::sampleGUIDesaturate(tone);
-		cnst ::llc::u0_t shade = ::sampleGUIStateShade(iState);
-		cnst ::llc::SColorBGRA base = ::sampleGUIShade(tone, shade);
-		cnst ::llc::u0_t borderOffset = ::sampleGUIStateBorderOffset(iState);
-		cnst ::llc::u0_t borderShade = shade > 7
-			? (::llc::u0_t)(shade > borderOffset ? shade - borderOffset : 0)
-			: (::llc::u0_t)::llc::min((::llc::u2_t)shade + borderOffset, (::llc::u2_t)PALETTE_SHADE_COUNT - 1);
-		cnst ::llc::SColorBGRA borderColor = ::sampleGUIShade(tone, borderShade);
-		for(::llc::u2_t iArea = 0; iArea < palette.size(); ++iArea)
-			palette[iArea] = ::sampleGUIShade(tone, (::llc::u0_t)::llc::min((::llc::u2_t)shade + 5, (::llc::u2_t)PALETTE_SHADE_COUNT - 1));
-		palette[::llc::UI_CONTROL_AREA_BACKGROUND] = ::sampleGUIShade(tone, (::llc::u0_t)::llc::min((::llc::u2_t)shade + 6, (::llc::u2_t)PALETTE_SHADE_COUNT - 1));
-		palette[::llc::UI_CONTROL_AREA_CLIENT] = base;
-		palette[::llc::UI_CONTROL_AREA_BORDER_LEFT] = borderColor;
-		palette[::llc::UI_CONTROL_AREA_BORDER_TOP] = borderColor;
-		palette[::llc::UI_CONTROL_AREA_BORDER_RIGHT] = borderColor;
-		palette[::llc::UI_CONTROL_AREA_BORDER_BOTTOM] = borderColor;
-		palette[::llc::UI_CONTROL_AREA_TEXT_BACKGROUND] = ::sampleGUIShade(tone, (::llc::u0_t)::llc::min((::llc::u2_t)shade + 2, (::llc::u2_t)PALETTE_SHADE_COUNT - 1));
-		palette[::llc::UI_CONTROL_AREA_TEXT_FACE] = ::sampleGUITextColor(base);
-	}
-	::llc::SRasterFontManager fonts = {};
-	if_fail_fe(::llc::rasterFontDefaults(fonts));
-	gui.Fonts = fonts.Fonts;
-	rtrn 0;
-}
-
-sttc void sampleGUIControlThemeApply(::llc::SGUI & gui, ::llc::cid_t idControl, ::llc::u0_t theme) nxpt {
-	if(::llc::controlInvalid(gui.Controls, idControl))
-		rtrn;
-	::llc::SControlDraw & draw = gui.Controls.Draw[idControl];
-	draw.UseNewPalettes = true;
-	for(::llc::u0_t iState = 0; iState < ::llc::GUI_CONTROL_PALETTE_COUNT; ++iState)
-		draw.Palettes[iState] = (::llc::s1_t)((theme % SAMPLE_GUI_THEME_COUNT) * ::llc::GUI_CONTROL_PALETTE_COUNT + iState);
-}
 
 sttc void sampleGUIViewportImageUpdate(::llc::img8bgra & image, ::llc::u0_t theme, ::llc::u2_t frameIndex) nxpt {
-	cnst ::llc::SColorBGRA tone = ::sampleGUIThemeColor(theme);
-	cnst ::llc::bgra background = ::sampleGUIShade(tone, 14);
-	cnst ::llc::bgra grid = ::sampleGUIShade(tone, 9);
-	cnst ::llc::bgra pulse = ::sampleGUIShade(tone, 2);
+	cnst ::llc::SColorBGRA tone = ::llc::sampleGUIThemeColor(theme);
+	cnst ::llc::bgra background = ::llc::sampleGUIShade(tone, 14);
+	cnst ::llc::bgra grid = ::llc::sampleGUIShade(tone, 9);
+	cnst ::llc::bgra pulse = ::llc::sampleGUIShade(tone, 2);
 	for(::llc::u2_t y = 0; y < image.metrics().y; ++y)
 	for(::llc::u2_t x = 0; x < image.metrics().x; ++x) {
 		cnst bool onGrid = 0 == x % 32 || 0 == y % 24;
@@ -118,23 +38,20 @@ sttc void sampleGUIViewportImageUpdate(::llc::img8bgra & image, ::llc::u0_t them
 
 sttc ::llc::err_t sampleGUIViewportCreate(SSampleGUIViewport & app, ::llc::u0_t iViewport, ::llc::vcst_t title, cnst ::llc::rect2s1_t & area) {
 	if_true_fe(iViewport >= app.Viewports.size());
-	::llc::SViewport & viewport = app.Viewports[iViewport];
+	::llc::cid_t & viewport = app.Viewports[iViewport];
 	if_fail_fe(::llc::guiCreateViewport(app.GUI, viewport, app.Desktop, app.ViewportActions[iViewport], 1 == iViewport, 1 == iViewport, 1 == iViewport));
-	::llc::SControlPlacement & root = app.GUI.Controls.Placement[viewport.IdControl];
+	::llc::SControlPlacement & root = app.GUI.Controls.Placement[viewport];
 	root.Area = area;
 	root.Border = {3, 3, 3, 3};
-	cnst ::llc::cid_t idTitle = viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE];
-	cnst ::llc::cid_t idClient = viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t idTitle = ::llc::viewportControl(app.GUI, viewport, ::llc::VIEWPORT_CONTROL_TITLE);
+	cnst ::llc::cid_t idClient = ::llc::viewportControl(app.GUI, viewport, ::llc::VIEWPORT_CONTROL_TARGET);
 	app.GUI.Controls.Text[idTitle].Text = title;
 	app.GUI.Controls.Text[idTitle].FontSelected = 7;
 	app.GUI.Controls.Placement[idTitle].Border = {2, 2, 2, 2};
 	app.GUI.Controls.Placement[idClient].Border = {1, 1, 1, 1};
-	::sampleGUIControlThemeApply(app.GUI, viewport.IdControl, iViewport);
-	for(::llc::u0_t iControl = 0; iControl < viewport.IdControls.size(); ++iControl)
-		::sampleGUIControlThemeApply(app.GUI, viewport.IdControls[iControl], iViewport);
-	for(::llc::u0_t iControl = 0; iControl < app.ViewportActions[iViewport].size(); ++iControl)
-		::sampleGUIControlThemeApply(app.GUI, app.ViewportActions[iViewport][iControl], iViewport);
-	rtrn ::llc::controlMetricsInvalidate(app.GUI.Controls, viewport.IdControl);
+	::llc::controlColorsSampleApply(app.GUI.Controls, viewport, iViewport);
+	if_fail_fe(app.GUI.Controls.Children[viewport].for_each([&](cnst ::llc::cid_t & idControl) { ::llc::controlColorsSampleApply(app.GUI.Controls, idControl, iViewport); rtrn 0; }));
+	rtrn ::llc::controlMetricsInvalidate(app.GUI.Controls, viewport);
 }
 
 sttc ::llc::err_t sampleGUIViewportPerformanceUpdate(SSampleGUIViewport & app, double secondsLastFrame) {
@@ -154,11 +71,11 @@ sttc ::llc::err_t desktopListCreate(SSampleGUIViewport & app, ::llc::u0_t iViewp
 	row.Area.Size = {0, 21};
 	row.Border = {1, 1, 1, 1};
 	row.Margin = {3, 1, 3, 1};
-	cnst ::llc::cid_t parent = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t parent = ::llc::viewportControl(app.GUI, app.Viewports[iViewport], ::llc::VIEWPORT_CONTROL_TARGET);
 	if_fail_fe(::llc::guiCreateControlList(app.GUI, ::llc::DIRECTION_DOWN, {labels, count}, parent, row, ::llc::ALIGN_CENTER_LEFT, controls));
 	for(::llc::u2_t i = 0; i < controls.size(); ++i) {
 		app.GUI.Controls.Text[controls[i]].FontSelected = 7;
-		::sampleGUIControlThemeApply(app.GUI, controls[i], iViewport);
+		::llc::controlColorsSampleApply(app.GUI.Controls, controls[i], iViewport);
 	}
 	rtrn 0;
 }
@@ -179,8 +96,8 @@ sttc ::llc::err_t desktopFolderRowsRefresh(SSampleGUIViewport & app) {
 			continue;
 		::llc::vcst_t label = 0 == i ? ::llc::vcst_t{".."} : app.FolderEntries.Name[entry];
 		if_fail_fe(label.slice(label, 0, ::llc::min(label.size(), (::llc::u2_t)38)));
-		app.GUI.Controls.Text[app.FolderControls[i]].Text = label;
-		::sampleGUIControlThemeApply(app.GUI, id, 0 == i ? 2 : app.FolderEntries.Info[entry].Folder ? 1 : 0);
+		if_fail_fe(::llc::controlTextSet(app.GUI.Controls, app.FolderControls[i], label));
+		::llc::controlColorsSampleApply(app.GUI.Controls, id, 0 == i ? 2 : app.FolderEntries.Info[entry].Folder ? 1 : 0);
 	}
 	rtrn 0;
 }
@@ -199,7 +116,7 @@ sttc ::llc::err_t desktopFileRowsRefresh(SSampleGUIViewport & app) {
 			if(!app.WordWrap && app.FileColumnOffset >= text.size())
 				text = {};
 			if_fail_fe(text.slice(text, 0, ::llc::min(text.size(), ::llc::guiViewportTextColumns(app.GUI, id))));
-			app.GUI.Controls.Text[id].Text = text;
+			if_fail_fe(::llc::controlTextSet(app.GUI.Controls, id, text));
 		}
 		::llc::u2_t lineBegin = 0;
 		if(editorText && visible && line < app.TextRows.size()) {
@@ -254,7 +171,7 @@ sttc ::llc::err_t desktopTextRowsRebuild(SSampleGUIViewport & app) {
 sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path) {
 	for(::llc::u2_t i = 0; i < app.FolderControls.size(); ++i)
 		if_fail_fe(::llc::controlTextSet(app.GUI.Controls, app.FolderControls[i], {}));
-	app.GUI.Controls.Text[app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = {};
+	app.GUI.Controls.Text[::llc::viewportControl(app.GUI, app.Viewports[0], ::llc::VIEWPORT_CONTROL_TITLE)].Text = {};
 	app.FolderPath = path;
 	if_fail_fe(::llc::pathList(app.FolderEntries, app.FolderPath, [] (bool folder, ::llc::vcst_c &) -> ::llc::err_t { rtrn folder ? 2 : 0; }));
 	if_fail_fe(app.FolderSelection.resize(app.FolderEntries.Name.size()));
@@ -263,10 +180,10 @@ sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path
 	if_fail_fe(::desktopFolderRowsRefresh(app));
 	::llc::vcst_t folderName = {};
 	if_fail_fe(::llc::pathFilename(app.FolderPath, folderName));
-	app.GUI.Controls.Text[app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = folderName.size() ? folderName : ::llc::vcst_t{"ROOT"};
+	app.GUI.Controls.Text[::llc::viewportControl(app.GUI, app.Viewports[0], ::llc::VIEWPORT_CONTROL_TITLE)].Text = folderName.size() ? folderName : ::llc::vcst_t{"ROOT"};
 	for(::llc::u2_t i = 0; i < app.FileControls.size(); ++i)
 		if_fail_fe(::llc::controlTextSet(app.GUI.Controls, app.FileControls[i], {}));
-	app.GUI.Controls.Text[app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = "FILE CONTENT";
+	app.GUI.Controls.Text[::llc::viewportControl(app.GUI, app.Viewports[1], ::llc::VIEWPORT_CONTROL_TITLE)].Text = "FILE CONTENT";
 	if_fail_fe(app.TextRows.clear());
 	if_fail_fe(app.FileLines.clear());
 	if_fail_fe(app.FileBytes.clear());
@@ -322,7 +239,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	for(::llc::u2_t i = 0; i < app.FileControls.size(); ++i)
 		if_fail_fe(::llc::controlTextSet(app.GUI.Controls, app.FileControls[i], {}));
 	if_fail_fe(app.TextRows.clear());
-	app.GUI.Controls.Text[app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = "FILE CONTENT";
+	app.GUI.Controls.Text[::llc::viewportControl(app.GUI, app.Viewports[1], ::llc::VIEWPORT_CONTROL_TITLE)].Text = "FILE CONTENT";
 	if_fail_fe(app.Editor.FileLines.clear());
 	if_fail_fe(app.FileLines.clear());
 	if_fail_fe(app.FileBytes.clear());
@@ -381,20 +298,20 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		if_fail_fe(app.FileLines.push_back(::llc::vcst_t{"Preview limited to first 1 MiB"}));
 	app.FileOffset = 0;
 	app.FileColumnOffset = 0;
-	app.GUI.Controls.Text[app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = fileName;
+	app.GUI.Controls.Text[::llc::viewportControl(app.GUI, app.Viewports[1], ::llc::VIEWPORT_CONTROL_TITLE)].Text = fileName;
 	rtrn ::desktopTextRowsRebuild(app);
 }
 
 ::llc::err_t sampleGUIViewportSetup(SSampleGUIViewport & app) {
 	app.GUI.SelectedFont = 7;
 	app.GUI.ColorModeDefault = ::llc::GUI_COLOR_MODE_3D;
-	if_fail_fe(::sampleGUIResourcesCreate(app.GUI));
+	if_fail_fe(::llc::controlColorsSampleCreate(app.GUI.Colors));
 	app.Desktop = ::llc::controlCreate(app.GUI);
 	if_true_fe(app.Desktop < 0);
 	app.GUI.Controls.Draw[app.Desktop].NoBorder = true;
 	app.GUI.Controls.Draw[app.Desktop].NoClient = true;
 	app.GUI.Controls.Constraints[app.Desktop].AttachSizeToControl = {app.Desktop, app.Desktop};
-	::sampleGUIControlThemeApply(app.GUI, app.Desktop, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Desktop, 2);
 	app.Help = ::llc::controlCreateChild(app.GUI, app.Desktop);
 	if_true_fe(app.Help < 0);
 	app.GUI.Controls.Placement[app.Help].Area = {{18, 18}, {1040, 42}};
@@ -403,7 +320,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	app.GUI.Controls.Text[app.Help].Text = "O OPEN | R RENAME | NAME / CHECKBOX SELECT | W WRAP | A SELECT ALL | S SAVE | SHIFT+WHEEL HORIZONTAL | DRAG TITLES";
 	app.GUI.Controls.Text[app.Help].Align = ::llc::ALIGN_CENTER_LEFT;
 	app.GUI.Controls.Text[app.Help].FontSelected = 7;
-	::sampleGUIControlThemeApply(app.GUI, app.Help, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Help, 2);
 	if_fail_fe(::sampleGUIViewportCreate(app, 0, "FOLDER", {{24, 92}, {350, 500}}));
 	if_fail_fe(::sampleGUIViewportCreate(app, 1, "FILE CONTENT", {{386, 92}, {490, 500}}));
 	if_fail_fe(::sampleGUIViewportCreate(app, 2, "MONO CPU SURFACE", {{890, 104}, {360, 230}}));
@@ -432,37 +349,34 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	app.RenameInput.MaxLength = 255;
 	app.GUI.Controls.Placement[app.RenameInput.IdRoot].Align = ::llc::ALIGN_CENTER_BOTTOM;
 	if_fail_fe(app.GUI.Controls.Draw.enumerate([&app](::llc::u2_t i, ::llc::SControlDraw & draw) {
-		if(!draw.UseNewPalettes) ::sampleGUIControlThemeApply(app.GUI, (::llc::cid_t)i, 2);
+		if(!draw.UseNewPalettes) ::llc::controlColorsSampleApply(app.GUI.Controls, (::llc::cid_t)i, 2);
 		rtrn 0;
 	}));
 	if_fail_fe(::desktopListCreate(app, 1, app.FileControls));
 	app.Editor.Lines.IdControls = app.FileControls;
-	app.Editor.Lines.IdRoot = app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	app.Editor.Viewport.IdRoot = app.Viewports[1].IdControl;
-	app.Editor.Viewport.IdClient = app.Editor.Lines.IdRoot;
-	app.Editor.Viewport.IdTitle = app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TITLE];
+	app.Editor.Lines.IdRoot = ::llc::viewportControl(app.GUI, app.Viewports[1], ::llc::VIEWPORT_CONTROL_TARGET);
 	app.Editor.IdCursor = ::llc::controlCreateChild(app.GUI, app.Editor.Lines.IdRoot);
 	if_true_fe(app.Editor.IdCursor < 0);
 	app.GUI.Controls.Placement[app.Editor.IdCursor].Area.Size = {10, 21};
 	app.GUI.Controls.Text[app.Editor.IdCursor].Text = "|";
 	app.GUI.Controls.Text[app.Editor.IdCursor].FontSelected = 7;
-	::sampleGUIControlThemeApply(app.GUI, app.Editor.IdCursor, 1);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Editor.IdCursor, 1);
 	app.GUI.Controls.SetDisabled(app.Editor.IdCursor, true);
 	app.GUI.Controls.SetHidden(app.Editor.IdCursor, true);
 	if_fail_fe(::llc::virtualKeyboardSetup437(app.GUI, app.Keyboard));
-	::sampleGUIControlThemeApply(app.GUI, app.Keyboard.IdRoot, 2);
-	app.GUI.Controls.Children[app.Keyboard.IdRoot].for_each([&app](cnst ::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(app.GUI, idControl, 2); rtrn 0; });
-	app.Editor.IdKeyboard = ::llc::controlCreateChild(app.GUI, app.Viewports[1].IdControl);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Keyboard.IdRoot, 2);
+	app.GUI.Controls.Children[app.Keyboard.IdRoot].for_each([&app](cnst ::llc::cid_t & idControl) { ::llc::controlColorsSampleApply(app.GUI.Controls, idControl, 2); rtrn 0; });
+	app.Editor.IdKeyboard = ::llc::controlCreateChild(app.GUI, app.Viewports[1]);
 	if_true_fe(app.Editor.IdKeyboard < 0);
 	app.GUI.Controls.Placement[app.Editor.IdKeyboard].Area = {{18, 18}, {100, 24}};
 	app.GUI.Controls.Placement[app.Editor.IdKeyboard].Align = ::llc::ALIGN_BOTTOM_RIGHT;
 	app.GUI.Controls.Text[app.Editor.IdKeyboard].Text = "KEYBOARD";
-	::sampleGUIControlThemeApply(app.GUI, app.Editor.IdKeyboard, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Editor.IdKeyboard, 2);
 	app.GUI.Controls.SetHidden(app.Editor.IdKeyboard, true);
 	::llc::string initialFolder = {};
 	if_fail_fe(::llc::pathAbsolute(".", initialFolder));
 	if_fail_fe(::desktopFolderOpen(app, initialFolder));
-	if_fail_fe(::llc::controlToFront(app.GUI.Controls, app.Viewports[2].IdControl));
+	if_fail_fe(::llc::controlToFront(app.GUI.Controls, app.Viewports[2]));
 	app.Performance = ::llc::controlCreate(app.GUI);
 	if_true_fe(app.Performance < 0);
 	app.GUI.Controls.Placement[app.Performance].Area = {{0, 14}, {360, 36}};
@@ -471,7 +385,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	app.GUI.Controls.Placement[app.Performance].Margin = {1, 1, 1, 1};
 	app.GUI.Controls.Text[app.Performance].Text = "FPS --    Frame -- ms";
 	app.GUI.Controls.Text[app.Performance].FontSelected = 7;
-	::sampleGUIControlThemeApply(app.GUI, app.Performance, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Performance, 2);
 	app.Exit = ::llc::controlCreate(app.GUI);
 	if_true_fe(app.Exit < 0);
 	app.GUI.Controls.Placement[app.Exit].Area = {{18, 18}, {96, 36}};
@@ -480,7 +394,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	app.GUI.Controls.Placement[app.Exit].Margin = {1, 1, 1, 1};
 	app.GUI.Controls.Text[app.Exit].Text = "EXIT";
 	app.GUI.Controls.Text[app.Exit].FontSelected = 7;
-	::sampleGUIControlThemeApply(app.GUI, app.Exit, 1);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Exit, 1);
 	rtrn ::llc::guiUpdateMetrics(app.GUI, app.Window.Size, false);
 }
 
@@ -515,12 +429,14 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 					rtrn 0;
 				}
 				if(app.OpenFile == app.RenamePath) {
+					if_fail_fe(::llc::controlTextSet(app.GUI.Controls, ::llc::viewportControl(app.GUI, app.Viewports[1], ::llc::VIEWPORT_CONTROL_TITLE), {}));
 					app.OpenFile = destination;
 					app.Editor.FilePath = destination;
 					::llc::vcst_t title = {};
 					if_fail_fe(::llc::pathFilename(app.OpenFile, title));
-					if_fail_fe(::llc::controlTextSet(app.GUI.Controls, app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TITLE], title));
+					if_fail_fe(::llc::controlTextSet(app.GUI.Controls, ::llc::viewportControl(app.GUI, app.Viewports[1], ::llc::VIEWPORT_CONTROL_TITLE), title));
 				}
+				if_fail_fe(app.FolderControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI.Controls, id, {}); }));
 				if_fail_fe(::llc::pathList(app.FolderEntries, app.FolderPath, [](bool folder, ::llc::vcst_c &) -> ::llc::err_t { rtrn folder ? 2 : 0; }));
 				app.FolderSelection.fill(0);
 				if_fail_fe(::desktopFolderRowsRefresh(app));
@@ -536,7 +452,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		if_fail_fe(::llc::controlTextSet(app.GUI.Controls, app.Help, "O OPEN | R RENAME | NAME / CHECKBOX SELECT | W WRAP | A SELECT ALL | S SAVE | SHIFT+WHEEL HORIZONTAL | DRAG TITLES"));
 	}
 	if_fail_fe(::sampleGUIViewportPerformanceUpdate(app, secondsLastFrame));
-	cnst ::llc::cid_t folderClient = app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t folderClient = ::llc::viewportControl(app.GUI, app.Viewports[0], ::llc::VIEWPORT_CONTROL_TARGET);
 	cnst ::llc::s1_t rowHeight = app.GUI.Controls.Area[app.FolderControls[0]].Total.Global.Size.y;
 	if(rowHeight > 0) {
 		cnst ::llc::u2_t rows = (::llc::u2_t)::llc::max(1, ::llc::min(100, app.GUI.Controls.Area[folderClient].Client.Global.Size.y / rowHeight));
@@ -547,15 +463,15 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		}
 	}
 	for(::llc::u0_t iViewport = 0; iViewport < app.Viewports.size(); ++iViewport) {
-		::llc::SViewport & viewport = app.Viewports[iViewport];
-		cnst ::llc::cid_t idClose = viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE];
+		::llc::cid_t & viewport = app.Viewports[iViewport];
+		cnst ::llc::cid_t idClose = ::llc::viewportControl(app.GUI, viewport, ::llc::VIEWPORT_CONTROL_CLOSE);
 		if(app.GUI.Controls.IsAction(idClose))
-			app.GUI.Controls.SetHidden(viewport.IdControl, true);
+			app.GUI.Controls.SetHidden(viewport, true);
 	}
 	cnst ::llc::s2_t wheel = app.Window.Input->MouseCurrent.Deltas.z;
 	if(wheel) {
-		cnst ::llc::cid_t idFolder = app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-		cnst ::llc::cid_t idFile = app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+		cnst ::llc::cid_t idFolder = ::llc::viewportControl(app.GUI, app.Viewports[0], ::llc::VIEWPORT_CONTROL_TARGET);
+		cnst ::llc::cid_t idFile = ::llc::viewportControl(app.GUI, app.Viewports[1], ::llc::VIEWPORT_CONTROL_TARGET);
 		if(::llc::in_range(app.GUI.CursorPos.s1(), app.GUI.Controls.Area[idFolder].Total.Global)) {
 			cnst ::llc::u2_t maxOffset = app.FolderEntries.Name.size() > app.FolderVisibleRows - 1 ? app.FolderEntries.Name.size() - (app.FolderVisibleRows - 1) : 0;
 			app.FolderOffset = wheel > 0 ? (app.FolderOffset > 5 ? app.FolderOffset - 5 : 0) : ::llc::min(maxOffset, app.FolderOffset + 5);
@@ -602,7 +518,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 			}
 			else {
 				if_fail_fe(::desktopFileOpen(app, path));
-				if_fail_fe(::llc::controlToFront(app.GUI.Controls, app.Viewports[1].IdControl));
+				if_fail_fe(::llc::controlToFront(app.GUI.Controls, app.Viewports[1]));
 			}
 		}
 		else if(app.GUI.Controls.IsAction(app.FolderActions[i][1])) {
@@ -618,7 +534,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		if(app.GUI.Controls.IsAction(app.Editor.IdKeyboard))
 			app.GUI.Controls.SetHidden(app.Keyboard.IdRoot, false == app.GUI.Controls.IsHidden(app.Keyboard.IdRoot));
 		if_fail_fe(::desktopEditorSelectionUpdate(app));
-		if(app.GUI.Controls.IsSelected(app.Viewports[1].IdControl))
+		if(app.GUI.Controls.IsSelected(app.Viewports[1]))
 			if_fail_fe(::fileViewerEditorInput(app.GUI, app.Keyboard, app.Editor, app.Window.EventQueue, *app.Window.Input));
 		if(app.TextBytesBegin != app.Editor.FileText.begin() || app.TextBytesSize != app.Editor.FileText.size() || app.TextLineCount != app.Editor.FileLines.size())
 			if_fail_fe(::desktopTextRowsRebuild(app));
@@ -646,7 +562,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 ::llc::err_t sampleGUIViewportDraw(SSampleGUIViewport & app, ::llc::img8bgra (&clientImages)[SAMPLE_GUI_VIEWPORT_COUNT], ::llc::u2_t frameIndex, ::llc::g8bgra target) {
 	if_fail_fe(target.fill(::llc::SColorBGRA{16, 14, 12}));
 	for(::llc::u0_t iViewport = 2; iViewport < SAMPLE_GUI_VIEWPORT_COUNT; ++iViewport) {
-		cnst ::llc::cid_t idClient = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+		cnst ::llc::cid_t idClient = ::llc::viewportControl(app.GUI, app.Viewports[iViewport], ::llc::VIEWPORT_CONTROL_TARGET);
 		cnst ::llc::n2u2_t imageSize = app.GUI.Controls.Placement[idClient].Area.Size.u2();
 		if(clientImages[iViewport].metrics() != imageSize)
 			if_fail_fe(clientImages[iViewport].resize(imageSize));
@@ -761,7 +677,7 @@ stct SApplication {
 		gui.Controls.Placement[id].Area = {{0, (::llc::s1_t)(i * 22)}, {360, 22}};
 		gui.Controls.Placement[id].Align = ::llc::ALIGN_TOP_LEFT;
 		gui.Controls.Text[id].FontSelected = 7;
-		::sampleGUIControlThemeApply(gui, id, (id == app.EndpointControls[2] || id == app.EndpointControls[4] || id == app.EndpointControls[6] || i >= 11) ? 1 : 0);
+		::llc::controlColorsSampleApply(gui.Controls, id, (id == app.EndpointControls[2] || id == app.EndpointControls[4] || id == app.EndpointControls[6] || i >= 11) ? 1 : 0);
 		if(i == 5 || i == 6 || i == 10 || i >= 12)
 			gui.Controls.States[id].Mask &= ~(::llc::GUI_CONTROL_FLAG_Hovered | ::llc::GUI_CONTROL_FLAG_Pressed | ::llc::GUI_CONTROL_FLAG_Action);
 		rtrn 0;
@@ -770,7 +686,7 @@ stct SApplication {
 	gui.Controls.Placement[app.EndpointInput.IdRoot].Align = ::llc::ALIGN_CENTER_BOTTOM;
 	if_fail_fe(gui.Controls.Draw.enumerate([&gui, firstNetworkControl](::llc::u2_t i, ::llc::SControlDraw & draw) {
 		if(i >= firstNetworkControl && !draw.UseNewPalettes)
-			::sampleGUIControlThemeApply(gui, (::llc::cid_t)i, 2);
+			::llc::controlColorsSampleApply(gui.Controls, (::llc::cid_t)i, 2);
 		rtrn 0;
 	}));
 	if_fail_fe(::ideEndpointSettings(app, gui));
@@ -854,7 +770,7 @@ stct SApplication {
 		rtrn resultSample;
 	::llc::GUI_VIEWPORT_ACTION action = ::llc::GUI_VIEWPORT_ACTION_NONE;
 	bool resized = false;
-	cnst ::llc::cid_t idFile = app.Sample.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t idFile = ::llc::viewportControl(app.Sample.GUI, app.Sample.Viewports[1], ::llc::VIEWPORT_CONTROL_TARGET);
 	if_fail_fe(::llc::guiViewportEvents(app.Sample.GUI, app.Sample.ViewportActions[1], idFile, action, resized));
 	if(::llc::GUI_VIEWPORT_ACTION_WRAP == action) {
 		app.Sample.WordWrap = !app.Sample.WordWrap;

@@ -15,7 +15,7 @@ stct SSampleGeometry {
 	::llc::minmaxf2_t		NearFar			= {.1f, 100.f};
 	::llc::n3f2_t			LightOffset		= {-3.f, 4.f, -4.f};
 	::llc::astatic<::llc::eid_t, SAMPLE_GEOMETRY_COUNT>	Entities	= {};
-	::llc::astatic<::llc::SViewport, SAMPLE_GEOMETRY_COUNT> Viewports	= {};
+	::llc::astcid<SAMPLE_GEOMETRY_COUNT> Viewports = {{::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID}};
 	::llc::SWindow::TOffscreen Targets[SAMPLE_GEOMETRY_COUNT] = {};
 	::llc::cid_t			Desktop			= ::llc::CID_INVALID;
 	::llc::cid_t			Scale			= ::llc::CID_INVALID;

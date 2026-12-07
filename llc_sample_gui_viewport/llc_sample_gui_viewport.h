@@ -18,8 +18,7 @@ stct SSampleGUIViewport {
 	::llc::cid_t			Performance		= ::llc::CID_INVALID;
 	::llc::cid_t			Exit			= ::llc::CID_INVALID;
 	::llc::astsc_t<96>		PerformanceText		= {};
-	::llc::astatic<::llc::SViewport, SAMPLE_GUI_VIEWPORT_COUNT>
-						Viewports		= {};
+	::llc::astcid<SAMPLE_GUI_VIEWPORT_COUNT> Viewports = {{::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID}};
 };
 
 ::llc::err_t	sampleGUIViewportSetup				(SSampleGUIViewport & app);

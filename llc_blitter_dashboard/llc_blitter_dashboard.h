@@ -65,8 +65,7 @@ stct SBlitterDashboard {
 	::llc::apod<::llc::rangeu2_t>	TextSelections = {};
 	::llc::u2_t			SelectionAnchor	= (::llc::u2_t)-1;
 	::llc::u2_t			SelectionActive	= (::llc::u2_t)-1;
-	::llc::astatic<::llc::SViewport, SAMPLE_GUI_VIEWPORT_COUNT>
-						Viewports		= {};
+	::llc::astcid<SAMPLE_GUI_VIEWPORT_COUNT> Viewports = {{::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID}};
 	::llc::astatic<::llc::astcid<::llc::GUI_VIEWPORT_ACTION_COUNT>, SAMPLE_GUI_VIEWPORT_COUNT>
 						ViewportActions = {};
 };

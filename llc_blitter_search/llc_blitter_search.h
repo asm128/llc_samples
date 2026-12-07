@@ -2,7 +2,7 @@
 #include "llc_window.h"
 #include "llc_gui_composite.h"
 #include "llc_path.h"
-#include "llc_gui_inputbox.h"
+#include "llc_gui_widgets.h"
 #include "llc_index.h"
 #include "llc_process_broker.h"
 #include <atomic>
@@ -140,8 +140,7 @@ stct SSampleGUIViewport {
 	::llc::u2_t			VisibleColumns		= 0;
 	bool					WordWrap		= false;
 	bool					SelectAll		= false;
-	::llc::astatic<::llc::SViewport, SAMPLE_GUI_VIEWPORT_COUNT>
-						Viewports		= {};
+	::llc::astcid<SAMPLE_GUI_VIEWPORT_COUNT> Viewports = {{::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID}};
 	::llc::astatic<::llc::astcid<::llc::GUI_VIEWPORT_ACTION_COUNT>, SAMPLE_GUI_VIEWPORT_COUNT>
 						ViewportActions = {};
 };
