@@ -22,10 +22,10 @@ static	::llc::err_t	processScreenEvent		(::ghg::SGalaxyHellApp & app, const ::ll
 	case ::llc::EVENT_SCREEN_Create:
 	case ::llc::EVENT_SCREEN_Resize: {
 		::llc::n2<::llc::u1_t>			newMetrics				= *(const ::llc::n2<::llc::u1_t>*)screenEvent.Data.begin();
-		::llc::guiUpdateMetrics(*app.DialogDesktop.GUI, newMetrics, true);
+		::llc::guiUpdateMetrics(*app.GUIDesktop, newMetrics, true);
 		for(::llc::u2_t iPlayer = 0; iPlayer < app.UIPlay.PlayerUI.size(); ++iPlayer) {
-			if(app.UIPlay.PlayerUI[iPlayer].DialogHome.GUI) ::llc::guiUpdateMetrics(*app.UIPlay.PlayerUI[iPlayer].DialogHome.GUI, newMetrics, true);
-			if(app.UIPlay.PlayerUI[iPlayer].DialogPlay.GUI) ::llc::guiUpdateMetrics(*app.UIPlay.PlayerUI[iPlayer].DialogPlay.GUI, newMetrics, true);
+			if(app.UIPlay.PlayerUI[iPlayer].GUIHome) ::llc::guiUpdateMetrics(*app.UIPlay.PlayerUI[iPlayer].GUIHome, newMetrics, true);
+			if(app.UIPlay.PlayerUI[iPlayer].GUIPlay) ::llc::guiUpdateMetrics(*app.UIPlay.PlayerUI[iPlayer].GUIPlay, newMetrics, true);
 		}
 
 		app.RenderTargetPool.resize(16);
@@ -127,7 +127,7 @@ static	::llc::err_t	processSystemEvent		(::ghg::SGalaxyHellApp & app, const ::ll
 			}
 
 		}
-		app.TunerPlayerCount.SetValue(*app.DialogPerState[::ghg::APP_STATE_Home].GUI, (::llc::u0_t)app.Game.PlayState.Constants.Players);
+		app.TunerPlayerCount.SetValue(*app.GUIPerState[::ghg::APP_STATE_Home], (::llc::u0_t)app.Game.PlayState.Constants.Players);
 		for(::llc::u2_t iPilot = 0; iPilot < app.Game.PlayState.Constants.Players; ++iPilot) {
 			const ::llc::vcst_t namePilot	= app.Game.Pilots[iPilot].Name;
 			for(::llc::u2_t iPlayer = 0; iPlayer < app.Game.PlayState.Constants.Players; ++iPlayer) {
@@ -155,7 +155,6 @@ static	::llc::err_t	processSystemEvent		(::ghg::SGalaxyHellApp & app, const ::ll
 		if(app.Players.size())
 			app.ActiveState					= APP_STATE_Home;
 		else {
-			//app.DialogDesktop.GUI->Controls.States[app.VirtualKeyboard.IdRoot].Hidden = false;
 		}
 		break;
 	}	 
@@ -165,7 +164,7 @@ static	::llc::err_t	processSystemEvent		(::ghg::SGalaxyHellApp & app, const ::ll
 	::llc::view<::ghg::SShipController>		controllerPlayer	= app.Game.ShipControllers;
 
 
-	const ::llc::SInput								& input				= *app.DialogDesktop.Input;
+	const ::llc::SInput								& input				= *app.Input;
 	if(controllerPlayer.size() && app.Game.PlayState.Constants.Players == 1) {
 		controllerPlayer[0].Forward					= input.KeyboardCurrent.KeyState[VK_UP		] || input.KeyboardCurrent.KeyState['W'];
 		controllerPlayer[0].Back					= input.KeyboardCurrent.KeyState[VK_DOWN	] || input.KeyboardCurrent.KeyState['S'];
@@ -269,17 +268,17 @@ static	::llc::err_t	processSystemEvent		(::ghg::SGalaxyHellApp & app, const ::ll
 
 	{
 		::std::lock_guard							lockUpdate			(app.Game.LockUpdate);
-		::llc::guiDraw(*app.DialogPerState[app.ActiveState].GUI, targetPixels);
+		::llc::guiDraw(*app.GUIPerState[app.ActiveState], targetPixels);
 	}
 	if(app.ActiveState != ::ghg::APP_STATE_Play) {
 		::std::lock_guard							lockUpdate			(app.Game.LockUpdate);
-		::llc::guiDraw(*app.DialogDesktop.GUI, targetPixels);
+		::llc::guiDraw(*app.GUIDesktop, targetPixels);
 	}
 	for(::llc::u2_t iPlayer = 0; iPlayer < app.UIPlay.PlayerUI.size(); ++iPlayer) {
 		::std::lock_guard							lockUpdate			(app.Game.LockUpdate);
 		::llc::guiDraw((app.ActiveState == ::ghg::APP_STATE_Play)
-			? *app.UIPlay.PlayerUI[iPlayer].DialogPlay.GUI
-			: *app.UIPlay.PlayerUI[iPlayer].DialogHome.GUI
+			? *app.UIPlay.PlayerUI[iPlayer].GUIPlay
+			: *app.UIPlay.PlayerUI[iPlayer].GUIHome
 			, targetPixels
 		);
 	}

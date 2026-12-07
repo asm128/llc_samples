@@ -6,7 +6,6 @@
 #include "llc_gui_inputbox.h"
 #include "llc_gui_viewport.h"
 #include "llc_gui_widgets.h"
-#include "llc_dialog.h"
 #include "llc_chrono.h"
 
 namespace ghg
@@ -134,8 +133,8 @@ namespace ghg
 	struct SUIPlayer {
 		::llc::apobj<::ghg::SUIPlayShipPartViewport>	
 								ModuleViewports			= {};
-		::llc::SDialog			DialogPlay				= {};
-		::llc::SDialog			DialogHome				= {};
+		::llc::pobj<::llc::SGUI>	GUIPlay					= {};
+		::llc::pobj<::llc::SGUI>	GUIHome					= {};
 
 		::llc::acid				ControlsDialogPlay		= {};
 		::llc::acid				ControlsDialogHome		= {};
@@ -302,8 +301,8 @@ namespace ghg
 		int32_t								PlayerSelected				= 0;
 
 		bool								Exit						= false;
-		::llc::astatic<::llc::SDialog, ::ghg::APP_STATE_COUNT>	
-											DialogPerState				= {};
+		::llc::astatic<::llc::pobj<::llc::SGUI>, ::ghg::APP_STATE_COUNT>	
+											GUIPerState					= {};
 
 		::llc::astatic<::llc::acid, APP_STATE_COUNT>	
 											DialogControls				= {}; 	
@@ -311,7 +310,8 @@ namespace ghg
 		::llc::SVirtualKeyboard				VirtualKeyboard				= {};
 		::ghg::SUIPlay						UIPlay;
 
-		::llc::SDialog						DialogDesktop				= {};
+		::llc::pobj<::llc::SGUI>			GUIDesktop					= {};
+		::llc::pobj<::llc::SInput>		Input						= {};
 		::llc::aobj<::ghg::SPlayer>			Players						= {};
 		::llc::STuner<::llc::u0_t>			TunerPlayerCount			= {};
 		::llc::acid							DesktopControls			= {}; 	
