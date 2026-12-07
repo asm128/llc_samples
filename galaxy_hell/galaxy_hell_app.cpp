@@ -70,7 +70,7 @@ static	::llc::err_t	processKeyboardEvent	(::ghg::SGalaxyHellApp & app, const ::l
 			}
 			else { 
 				bool editing = false;
-				for(::llc::u2_t iPlayer = 0; iPlayer < app.TunerPlayerCount->ValueCurrent; ++iPlayer) {
+				for(::llc::u2_t iPlayer = 0; iPlayer < app.TunerPlayerCount.ValueCurrent; ++iPlayer) {
 					if(app.UIPlay.PlayerUI[iPlayer].InputBox.Editing) {
 						editing = true;
 						break;
@@ -127,7 +127,7 @@ static	::llc::err_t	processSystemEvent		(::ghg::SGalaxyHellApp & app, const ::ll
 			}
 
 		}
-		app.TunerPlayerCount->SetValue((::llc::u0_t)app.Game.PlayState.Constants.Players);
+		app.TunerPlayerCount.SetValue(*app.DialogPerState[::ghg::APP_STATE_Home].GUI, (::llc::u0_t)app.Game.PlayState.Constants.Players);
 		for(::llc::u2_t iPilot = 0; iPilot < app.Game.PlayState.Constants.Players; ++iPilot) {
 			const ::llc::vcst_t namePilot	= app.Game.Pilots[iPilot].Name;
 			for(::llc::u2_t iPlayer = 0; iPlayer < app.Game.PlayState.Constants.Players; ++iPlayer) {

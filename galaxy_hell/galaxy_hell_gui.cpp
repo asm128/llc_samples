@@ -230,16 +230,18 @@ static	::llc::err_t	guiSetupHome		(::ghg::SGalaxyHellApp & app, ::llc::SDialog &
 
 	dialog.GUI->Controls.Text[::ghg::UI_HOME_Start + 1].Text = "Start new game";
 
-	if_fail_fe(::llc::tunerCreate(dialog, app.TunerPlayerCount));
-	app.TunerPlayerCount->ValueLimits.Min	= 1;
-	app.TunerPlayerCount->ValueLimits.Max	= ::ghg::MAX_PLAYERS;
-	app.TunerPlayerCount->FuncValueFormat	= [](::llc::vcst_t & string, ::llc::u0_t value, const ::llc::minmax<::llc::u0_t> & /*limits*/) { 
+	if_fail_fe(::llc::tunerCreate(*dialog.GUI, app.TunerPlayerCount));
+	dialog.GUI->Controls.Draw[app.TunerPlayerCount.IdDecrease].UseNewPalettes = false;
+	dialog.GUI->Controls.Draw[app.TunerPlayerCount.IdIncrease].UseNewPalettes = false;
+	app.TunerPlayerCount.ValueLimits.Min	= 1;
+	app.TunerPlayerCount.ValueLimits.Max	= ::ghg::MAX_PLAYERS;
+	app.TunerPlayerCount.FuncValueFormat	= [](::llc::vcsc_t & string, ::llc::u0_t value, const ::llc::minmax<::llc::u0_t> & /*limits*/) { 
 		string = (value == 1) ? ::llc::vcst_t("%lli Player") : ::llc::vcst_t("%lli Players"); 
 		return 0; 
 	};
-	app.TunerPlayerCount->SetValue(1);
+	app.TunerPlayerCount.SetValue(*dialog.GUI, 1);
 	//tuner->IdGUIControl
-	::llc::SControlPlacement	& control					= dialog.GUI->Controls.Placement[app.TunerPlayerCount->IdGUIControl];
+	::llc::SControlPlacement	& control					= dialog.GUI->Controls.Placement[app.TunerPlayerCount.IdControl];
 	control.Area.Size.x		= 160;
 	control.Area.Size.y		= 24;
 	control.Area.Offset.y	= int16_t(dialog.GUI->Controls.Placement[::ghg::UI_HOME_Start + 1].Area.Offset.y - (dialog.GUI->Controls.Placement[::ghg::UI_HOME_Start + 1].Area.Size.y >> 1) - (control.Area.Size.y >> 1));
@@ -337,7 +339,7 @@ static	::llc::err_t	guiHandleLoad		(::ghg::SGalaxyHellApp & app, ::llc::SGUI & g
 			::ghg::solarSystemReset(app.Game);
 			return -1;
 		}
-		app.TunerPlayerCount->SetValue((::llc::u0_t)app.Game.PlayState.Constants.Players);
+		app.TunerPlayerCount.SetValue(*app.DialogPerState[::ghg::APP_STATE_Home].GUI, (::llc::u0_t)app.Game.PlayState.Constants.Players);
 		for(::llc::u2_t iPilot = 0; iPilot < app.Game.PlayState.Constants.Players; ++iPilot) {
 			const ::llc::vcst_t			namePilot	= app.Game.Pilots[iPilot].Name;
 			for(::llc::u2_t iPlayer = 0; iPlayer < app.Game.PlayState.Constants.Players; ++iPlayer) {
@@ -371,7 +373,7 @@ static	::llc::err_t	guiHandleHome		(::ghg::SGalaxyHellApp & app, ::llc::SGUI & /
 	switch((::ghg::UI_HOME)idControl) {
 	case ::ghg::UI_HOME_Start: 
 		::ghg::solarSystemReset(game);
-		game.PlayState.Constants.Players = (::llc::u2_t)app.TunerPlayerCount->ValueCurrent;
+		game.PlayState.Constants.Players = (::llc::u2_t)app.TunerPlayerCount.ValueCurrent;
 		for(::llc::u2_t iPlayer = app.Players.size(); iPlayer < app.Game.PlayState.Constants.Players; ++iPlayer) {
 			sc_t				text [64]			= {};
 			sprintf_s(text, "Player %i", app.Players.size() + 1);
@@ -617,8 +619,8 @@ static	::llc::err_t	guiUpdatePlay		(::ghg::SGalaxyHellApp & app) {
 	if(0 == game.ShipState.SpaceshipManager.ShipCores.size())
 		return 0;
 
-	for(::llc::u2_t iPlayer = 0; iPlayer < app.TunerPlayerCount->ValueCurrent &&	iPlayer < app.UIPlay.PlayerUI.size(); ++iPlayer) { app.UIPlay.PlayerUI[iPlayer].DialogHome.GUI->Controls.SetHidden(0, false); }
-	for(::llc::u2_t iPlayer = (::llc::u2_t)app.TunerPlayerCount->ValueCurrent;		iPlayer < app.UIPlay.PlayerUI.size(); ++iPlayer) { app.UIPlay.PlayerUI[iPlayer].DialogHome.GUI->Controls.SetHidden(0, true); }
+	for(::llc::u2_t iPlayer = 0; iPlayer < app.TunerPlayerCount.ValueCurrent &&	iPlayer < app.UIPlay.PlayerUI.size(); ++iPlayer) { app.UIPlay.PlayerUI[iPlayer].DialogHome.GUI->Controls.SetHidden(0, false); }
+	for(::llc::u2_t iPlayer = (::llc::u2_t)app.TunerPlayerCount.ValueCurrent;		iPlayer < app.UIPlay.PlayerUI.size(); ++iPlayer) { app.UIPlay.PlayerUI[iPlayer].DialogHome.GUI->Controls.SetHidden(0, true); }
 
 	::ghg::SGalaxyHellDrawCache	& drawCache			= app.UIPlay.DrawCache;
 	drawCache.LightPointsWorld.clear();
@@ -640,7 +642,7 @@ static	::llc::err_t	guiUpdatePlay		(::ghg::SGalaxyHellApp & app) {
 }
 
 static	::llc::err_t	guiUpdateHome				(::ghg::SGalaxyHellApp & app, ::llc::vpobj<::llc::SEventSystem> frameEvents) {
-	for(::llc::u2_t iPlayer = 0; iPlayer < app.TunerPlayerCount->ValueCurrent; ++iPlayer) {
+	for(::llc::u2_t iPlayer = 0; iPlayer < app.TunerPlayerCount.ValueCurrent; ++iPlayer) {
 		::ghg::SUIPlayer			& uiPlayer					= app.UIPlay.PlayerUI[iPlayer];
 		::llc::SDialog				& dialog					= uiPlayer.DialogHome;
 		::llc::SGUI					& gui						= *dialog.GUI;
@@ -693,7 +695,7 @@ static	::llc::err_t	guiUpdateHome				(::ghg::SGalaxyHellApp & app, ::llc::vpobj<
 		}
 	}
 
-	for(::llc::u2_t iPlayer = (::llc::u2_t)app.TunerPlayerCount->ValueCurrent; iPlayer < ghg::MAX_PLAYERS; ++iPlayer) {
+	for(::llc::u2_t iPlayer = (::llc::u2_t)app.TunerPlayerCount.ValueCurrent; iPlayer < ghg::MAX_PLAYERS; ++iPlayer) {
 		::ghg::SUIPlayer			& uiPlayer		= app.UIPlay.PlayerUI[iPlayer];
 		::llc::SDialog				& dialog		= uiPlayer.DialogHome;
 		::llc::SGUI					& gui			= *dialog.GUI;
@@ -735,6 +737,8 @@ static	::llc::err_t	guiUpdateHome				(::ghg::SGalaxyHellApp & app, ::llc::vpobj<
 	::llc::SDialog				& dialog					= app.DialogPerState[appState];
 	::llc::SGUI					& gui						= *dialog.GUI;
 	dialog.Update();
+	if(appState == ::ghg::APP_STATE_Home)
+		app.TunerPlayerCount.Update(gui, gui.Controls.EventQueue);
 	::llc::acid					controlsToProcess			= {};
 	::llc::controlHandle(gui.Controls, [&app, &gui, &game, &appState](::llc::cid_t idControl) {
 			idControl = idControl - 1;

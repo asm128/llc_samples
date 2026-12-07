@@ -310,7 +310,7 @@ namespace ghg
 
 		::llc::SDialog						DialogDesktop				= {};
 		::llc::aobj<::ghg::SPlayer>			Players						= {};
-		::llc::pnco<::llc::SDialogTuner<::llc::u0_t>>	TunerPlayerCount;
+		::llc::STuner<::llc::u0_t>			TunerPlayerCount			= {};
 		::llc::acid							DesktopControls			= {}; 	
 
 		::ghg::SGalaxyHell						Game;
