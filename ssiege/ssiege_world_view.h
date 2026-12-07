@@ -5,7 +5,7 @@
 #include "llc_img_serialize.h"
 #include "llc_engine.h"
 #include "llc_gui.h"
-#include "llc_gui_inputbox.h"
+#include "llc_gui_widgets.h"
 #include "llc_deflate.h"
 #include "llc_array_ptr.h"
 #include "llc_noise.h"

@@ -1,6 +1,6 @@
 #include "llc_gui.h"
 #include "llc_range.h"
-#include "llc_virtual_keyboard.h"
+#include "llc_gui_widgets.h"
 
 #ifndef LLC_IDE_COMMON_H_23627
 #define LLC_IDE_COMMON_H_23627

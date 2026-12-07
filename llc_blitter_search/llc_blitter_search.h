@@ -2,7 +2,7 @@
 #include "llc_window.h"
 #include "llc_gui_composite.h"
 #include "llc_path.h"
-#include "llc_gui_inputbox.h"
+#include "llc_gui_widgets.h"
 #include "llc_index.h"
 #include "llc_process_broker.h"
 #include <atomic>

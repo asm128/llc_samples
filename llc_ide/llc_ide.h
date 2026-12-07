@@ -3,7 +3,7 @@
 #include "llc_gui_composite.h"
 #include "llc_path.h"
 #include "llc_ide_common.h"
-#include "llc_gui_inputbox.h"
+#include "llc_gui_widgets.h"
 #include "llc_json.h"
 
 #ifndef LLC_IDE_H_23627

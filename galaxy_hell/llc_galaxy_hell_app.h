@@ -3,7 +3,7 @@
 #include "llc_deflate.h"
 #include "llc_file.h"
 #include "llc_circle.h"
-#include "llc_gui_inputbox.h"
+#include "llc_gui_widgets.h"
 #include "llc_chrono.h"
 
 namespace ghg

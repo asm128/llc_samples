@@ -5,7 +5,7 @@
 #endif
 #include "llc_framework.h"
 #include "llc_gui_composite.h"
-#include "llc_gui_inputbox.h"
+#include "llc_gui_widgets.h"
 #include "llc_gnd_geometry.h"
 #include "llc_server_app.h"
 

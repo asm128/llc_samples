@@ -3,7 +3,7 @@
 #include "llc_process_broker.h"
 #include "llc_client_app.h"
 #include "llc_window.h"
-#include "llc_gui_inputbox.h"
+#include "llc_gui_widgets.h"
 #include "llc_gui_viewport.h"
 #include "llc_minmax.h"
 
