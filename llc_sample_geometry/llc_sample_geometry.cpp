@@ -29,16 +29,13 @@ sttc ::llc::err_t sampleGeometryLayout(SSampleGeometry & app) {
 	rtrn 0;
 }
 
-sttc ::llc::err_t sampleGeometryScaleSet(SSampleGeometry & app, double value) {
+sttc ::llc::err_t sampleGeometryScaleSet(SSampleGeometry & app, ::llc::s3_t value) {
 	::llc::SGUI & gui = app.GUI;
-	gui.Zoom.ZoomLevel = ::llc::clamped(value, .5, 2.);
-	cnst ::llc::SControlPlacement & root = gui.Controls.Placement[app.Scale];
-	::llc::SControlPlacement & thumb = gui.Controls.Placement[app.ScaleThumb];
-	cnst double travel = root.Area.Size.x - ::llc::controlNCSpacing(root).x - thumb.Area.Size.x;
-	thumb.Area.Offset.x = (::llc::s1_t)(travel * (gui.Zoom.ZoomLevel - .5) / 1.5);
-	cnst ::llc::err_t length = ::llc::sprintf_s(app.ScaleText.Storage, "%.0f%%", gui.Zoom.ZoomLevel * 100);
+	if_fail_fe(::llc::sliderSetValue(app.Scale, gui, value));
+	gui.Zoom.ZoomLevel = app.Scale.ValueCurrent / 100.;
+	cnst ::llc::err_t length = ::llc::sprintf_s(app.Scale.ValueText.Storage, "%" LLC_FMT_S3 "%%", app.Scale.ValueCurrent);
 	if_fail_fe(length);
-	if_fail_fe(::llc::controlTextSet(gui.Controls, app.ScaleThumb, {app.ScaleText.Storage, (::llc::u2_t)length}));
+	if_fail_fe(::llc::controlTextSet(gui.Controls, app.Scale.IdThumb, {app.Scale.ValueText.Storage, (::llc::u2_t)length}));
 	rtrn ::llc::guiUpdateMetrics(gui, app.Window.Size, true);
 }
 
@@ -84,18 +81,18 @@ sttc ::llc::err_t sampleGeometryGUISetup(SSampleGeometry & app) {
 	if_fail_fe(help = ::llc::controlCreate(gui));
 	gui.Controls.Placement[help].Area = {{20, 18}, {1500, 36}};
 	if_fail_fe(::llc::controlTextSet(gui.Controls, help, "DRAG TITLE | RESIZE EDGES | CLICK TITLE TO FOLD | R: RESET | C/D: RENDERER | ESC: EXIT"));
-	if_fail_fe(app.Scale = ::llc::controlCreate(gui));
-	gui.Controls.Placement[app.Scale].Area = {{20, 16}, {280, 32}};
-	gui.Controls.Placement[app.Scale].Align = ::llc::ALIGN_BOTTOM_LEFT;
-	if_fail_fe(::llc::controlTextSet(gui.Controls, app.Scale, "UI SCALE"));
-	if_fail_fe(app.ScaleThumb = ::llc::controlCreateChild(gui, app.Scale));
-	gui.Controls.Placement[app.ScaleThumb].Area.Size = {60, 28};
-	gui.Controls.Constraints[app.ScaleThumb].AttachSizeToControl.y = app.ScaleThumb;
+	app.Scale.ValueLimits = {50, 200};
+	app.Scale.ValueStep = 5;
+	app.Scale.ValuePage = 10;
+	if_fail_fe(::llc::sliderCreate(app.Scale, gui, app.Desktop, {{20, 16}, {280, 32}}, false, 100));
+	gui.Controls.Placement[app.Scale.IdRoot].Align = ::llc::ALIGN_BOTTOM_LEFT;
+	gui.Controls.Placement[app.Scale.IdThumb].Area.Size = {60, 28};
+	if_fail_fe(::llc::controlTextSet(gui.Controls, app.Scale.IdRoot, "UI SCALE"));
 	if_fail_fe(app.Performance = ::llc::controlCreate(gui));
 	gui.Controls.Placement[app.Performance].Area = {{20, 16}, {420, 32}};
 	gui.Controls.Placement[app.Performance].Align = ::llc::ALIGN_BOTTOM_RIGHT;
 	if_fail_fe(::sampleGeometryLayout(app));
-	rtrn ::sampleGeometryScaleSet(app, 1);
+	rtrn ::sampleGeometryScaleSet(app, 100);
 }
 
 sttc ::llc::err_t sampleGeometryGUIUpdate(SSampleGeometry & app, double secondsLastFrame) {
@@ -103,41 +100,11 @@ sttc ::llc::err_t sampleGeometryGUIUpdate(SSampleGeometry & app, double secondsL
 	cnst ::llc::SInput & input = *app.Window.Input;
 	if(input.KeyDown('R')) {
 		if_fail_fe(::sampleGeometryLayout(app));
-		app.DragControl = ::llc::CID_INVALID;
 	}
-	double zoom = gui.Zoom.ZoomLevel;
-	cnst bool scaleFocused = gui.Controls.IsFocused(app.Scale) || gui.Controls.IsFocused(app.ScaleThumb);
-	if(scaleFocused) {
-		if(input.KeyDown(::llc::SYSTEM_KEY_Home)) zoom = .5;
-		if(input.KeyDown(::llc::SYSTEM_KEY_End)) zoom = 2;
-		if(input.KeyDown(::llc::SYSTEM_KEY_Left)) zoom -= .05;
-		if(input.KeyDown(::llc::SYSTEM_KEY_Right)) zoom += .05;
-	}
-	if(scaleFocused || gui.Controls.IsHovered(app.Scale) || gui.Controls.IsHovered(app.ScaleThumb))
-		zoom += input.MouseCurrent.Deltas.z > 0 ? .05 : input.MouseCurrent.Deltas.z < 0 ? -.05 : 0;
-	if(!input.MouseCurrent.ButtonState[0])
-		app.DragControl = ::llc::CID_INVALID;
-	if(input.ButtonDown(0)) {
-		app.DragOrigin = input.MouseCurrent.Position;
-		app.DragScale = gui.Zoom.DPI * gui.Zoom.ZoomLevel;
-		app.DragZoom = zoom;
-		if(gui.Controls.IsPressed(app.ScaleThumb) || gui.Controls.IsPressed(app.Scale)) {
-			gui.Controls.SetFocused(app.ScaleThumb, true);
-			app.DragControl = app.ScaleThumb;
-			if(gui.Controls.IsPressed(app.Scale)) {
-				cnst auto & area = gui.Controls.Area[app.Scale].Client.Global;
-				cnst double thumb = gui.Controls.Area[app.ScaleThumb].Total.Global.Size.x;
-				app.DragZoom = zoom = .5 + 1.5 * ::llc::clamped((input.MouseCurrent.Position.x - area.Offset.x - thumb / 2) / ::llc::max(1., area.Size.x - thumb), 0., 1.);
-			}
-		}
-	}
-	if(app.DragControl == app.ScaleThumb) {
-		cnst auto & root = gui.Controls.Placement[app.Scale];
-		cnst double travel = (root.Area.Size.x - ::llc::controlNCSpacing(root).x - gui.Controls.Placement[app.ScaleThumb].Area.Size.x) * app.DragScale.x;
-		zoom = app.DragZoom + 1.5 * (input.MouseCurrent.Position.x - app.DragOrigin.x) / ::llc::max(1., travel);
-	}
-	if(zoom != gui.Zoom.ZoomLevel)
-		if_fail_fe(::sampleGeometryScaleSet(app, zoom));
+	cnst ::llc::s3_t scalePrevious = app.Scale.ValueCurrent;
+	if_fail_fe(::llc::sliderUpdate(app.Scale, gui, input));
+	if(scalePrevious != app.Scale.ValueCurrent)
+		if_fail_fe(::sampleGeometryScaleSet(app, app.Scale.ValueCurrent));
 
 	for(::llc::u0_t i = 0; i < SAMPLE_GEOMETRY_COUNT; ++i) {
 		::llc::SViewport & viewport = app.Viewports[i];

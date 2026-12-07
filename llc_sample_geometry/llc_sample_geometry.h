@@ -1,6 +1,7 @@
 #include "llc_engine.h"
 #include "llc_window.h"
 #include "llc_gui_viewport.h"
+#include "llc_gui_widgets.h"
 
 #ifndef LLC_SAMPLE_GEOMETRY_H_23627
 #define LLC_SAMPLE_GEOMETRY_H_23627
@@ -18,16 +19,10 @@ stct SSampleGeometry {
 	::llc::astatic<::llc::SViewport, SAMPLE_GEOMETRY_COUNT> Viewports	= {};
 	::llc::SWindow::TOffscreen Targets[SAMPLE_GEOMETRY_COUNT] = {};
 	::llc::cid_t			Desktop			= ::llc::CID_INVALID;
-	::llc::cid_t			Scale			= ::llc::CID_INVALID;
-	::llc::cid_t			ScaleThumb		= ::llc::CID_INVALID;
+	::llc::SSlider			Scale			= {};
 	::llc::cid_t			Performance		= ::llc::CID_INVALID;
-	::llc::astsc_t<32>		ScaleText		= {};
 	::llc::astsc_t<96>		PerformanceText	= {};
 	::llc::s1_t				ClientTheme		= 0;
-	::llc::cid_t			DragControl		= ::llc::CID_INVALID;
-	::llc::n2s1_t			DragOrigin		= {};
-	::llc::n2f3_t			DragScale		= {1, 1};
-	double					DragZoom		= 1;
 
 	SSampleGeometry(::llc::SWindow & window, ::llc::SGUI & gui) : Window(window), GUI(gui) {}
 };
