@@ -153,22 +153,20 @@ sttc void sampleGUIComponentsImageUpdate(::llc::img8bgra & image, ::llc::u0_t th
 
 sttc ::llc::err_t sampleGUIComponentsCreate(SApplication & app, ::llc::SGUI & gui, ::llc::u0_t iViewport, ::llc::vcst_t title, cnst ::llc::rect2s1_t & area) {
 	if_true_fe(iViewport >= app.Viewports.size());
-	::llc::SViewport & viewport = app.Viewports[iViewport];
-	if_fail_fe(::llc::viewportInitialize(gui, viewport));
-	if_fail_fe(::llc::controlSetParent(gui.Controls, viewport.IdControl, app.Desktop));
-	::llc::SControlPlacement & root = gui.Controls.Placement[viewport.IdControl];
+	::llc::cid_t & viewport = app.Viewports[iViewport];
+	if_fail_fe(viewport = ::llc::viewportCreate(gui, app.Desktop));
+	::llc::SControlPlacement & root = gui.Controls.Placement[viewport];
 	root.Area = area;
 	root.Border = {3, 3, 3, 3};
-	cnst ::llc::cid_t idTitle = viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE];
-	cnst ::llc::cid_t idClient = viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t idTitle = ::llc::viewportControl(gui, viewport, ::llc::VIEWPORT_CONTROL_TITLE);
+	cnst ::llc::cid_t idClient = ::llc::viewportControl(gui, viewport, ::llc::VIEWPORT_CONTROL_TARGET);
 	gui.Controls.Text[idTitle].Text = title;
 	gui.Controls.Text[idTitle].FontSelected = 2;
 	gui.Controls.Placement[idTitle].Border = {2, 2, 2, 2};
 	gui.Controls.Placement[idClient].Border = {1, 1, 1, 1};
-	::sampleGUIControlThemeApply(gui, viewport.IdControl, iViewport);
-	for(::llc::u0_t iControl = 0; iControl < viewport.IdControls.size(); ++iControl)
-		::sampleGUIControlThemeApply(gui, viewport.IdControls[iControl], iViewport);
-	rtrn ::llc::controlMetricsInvalidate(gui.Controls, viewport.IdControl);
+	::sampleGUIControlThemeApply(gui, viewport, iViewport);
+	if_fail_fe(gui.Controls.Children[viewport].for_each([&](cnst ::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(gui, idControl, iViewport); rtrn 0; }));
+	rtrn ::llc::controlMetricsInvalidate(gui.Controls, viewport);
 }
 
 sttc ::llc::err_t sampleGUIComponentsPerformanceUpdate(SApplication & app, ::llc::SGUI & gui, double secondsLastFrame) {
@@ -281,7 +279,7 @@ sttc ::llc::err_t sampleGUIComponentsSetup(SApplication & app) {
 	if_fail_fe(::sampleGUIComponentsCreate(app, gui, 0, "AZURE CPU SURFACE", {{80, 92}, {420, 250}}));
 	if_fail_fe(::sampleGUIComponentsCreate(app, gui, 1, "AMBER CPU SURFACE", {{408, 184}, {430, 280}}));
 	if_fail_fe(::sampleGUIComponentsCreate(app, gui, 2, "MONO CPU SURFACE", {{754, 104}, {360, 230}}));
-	if_fail_fe(::llc::controlToFront(gui.Controls, app.Viewports[2].IdControl));
+	if_fail_fe(::llc::controlToFront(gui.Controls, app.Viewports[2]));
 	if_fail_fe(::sampleGUIComponentsControlsSetup(app, gui));
 	app.Performance = ::llc::controlCreate(gui);
 	if_true_fe(app.Performance < 0);
@@ -321,10 +319,10 @@ sttc ::llc::err_t sampleGUIComponentsUpdate(SApplication & app, double secondsLa
 		rtrn ::llc::APPLICATION_STATE_EXIT;
 	if_fail_fe(::sampleGUIComponentsPerformanceUpdate(app, gui, secondsLastFrame));
 	for(::llc::u0_t iViewport = 0; iViewport < app.Viewports.size(); ++iViewport) {
-		::llc::SViewport & viewport = app.Viewports[iViewport];
-		cnst ::llc::cid_t idClose = viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE];
+		::llc::cid_t & viewport = app.Viewports[iViewport];
+		cnst ::llc::cid_t idClose = ::llc::viewportControl(gui, viewport, ::llc::VIEWPORT_CONTROL_CLOSE);
 		if(gui.Controls.IsAction(idClose))
-			gui.Controls.SetHidden(viewport.IdControl, true);
+			gui.Controls.SetHidden(viewport, true);
 	}
 	rtrn 0;
 }
@@ -333,7 +331,7 @@ sttc ::llc::err_t sampleGUIComponentsDraw(SApplication & app, ::llc::g8bgra targ
 	::llc::SGUI & gui = *app.Framework.GUI;
 	if_fail_fe(target.fill(::llc::SColorBGRA{16, 14, 12}));
 	for(::llc::u0_t iViewport = 0; iViewport < SAMPLE_GUI_COMPONENTS_COUNT; ++iViewport) {
-		cnst ::llc::cid_t idClient = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+		cnst ::llc::cid_t idClient = ::llc::viewportControl(gui, app.Viewports[iViewport], ::llc::VIEWPORT_CONTROL_TARGET);
 		cnst ::llc::n2u2_t imageSize = gui.Controls.Area[idClient].Client.Global.Size.u2();
 		if(app.ClientImages[iViewport].metrics() != imageSize)
 			if_fail_fe(app.ClientImages[iViewport].resize(imageSize));

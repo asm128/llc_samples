@@ -31,8 +31,7 @@ stct SSampleGUIComponents {
 	bool					InputBoxDragging	= false;
 	bool					InputBoxDragCanceled	= false;
 	::llc::acid			ControlsKeyboard	= {};
-	::llc::astatic<::llc::SViewport, SAMPLE_GUI_COMPONENTS_COUNT>
-						Viewports		= {};
+	::llc::astcid<SAMPLE_GUI_COMPONENTS_COUNT> Viewports = {{::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID}};
 	SSampleGUIComponents(::llc::SWindow & window, ::llc::SGUI & gui) : Window(window), GUI(gui) {}
 };
 
