@@ -96,7 +96,7 @@ sttc ::llc::err_t desktopFolderRowsRefresh(SSampleGUIViewport & app) {
 			continue;
 		::llc::vcst_t label = 0 == i ? ::llc::vcst_t{".."} : app.FolderEntries.Name[entry];
 		if_fail_fe(label.slice(label, 0, ::llc::min(label.size(), (::llc::u2_t)38)));
-		app.GUI.Controls.Text[app.FolderControls[i]].Text = label;
+		if_fail_fe(::llc::controlTextSet(app.GUI.Controls, app.FolderControls[i], label));
 		::llc::controlColorsSampleApply(app.GUI.Controls, id, 0 == i ? 2 : app.FolderEntries.Info[entry].Folder ? 1 : 0);
 	}
 	rtrn 0;
@@ -429,12 +429,14 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 					rtrn 0;
 				}
 				if(app.OpenFile == app.RenamePath) {
+					if_fail_fe(::llc::controlTextSet(app.GUI.Controls, ::llc::viewportControl(app.GUI, app.Viewports[1], ::llc::VIEWPORT_CONTROL_TITLE), {}));
 					app.OpenFile = destination;
 					app.Editor.FilePath = destination;
 					::llc::vcst_t title = {};
 					if_fail_fe(::llc::pathFilename(app.OpenFile, title));
 					if_fail_fe(::llc::controlTextSet(app.GUI.Controls, ::llc::viewportControl(app.GUI, app.Viewports[1], ::llc::VIEWPORT_CONTROL_TITLE), title));
 				}
+				if_fail_fe(app.FolderControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI.Controls, id, {}); }));
 				if_fail_fe(::llc::pathList(app.FolderEntries, app.FolderPath, [](bool folder, ::llc::vcst_c &) -> ::llc::err_t { rtrn folder ? 2 : 0; }));
 				app.FolderSelection.fill(0);
 				if_fail_fe(::desktopFolderRowsRefresh(app));
