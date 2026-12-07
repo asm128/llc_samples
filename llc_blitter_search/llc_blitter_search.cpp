@@ -344,10 +344,8 @@ sttc ::llc::err_t consoleBrokerRun(SSampleGUIViewport & app, ::llc::vcst_t comma
 	commandLineApp = "/bin/sh";
 	commandLine = "sh -s";
 #endif
-	::llc::aobj<::llc::vcst_t> environmentViews = {};
-	if_fail_fe(::llc::viewsFromEnvp(environmentViews, environ));
 	::llc::as0_t environment = {};
-	if_fail_fe(::llc::environmentBlock(environment, environmentViews));
+	if_fail_fe(::llc::environmentBlock(environment));
 	::llc::au0_t request;
 	if_fail_fe(request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)environment.begin(), environment.size()}));
 #if defined(_WIN32)
