@@ -691,7 +691,12 @@ stct SApplication {
 		rtrn 0;
 	}));
 	if_fail_fe(::ideEndpointSettings(app, gui));
-	rtrn ::llc::guiUpdateMetrics(gui, window.Size, false);
+	if_fail_fe(::llc::guiUpdateMetrics(gui, window.Size, false));
+#if defined(LLC_FRAMEBUFFER)
+	rtrn ::llc::serverStart(app.Server, gui);
+#else
+	rtrn 0;
+#endif
 
 }
 
