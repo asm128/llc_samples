@@ -129,9 +129,6 @@ sttc ::llc::err_t sampleGUIResourcesCreate(::llc::SGUI & gui) {
 		palette[::llc::UI_CONTROL_AREA_TEXT_FACE] = ::sampleGUITextColor(base);
 		rtrn 0;
 	}));
-	::llc::SRasterFontManager fonts = {};
-	if_fail_fe(::llc::rasterFontDefaults(fonts));
-	gui.Fonts = fonts.Fonts;
 	rtrn 0;
 }
 
