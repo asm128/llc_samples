@@ -63,15 +63,15 @@ static	::llc::err_t			uiPlayerSetupHome		(::ghg::SUIPlayer & uiPlayer, ::llc::po
 	playerGUI.Colors->Palette = palette;
 	playerGUI.ThemeDefault	= ::llc::ASCII_COLOR_DARKGREY * 16 + 12;
 	::llc::guiCreateControlList<::ghg::UI_PROFILE>(playerGUI, playerDialog.Root, PLAYER_UI_SIZE, playerPosition, playerAlign, ::llc::ALIGN_CENTER, uiPlayer.ControlsDialogHome);
-	for(::llc::u2_t iButton = 0, iStop = ::llc::get_value_count<::ghg::UI_PROFILE>() - 1, iOffset = playerDialog.Root + 1 + ghg::UI_PROFILE_Name; iButton < iStop; ++iButton) {
-		playerGUI.Controls.Placement	[iOffset + iButton].Margin				= {}; 
+	for(::llc::u2_t iButton = 0, iStop = ::llc::get_value_count<::ghg::UI_PROFILE>() - 1, iOffset = ghg::UI_PROFILE_Name; iButton < iStop; ++iButton) {
+		playerGUI.Controls.Placement	[uiPlayer.ControlsDialogHome[iOffset + iButton]].Margin				= {}; 
 		//playerGUI.Controls.Controls		[iButton].Border				= {2, 2, 2, 2};
 		//playerGUI.Controls.Draw			[iOffset + iButton].NoBorder		= true;
-		playerGUI.Controls.Draw			[iOffset + iButton].NoClient		= true;
+		playerGUI.Controls.Draw			[uiPlayer.ControlsDialogHome[iOffset + iButton]].NoClient		= true;
 	}
-	for(::llc::u2_t iButton = 0, iStop = ::llc::get_value_count<::ghg::UI_PROFILE>() - 1, iOffset = playerDialog.Root + 1 + ghg::UI_PROFILE_Score; iButton < iStop; ++iButton) {
-		playerGUI.Controls.Placement[iOffset + iButton].Area.Offset.y		-= int16_t(16 * iButton);
-		playerGUI.Controls.Placement[iOffset + iButton].Area.Size.y			= 24; 
+	for(::llc::u2_t iButton = 0, iStop = ::llc::get_value_count<::ghg::UI_PROFILE>() - 1, iOffset = ghg::UI_PROFILE_Score; iButton < iStop; ++iButton) {
+		playerGUI.Controls.Placement[uiPlayer.ControlsDialogHome[iOffset + iButton]].Area.Offset.y		-= int16_t(16 * iButton);
+		playerGUI.Controls.Placement[uiPlayer.ControlsDialogHome[iOffset + iButton]].Area.Size.y			= 24; 
 	}
 
 	switch(iPlayer) {
@@ -117,23 +117,23 @@ static	::llc::err_t	uiPlayerSetupPlay	(::ghg::SUIPlayer & uiPlayer, ::llc::pobj<
 	playerGUI.Colors->Palette = palette;
 	playerGUI.ThemeDefault	= ::llc::ASCII_COLOR_DARKGREY * 16 + 12;
 	::llc::guiCreateControlList<::ghg::UI_PROFILE>(playerGUI, playerDialog.Root, PLAYER_UI_SIZE, playerPosition, playerAlign, ::llc::ALIGN_CENTER, uiPlayer.ControlsDialogPlay);
-	for(::llc::u2_t iButton = 0, iStop = ::llc::get_value_count<::ghg::UI_PROFILE>() - 1, iOffset = playerDialog.Root + 1 + ghg::UI_PROFILE_Name; iButton < iStop; ++iButton) {
-		playerGUI.Controls.Placement[iOffset + iButton].Margin		= {}; 
+	for(::llc::u2_t iButton = 0, iStop = ::llc::get_value_count<::ghg::UI_PROFILE>() - 1, iOffset = ghg::UI_PROFILE_Name; iButton < iStop; ++iButton) {
+		playerGUI.Controls.Placement[uiPlayer.ControlsDialogPlay[iOffset + iButton]].Margin		= {}; 
 		//playerGUI.Controls.Controls	[iOffset + iButton].Border	= {};
 		//playerGUI.Controls.Draw		[iOffset + iButton].NoBorder	= true;
-		playerGUI.Controls.Draw		[iOffset + iButton].NoClient	= true;
+		playerGUI.Controls.Draw		[uiPlayer.ControlsDialogPlay[iOffset + iButton]].NoClient	= true;
 		//playerGUI.Controls.Constraints[iOffset + iButton].AttachSizeToControl.x	= ::llc::cid_t(iOffset + iButton + 1);
 	}
-	for(::llc::u2_t iButton = 0, iStop = ::llc::get_value_count<::ghg::UI_PROFILE>() - 1, iOffset = playerDialog.Root + 1 + ghg::UI_PROFILE_Score; iButton < iStop; ++iButton) {
-		playerGUI.Controls.Placement[iOffset + iButton].Area.Offset.y	-= int16_t(16 * iButton);
-		playerGUI.Controls.Placement[iOffset + iButton].Area.Size.y		= 24; 
+	for(::llc::u2_t iButton = 0, iStop = ::llc::get_value_count<::ghg::UI_PROFILE>() - 1, iOffset = ghg::UI_PROFILE_Score; iButton < iStop; ++iButton) {
+		playerGUI.Controls.Placement[uiPlayer.ControlsDialogPlay[iOffset + iButton]].Area.Offset.y	-= int16_t(16 * iButton);
+		playerGUI.Controls.Placement[uiPlayer.ControlsDialogPlay[iOffset + iButton]].Area.Size.y		= 24; 
 		//playerGUI.Controls.Placement[iOffset + iButton].Area.Size.x		= 24; 
 		//playerGUI.Controls.Constraints[iOffset + iButton].AttachSizeToText.x	= true;
 	}
 
-	if_fail_fe(::llc::controlFontSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, 10));
-	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, pilotName));
-	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Score, ""));
+	if_fail_fe(::llc::controlFontSet(playerGUI.Controls, uiPlayer.ControlsDialogPlay[::ghg::UI_PROFILE_Name], 10));
+	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, uiPlayer.ControlsDialogPlay[::ghg::UI_PROFILE_Name], pilotName));
+	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, uiPlayer.ControlsDialogPlay[::ghg::UI_PROFILE_Score], ""));
 
 	for(::llc::u2_t iOrbiter = 0, countViewports = nShipParts; iOrbiter < countViewports; ++iOrbiter) {
 		int32_t						indexVP				= uiPlayer.ModuleViewports.push_back({});
@@ -477,7 +477,7 @@ static	::llc::err_t	uiPlayerUpdateHome	(::ghg::SUIPlayer & uiPlayer, ::llc::u1_t
 	sprintfScore(uiPlayer.TextScore.Storage, shipScore, nitro);
 	::llc::SDialog				& playerDialog		= uiPlayer.DialogHome;
 	::llc::SGUI					& playerGUI			= *playerDialog.GUI;
-	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Score, uiPlayer.TextScore.Storage));
+	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, uiPlayer.ControlsDialogHome[::ghg::UI_PROFILE_Score], uiPlayer.TextScore.Storage));
 	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, uiPlayer.ControlsDialogHome[::ghg::UI_PROFILE_Name], playerName));
 	{
 		::llc::SControlDraw			& controlDraw		= playerGUI.Controls.Draw[uiPlayer.ControlsDialogHome[::ghg::UI_PROFILE_Name]];
@@ -501,10 +501,10 @@ static	::llc::err_t	uiPlayerUpdatePlay	(::ghg::SUIPlayer & uiPlayer, ::llc::u2_t
 	const ::llc::SSpaceshipCore		& shipCore			= game.ShipState.SpaceshipManager.ShipCores[iPlayer];
 	sprintfScore(uiPlayer.TextScore.Storage, shipScore, shipCore.Nitro.Value);
 	const ::llc::rgbaf			shipColor			= (shipCore.Team ? ::llc::RED : ::llc::rgbaf(game.Pilots[iPlayer].Color));
-	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, 1 + ::ghg::UI_PILOT_Name	, game.Pilots[iPlayer].Name));
-	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, 1 + ::ghg::UI_PILOT_Score, uiPlayer.TextScore.Storage));
+	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, uiPlayer.ControlsDialogPlay[::ghg::UI_PROFILE_Name]	, game.Pilots[iPlayer].Name));
+	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, uiPlayer.ControlsDialogPlay[::ghg::UI_PROFILE_Score], uiPlayer.TextScore.Storage));
 	{
-		::llc::SControlDraw			& controlDraw		= playerGUI.Controls.Draw[1 + ::ghg::UI_PILOT_Name];
+		::llc::SControlDraw			& controlDraw		= playerGUI.Controls.Draw[uiPlayer.ControlsDialogPlay[::ghg::UI_PROFILE_Name]];
 		controlDraw.ColorTheme	= int16_t(3 + iPlayer);
 		const ::llc::SControlTheme	& theme				= (*playerGUI.Colors->ControlThemes)[(0 == controlDraw.ColorTheme) ? playerGUI.ThemeDefault : controlDraw.ColorTheme - 1];
 		const ::llc::astu2_t<::llc::UI_CONTROL_AREA_COUNT>	& colorCombo			= theme.ColorCombos[::llc::GUI_CONTROL_PALETTE_NORMAL];
