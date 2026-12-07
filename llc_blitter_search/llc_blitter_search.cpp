@@ -102,6 +102,7 @@ sttc ::llc::SColorBGRA sampleGUITextColor(::llc::SColorBGRA background) nxpt {
 
 sttc ::llc::err_t sampleGUIResourcesCreate(::llc::SGUI & gui) {
 	if_true_fe(0 == gui.Colors.create());
+	if_fail_fe(::llc::paletteSetupDefaultColors(gui.Colors->Palette, gui.Colors->ControlThemes));
 	if_fail_fe(gui.Colors->Palettes.resize(SAMPLE_GUI_THEME_COUNT * ::llc::GUI_CONTROL_PALETTE_COUNT));
 	::llc::view<::llc::astatic<::llc::bgra, ::llc::UI_CONTROL_AREA_COUNT>> palettes = gui.Colors->Palettes;
 	if_fail_fe(palettes.enumerate([&](::llc::u2_t iPalette, ::llc::astatic<::llc::bgra, ::llc::UI_CONTROL_AREA_COUNT> & palette) -> ::llc::err_t {

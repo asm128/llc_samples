@@ -60,6 +60,7 @@ sttc ::llc::SColorBGRA sampleGUITextColor(::llc::SColorBGRA background) nxpt {
 
 sttc ::llc::err_t sampleGUIResourcesCreate(::llc::SGUI & gui) {
 	if_true_fe(0 == gui.Colors.create());
+	if_fail_fe(::llc::paletteSetupDefaultColors(gui.Colors->Palette, gui.Colors->ControlThemes));
 	if_fail_fe(gui.Colors->Palettes.resize(SAMPLE_GUI_THEME_COUNT * ::llc::GUI_CONTROL_PALETTE_COUNT));
 	for(::llc::u0_t iTheme = 0; iTheme < SAMPLE_GUI_THEME_COUNT; ++iTheme)
 	for(::llc::u0_t iState = 0; iState < ::llc::GUI_CONTROL_PALETTE_COUNT; ++iState) {
