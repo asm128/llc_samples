@@ -33,21 +33,21 @@ sttc llc::err_t				modalDisplayScanSpool			(::dry::SApplication & app, ::llc::vi
 	if(0 == scanned.size())
 		return 0;
 	cnst ::dry::SSpoolData					& lastScanned					= scanned[scanned.size() - 1];
-	::llc::controlTextSet(gui, app.Screens.SpoolInfo.ControlIds[::dry::SCREEN_CONTROL_SPOOL_INFO_VALUE_BRAND	], lastScanned.Brand		);
-	::llc::controlTextSet(gui, app.Screens.SpoolInfo.ControlIds[::dry::SCREEN_CONTROL_SPOOL_INFO_VALUE_MATERIAL	], lastScanned.Material	);
-	::llc::controlTextSet(gui, app.Screens.SpoolInfo.ControlIds[::dry::SCREEN_CONTROL_SPOOL_INFO_VALUE_COLOR	], lastScanned.Color		);
-	::llc::controlTextSet(gui, app.Screens.SpoolInfo.ControlIds[::dry::SCREEN_CONTROL_SPOOL_INFO_VALUE_NOTES	], lastScanned.Notes		);
+	::llc::controlTextSet(gui.Controls, app.Screens.SpoolInfo.ControlIds[::dry::SCREEN_CONTROL_SPOOL_INFO_VALUE_BRAND	], lastScanned.Brand		);
+	::llc::controlTextSet(gui.Controls, app.Screens.SpoolInfo.ControlIds[::dry::SCREEN_CONTROL_SPOOL_INFO_VALUE_MATERIAL	], lastScanned.Material	);
+	::llc::controlTextSet(gui.Controls, app.Screens.SpoolInfo.ControlIds[::dry::SCREEN_CONTROL_SPOOL_INFO_VALUE_COLOR	], lastScanned.Color		);
+	::llc::controlTextSet(gui.Controls, app.Screens.SpoolInfo.ControlIds[::dry::SCREEN_CONTROL_SPOOL_INFO_VALUE_NOTES	], lastScanned.Notes		);
 	sc_t									density[64]						= {};
-	snprintf(density, ::llc::size(density), "%.2fg/cm\xfd"	, lastScanned.Density	);	::llc::controlTextSet(gui, app.Screens.SpoolInfo.ControlIds[::dry::SCREEN_CONTROL_SPOOL_INFO_VALUE_DENSITY		], ::llc::label(density));
-	snprintf(density, ::llc::size(density), "%.2fmm"		, lastScanned.Diameter	);	::llc::controlTextSet(gui, app.Screens.SpoolInfo.ControlIds[::dry::SCREEN_CONTROL_SPOOL_INFO_VALUE_DIAMETER		], ::llc::label(density));
-	snprintf(density, ::llc::size(density), "%ig"			, lastScanned.SpoolSize	);	::llc::controlTextSet(gui, app.Screens.SpoolInfo.ControlIds[::dry::SCREEN_CONTROL_SPOOL_INFO_VALUE_SPOOL_SIZE	], ::llc::label(density));
+	snprintf(density, ::llc::size(density), "%.2fg/cm\xfd"	, lastScanned.Density	);	::llc::controlTextSet(gui.Controls, app.Screens.SpoolInfo.ControlIds[::dry::SCREEN_CONTROL_SPOOL_INFO_VALUE_DENSITY		], ::llc::label(density));
+	snprintf(density, ::llc::size(density), "%.2fmm"		, lastScanned.Diameter	);	::llc::controlTextSet(gui.Controls, app.Screens.SpoolInfo.ControlIds[::dry::SCREEN_CONTROL_SPOOL_INFO_VALUE_DIAMETER		], ::llc::label(density));
+	snprintf(density, ::llc::size(density), "%ig"			, lastScanned.SpoolSize	);	::llc::controlTextSet(gui.Controls, app.Screens.SpoolInfo.ControlIds[::dry::SCREEN_CONTROL_SPOOL_INFO_VALUE_SPOOL_SIZE	], ::llc::label(density));
 	return 0;
 }
 
 sttc llc::err_t				modalDisplayDryingStop			(::dry::SApplication & app) {
 	::llc::SGUI								& gui							= *app.Framework.GUI;
 	cnst ::dry::SScreenModal				& screen						= app.Screens.Modal;
-	::llc::controlTextSet(gui, screen.ControlIds[::dry::SCREEN_CONTROL_MODAL_DIALOG], "Stop Drying?");
+	::llc::controlTextSet(gui.Controls, screen.ControlIds[::dry::SCREEN_CONTROL_MODAL_DIALOG], "Stop Drying?");
 	cnst ::llc::cid_t controls[] =
 		{ screen.ControlIds[::dry::SCREEN_CONTROL_MODAL_DIALOG]
 		, screen.ControlIds[::dry::SCREEN_CONTROL_MODAL_YES]
@@ -63,7 +63,7 @@ sttc llc::err_t				modalDisplayDryingStop			(::dry::SApplication & app) {
 sttc llc::err_t				modalDisplayDryingCompleted		(::dry::SApplication & app) {
 	::llc::SGUI								& gui							= *app.Framework.GUI;
 	cnst ::dry::SScreenModal				& screen						= app.Screens.Modal;
-	::llc::controlTextSet(gui, screen.ControlIds[::dry::SCREEN_CONTROL_MODAL_DIALOG], "Drying completed successfully!");
+	::llc::controlTextSet(gui.Controls, screen.ControlIds[::dry::SCREEN_CONTROL_MODAL_DIALOG], "Drying completed successfully!");
 	cnst ::llc::cid_t controls[] =
 		{ screen.ControlIds[::dry::SCREEN_CONTROL_MODAL_DIALOG]
 		, screen.ControlIds[::dry::SCREEN_CONTROL_MODAL_CLOSE]
@@ -77,7 +77,7 @@ sttc llc::err_t				modalDisplayDryingCompleted		(::dry::SApplication & app) {
 sttc llc::err_t				modalDisplayCloseDoor			(::dry::SApplication & app) {
 	::llc::SGUI								& gui							= *app.Framework.GUI;
 	cnst ::dry::SScreenModal				& screen						= app.Screens.Modal;
-	::llc::controlTextSet(gui, screen.ControlIds[::dry::SCREEN_CONTROL_MODAL_DIALOG], "Close the door correctly to start drying");
+	::llc::controlTextSet(gui.Controls, screen.ControlIds[::dry::SCREEN_CONTROL_MODAL_DIALOG], "Close the door correctly to start drying");
 	cnst ::llc::cid_t controls[] =
 		{ screen.ControlIds[::dry::SCREEN_CONTROL_MODAL_DIALOG]
 		, screen.ControlIds[::dry::SCREEN_CONTROL_MODAL_CLOSE]
@@ -97,17 +97,17 @@ llc::err_t dry::modalDisplay				(::dry::SApplication & app, ::dry::MODAL modal) 
 		gui.Controls.SetHidden(children[iChild], true);
 	}
 	switch(modal) {
-	case ::dry::MODAL_CLOSE_DOOR		: ::modalDisplayCloseDoor		(app); app.Screens.ModalEnabled = true; app.Screens.ModalSelected = modal; ::dry::handleResizeScreenModal(app, gui.LastSize.s1()); break;
-	case ::dry::MODAL_DRYING_COMPLETE	: ::modalDisplayDryingCompleted	(app); app.Screens.ModalEnabled = true; app.Screens.ModalSelected = modal; ::dry::handleResizeScreenModal(app, gui.LastSize.s1()); break;
-	case ::dry::MODAL_DRYING_STOP		: ::modalDisplayDryingStop		(app); app.Screens.ModalEnabled = true; app.Screens.ModalSelected = modal; ::dry::handleResizeScreenModal(app, gui.LastSize.s1()); break;
+	case ::dry::MODAL_CLOSE_DOOR		: ::modalDisplayCloseDoor		(app); app.Screens.ModalEnabled = true; app.Screens.ModalSelected = modal; ::dry::handleResizeScreenModal(app, gui.Controls.LastSize.s1()); break;
+	case ::dry::MODAL_DRYING_COMPLETE	: ::modalDisplayDryingCompleted	(app); app.Screens.ModalEnabled = true; app.Screens.ModalSelected = modal; ::dry::handleResizeScreenModal(app, gui.Controls.LastSize.s1()); break;
+	case ::dry::MODAL_DRYING_STOP		: ::modalDisplayDryingStop		(app); app.Screens.ModalEnabled = true; app.Screens.ModalSelected = modal; ::dry::handleResizeScreenModal(app, gui.Controls.LastSize.s1()); break;
 	case ::dry::MODAL_SCAN_SPOOL		:
 		::modalDisplayScanSpool(app, app.Scanned);
 		app.Screens.ModalEnabled			= true;
 		app.Screens.ModalSelected			= modal;
-		::dry::handleResizeScreenModal(app, gui.LastSize.s1());
-		::dry::handleResizeScreenSpoolInfo(app, gui.LastSize.s1());
+		::dry::handleResizeScreenModal(app, gui.Controls.LastSize.s1());
+		::dry::handleResizeScreenSpoolInfo(app, gui.Controls.LastSize.s1());
 		break;
 	}
-	::llc::guiUpdateMetrics(gui, gui.LastSize, false);
+	::llc::guiUpdateMetrics(gui, gui.Controls.LastSize, false);
 	return 0;
 }

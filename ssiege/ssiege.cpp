@@ -255,7 +255,7 @@ llc::err_t			ssg::ssiegeUpdate		(::ssg::SSiegeApp & app, double secondsElapsed, 
 	if(processInput) { // process console
 		::llc::SGUI					& gui				= *app.GUI;
 		::llc::acid					controlsToProcess	= {};
-		if_fail_fe(::llc::guiGetProcessableControls(gui, controlsToProcess));
+		if_fail_fe(::llc::controlActions(gui.Controls, controlsToProcess));
 		if(s2_t result = app.UI.UserInput.Update(gui, app.UI.UserInput.VirtualKeyboard, systemEvents, controlsToProcess)) {
 			if(result == INT_MAX) { // enter key pressed
 				::llc::vcst_t					trimmed				= {};
@@ -275,7 +275,6 @@ llc::err_t			ssg::ssiegeUpdate		(::ssg::SSiegeApp & app, double secondsElapsed, 
 		//app.Game.Camera.Position.y = (float)sin(app.Game.Global.State.UserTime.Played) * .05f;
 		//app.Game.Camera.Position.RotateY(-secondsElapsed * .05f);
 		//else { // enable editbox if needed
-		//	::llc::guiProcessControls(gui, controlsToProcess, [&](::llc::cid_t iControl) {
 		//		//u2_t					offsetControl				= editor.Dialogs[::llc::EDITOR_APP_DIALOG_Menu];
 		//		app.UI.UserInput.SetText(gui, gui.Controls.Text[iControl].Text);
 		//		app.UI.UserInput.Edit(gui, true);

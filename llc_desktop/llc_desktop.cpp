@@ -88,7 +88,7 @@ sttc ::llc::err_t sampleGUIResourcesCreate(::llc::SGUI & gui) {
 }
 
 sttc void sampleGUIControlThemeApply(::llc::SGUI & gui, ::llc::cid_t idControl, ::llc::u0_t theme) nxpt {
-	if(::llc::controlInvalid(gui, idControl))
+	if(::llc::controlInvalid(gui.Controls, idControl))
 		rtrn;
 	::llc::SControlDraw & draw = gui.Controls.Draw[idControl];
 	draw.UseNewPalettes = true;
@@ -127,7 +127,7 @@ sttc ::llc::err_t sampleGUIViewportCreate(SSampleGUIViewport & app, ::llc::u0_t 
 		::sampleGUIControlThemeApply(app.GUI, viewport.IdControls[iControl], iViewport);
 	for(::llc::u0_t iControl = 0; iControl < app.ViewportActions[iViewport].size(); ++iControl)
 		::sampleGUIControlThemeApply(app.GUI, app.ViewportActions[iViewport][iControl], iViewport);
-	rtrn ::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl);
+	rtrn ::llc::controlMetricsInvalidate(app.GUI.Controls, viewport.IdControl);
 }
 
 sttc ::llc::err_t sampleGUIViewportPerformanceUpdate(SSampleGUIViewport & app, double secondsLastFrame) {
@@ -215,7 +215,7 @@ sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path
 	if_fail_fe(::llc::pathFilename(app.FolderPath, folderName));
 	app.GUI.Controls.Text[app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = folderName.size() ? folderName : ::llc::vcst_t{"ROOT"};
 	for(::llc::u2_t i = 0; i < app.FileControls.size(); ++i)
-		if_fail_fe(::llc::controlTextSet(app.GUI, app.FileControls[i], {}));
+		if_fail_fe(::llc::controlTextSet(app.GUI.Controls, app.FileControls[i], {}));
 	if_fail_fe(app.TextRows.clear());
 	if_fail_fe(app.FileLines.clear());
 	if_fail_fe(app.FileBytes.clear());
@@ -232,7 +232,7 @@ sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path
 
 sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) {
 	for(::llc::u2_t i = 0; i < app.FileControls.size(); ++i)
-		if_fail_fe(::llc::controlTextSet(app.GUI, app.FileControls[i], {}));
+		if_fail_fe(::llc::controlTextSet(app.GUI.Controls, app.FileControls[i], {}));
 	if_fail_fe(app.TextRows.clear());
 	if_fail_fe(app.FileLines.clear());
 	if_fail_fe(app.FileBytes.clear());
@@ -300,7 +300,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	::llc::string initialFolder = {};
 	if_fail_fe(::llc::pathAbsolute(".", initialFolder));
 	if_fail_fe(::desktopFolderOpen(app, initialFolder));
-	if_fail_fe(::sampleGUIViewportActivate(app, 2));
+	if_fail_fe(::llc::controlToFront(app.GUI.Controls, app.Viewports[2].IdControl));
 	app.Performance = ::llc::controlCreate(app.GUI);
 	if_true_fe(app.Performance < 0);
 	app.GUI.Controls.Placement[app.Performance].Area = {{0, 14}, {360, 36}};
@@ -374,7 +374,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 				}
 				else {
 					if_fail_fe(::desktopFileOpen(app, path));
-					if_fail_fe(::sampleGUIViewportActivate(app, 1));
+					if_fail_fe(::llc::controlToFront(app.GUI.Controls, app.Viewports[1].IdControl));
 				}
 			}
 			break;
@@ -390,7 +390,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		if(clientImages[iViewport].metrics() != imageSize)
 			if_fail_fe(clientImages[iViewport].resize(imageSize));
 		::sampleGUIViewportImageUpdate(clientImages[iViewport], iViewport, frameIndex);
-		app.GUI.Controls.Images[idClient].Image = clientImages[iViewport].View;
+		app.GUI.Controls.Views[idClient] = clientImages[iViewport].View;
 		app.GUI.Controls.Images[idClient].ImageAlign = ::llc::ALIGN_CENTER;
 	}
 	rtrn ::llc::guiDraw(app.GUI, target);

@@ -136,7 +136,7 @@ sttc ::llc::err_t sampleGUIResourcesCreate(::llc::SGUI & gui) {
 }
 
 sttc void sampleGUIControlThemeApply(::llc::SGUI & gui, ::llc::cid_t idControl, ::llc::u0_t theme) nxpt {
-	if(::llc::controlInvalid(gui, idControl))
+	if(::llc::controlInvalid(gui.Controls, idControl))
 		rtrn;
 	::llc::SControlDraw & draw = gui.Controls.Draw[idControl];
 	draw.UseNewPalettes = true;
@@ -165,7 +165,7 @@ sttc ::llc::err_t sampleGUIViewportCreate(SSampleGUIViewport & app, ::llc::u0_t 
 	if_fail_fe(viewportControls.for_each([&app, iViewport](cnst ::llc::cid_t & id) -> ::llc::err_t { ::sampleGUIControlThemeApply(app.GUI, id, iViewport); rtrn 0; }));
 	::llc::view<::llc::cid_t> actions = app.ViewportActions[iViewport];
 	if_fail_fe(actions.for_each([&app, iViewport](cnst ::llc::cid_t & id) -> ::llc::err_t { ::sampleGUIControlThemeApply(app.GUI, id, iViewport); rtrn 0; }));
-	rtrn ::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl);
+	rtrn ::llc::controlMetricsInvalidate(app.GUI.Controls, viewport.IdControl);
 }
 
 sttc ::llc::err_t sampleGUIViewportPerformanceUpdate(SSampleGUIViewport & app, double secondsLastFrame) {
@@ -275,7 +275,7 @@ sttc ::llc::err_t previewRowsRefresh(SSampleGUIViewport & app) {
 }
 
 sttc ::llc::err_t previewFile(SSampleGUIViewport & app, ::llc::vcst_t path) {
-	if_fail_fe(app.PreviewControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI, id, {}); }));
+	if_fail_fe(app.PreviewControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI.Controls, id, {}); }));
 	if_fail_fe(app.PreviewLines.clear());
 	if_fail_fe(app.PreviewBytes.clear());
 	cnst ::llc::err_t loaded = ::llc::fileToMemory(path, app.PreviewBytes, 8192);
@@ -503,8 +503,8 @@ sttc ::llc::err_t inventoryIndexBuild(::llc::aobj<::llc::SWordIndices> & words, 
 }
 
 sttc ::llc::err_t inventorySnapshotRefresh(SSampleGUIViewport & app) {
-	if_fail_fe(app.ProcessControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI, id, {}); }));
-	if_fail_fe(app.ServiceControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI, id, {}); }));
+	if_fail_fe(app.ProcessControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI.Controls, id, {}); }));
+	if_fail_fe(app.ServiceControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI.Controls, id, {}); }));
 	if_fail_fe(app.ProcessNames.clear());
 	if_fail_fe(app.ServiceNames.clear());
 	if_fail_fe(::processSnapshot(app.ProcessNames));
@@ -585,7 +585,7 @@ sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path
 	app.FolderEntries = entries;
 	app.SelectedFileEntry = (::llc::u2_t)-1;
 	if_fail_fe(app.SelectedFile.clear());
-	if_fail_fe(app.PreviewControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI, id, {}); }));
+	if_fail_fe(app.PreviewControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI.Controls, id, {}); }));
 	if_fail_fe(app.PreviewLines.clear());
 	if_fail_fe(app.PreviewBytes.clear());
 	if_fail_fe(::previewRowsRefresh(app));
@@ -594,7 +594,7 @@ sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path
 	::llc::vcst_t folderName = {};
 	if_fail_fe(::llc::pathFilename(app.FolderPath, folderName));
 	app.GUI.Controls.Text[app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = folderName.size() ? folderName : ::llc::vcst_t{"ROOT"};
-	if_fail_fe(app.FileControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI, id, {}); }));
+	if_fail_fe(app.FileControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI.Controls, id, {}); }));
 	if_fail_fe(app.TextRows.clear());
 	if_fail_fe(app.FileLines.clear());
 	if_fail_fe(app.FileBytes.clear());
@@ -612,7 +612,7 @@ sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path
 }
 
 sttc ::llc::err_t desktopFileChunkLoad(SSampleGUIViewport & app, ::llc::u3_t chunkOffset, ::llc::u3_t cursorOffset) {
-	if_fail_fe(app.FileControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI, id, {}); }));
+	if_fail_fe(app.FileControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI.Controls, id, {}); }));
 	if_fail_fe(app.TextRows.clear());
 	if_fail_fe(app.FileLines.clear());
 	if_fail_fe(app.FileBytes.clear());
@@ -704,7 +704,7 @@ sttc ::llc::err_t fileResultsRefresh(SSampleGUIViewport & app) {
 			app.GUI.Controls.SetSelected(id, app.SelectedFile == app.IndexPaths[app.FileResults[result]]);
 		}
 		else {
-			if_fail_fe(::llc::controlTextSet(app.GUI, id, {}));
+			if_fail_fe(::llc::controlTextSet(app.GUI.Controls, id, {}));
 		}
 		rtrn 0;
 	});
@@ -1692,7 +1692,7 @@ sttc ::llc::err_t fileIndexSearchSharded(SFileSearchWork & work) {
 	if(!app.IndexDatabasePath.size())
 		if_fail_fe(::llc::pathAbsolute("llc_blitter_search.index", app.IndexDatabasePath));
 #endif
-	if_fail_fe(::sampleGUIViewportActivate(app, 0));
+	if_fail_fe(::llc::controlToFront(app.GUI.Controls, app.Viewports[0].IdControl));
 	app.Performance = ::llc::controlCreate(app.GUI);
 	if_true_fe(app.Performance < 0);
 	app.GUI.Controls.Placement[app.Performance].Area = {{0, 14}, {360, 36}};
@@ -1787,7 +1787,7 @@ sttc ::llc::err_t fileIndexSearchSharded(SFileSearchWork & work) {
 		else {
 			if(app.PendingSearch) app.PendingSearch->Cancel.store(true, ::std::memory_order_relaxed);
 			if_fail_fe(app.FileResults.clear());
-			if_fail_fe(app.FileResultControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI, id, {}); }));
+			if_fail_fe(app.FileResultControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { rtrn ::llc::controlTextSet(app.GUI.Controls, id, {}); }));
 			app.IndexWords = ::std::move(completed->Words);
 			app.IndexPaths = ::std::move(completed->Paths);
 			app.IndexShardStarts = ::std::move(completed->ShardStarts);
@@ -1876,7 +1876,7 @@ sttc ::llc::err_t fileIndexSearchSharded(SFileSearchWork & work) {
 	if(0 == (++app.InventoryFrame % 120))
 		if_fail_fe(::inventorySnapshotRefresh(app));
 	if_fail_fe(app.ProcessableControls.clear());
-	if_fail_fe(::llc::guiGetProcessableControls(app.GUI, app.ProcessableControls));
+	if_fail_fe(::llc::controlActions(app.GUI.Controls, app.ProcessableControls));
 	if(app.GUI.Controls.IsAction(app.SearchInput.IdText)) app.SearchFocused = true;
 	if(app.GUI.Controls.IsAction(app.ConsoleInput.IdText)) app.SearchFocused = false;
 	::llc::string searchBefore = app.SearchInput.Text;
@@ -2071,7 +2071,7 @@ sttc ::llc::err_t fileIndexSearchSharded(SFileSearchWork & work) {
 	}));
 	if(app.GUI.Controls.IsAction(app.OpenSelected) && app.SelectedFile.size()) {
 		if_fail_fe(::desktopFileOpen(app, app.SelectedFile));
-		if_fail_fe(::sampleGUIViewportActivate(app, 1));
+		if_fail_fe(::llc::controlToFront(app.GUI.Controls, app.Viewports[1].IdControl));
 	}
 	::llc::u2_t resultRow = 0;
 	if_fail_fe(app.FileResultControls.for_each([&](cnst ::llc::cid_t & id) -> ::llc::err_t {

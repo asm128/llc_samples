@@ -82,7 +82,7 @@ sttc ::llc::err_t sampleGUIResourcesCreate(::llc::SGUI & gui) {
 }
 
 sttc void sampleGUIControlThemeApply(::llc::SGUI & gui, ::llc::cid_t idControl, ::llc::u0_t theme) nxpt {
-	if(::llc::controlInvalid(gui, idControl))
+	if(::llc::controlInvalid(gui.Controls, idControl))
 		rtrn;
 	::llc::SControlDraw & draw = gui.Controls.Draw[idControl];
 	draw.UseNewPalettes = true;
@@ -107,7 +107,7 @@ sttc ::llc::err_t sampleGUIViewportCreate(SSampleGUIViewport & app, ::llc::u0_t 
 	if_true_fe(iViewport >= app.Viewports.size());
 	::llc::SViewport & viewport = app.Viewports[iViewport];
 	if_fail_fe(::llc::viewportInitialize(app.GUI, viewport));
-	if_fail_fe(::llc::controlSetParent(app.GUI, viewport.IdControl, app.Desktop));
+	if_fail_fe(::llc::controlSetParent(app.GUI.Controls, viewport.IdControl, app.Desktop));
 	::llc::SControlPlacement & root = app.GUI.Controls.Placement[viewport.IdControl];
 	root.Area = area;
 	root.Border = {3, 3, 3, 3};
@@ -120,7 +120,7 @@ sttc ::llc::err_t sampleGUIViewportCreate(SSampleGUIViewport & app, ::llc::u0_t 
 	::sampleGUIControlThemeApply(app.GUI, viewport.IdControl, iViewport);
 	for(::llc::u0_t iControl = 0; iControl < viewport.IdControls.size(); ++iControl)
 		::sampleGUIControlThemeApply(app.GUI, viewport.IdControls[iControl], iViewport);
-	rtrn ::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl);
+	rtrn ::llc::controlMetricsInvalidate(app.GUI.Controls, viewport.IdControl);
 }
 
 sttc ::llc::err_t sampleGUIViewportPerformanceUpdate(SSampleGUIViewport & app, double secondsLastFrame) {
@@ -148,14 +148,14 @@ sttc ::llc::err_t sampleGUIViewportPerformanceUpdate(SSampleGUIViewport & app, d
 	app.GUI.Controls.Placement[app.Help].Area = {{18, 18}, {1040, 42}};
 	app.GUI.Controls.Placement[app.Help].Border = {2, 2, 2, 2};
 	app.GUI.Controls.Placement[app.Help].Margin = {1, 1, 1, 1};
-	app.GUI.Controls.Text[app.Help].Text = "DRAG ANY TITLE | DOUBLE-CLICK TO FOLD | TAB MOVES FOCUS | ENTER OR SPACE ACTIVATES | ESC OR EXIT CLOSES";
+	app.GUI.Controls.Text[app.Help].Text = "DRAG ANY TITLE | CLICK TITLE TO FOLD | TAB MOVES FOCUS | ENTER OR SPACE ACTIVATES | ESC OR EXIT CLOSES";
 	app.GUI.Controls.Text[app.Help].Align = ::llc::ALIGN_CENTER_LEFT;
 	app.GUI.Controls.Text[app.Help].FontSelected = 1;
 	::sampleGUIControlThemeApply(app.GUI, app.Help, 2);
 	if_fail_fe(::sampleGUIViewportCreate(app, 0, "AZURE CPU SURFACE", {{80, 92}, {420, 250}}));
 	if_fail_fe(::sampleGUIViewportCreate(app, 1, "AMBER CPU SURFACE", {{408, 184}, {430, 280}}));
 	if_fail_fe(::sampleGUIViewportCreate(app, 2, "MONO CPU SURFACE", {{754, 104}, {360, 230}}));
-	if_fail_fe(::sampleGUIViewportActivate(app, 2));
+	if_fail_fe(::llc::controlToFront(app.GUI.Controls, app.Viewports[2].IdControl));
 	app.Performance = ::llc::controlCreate(app.GUI);
 	if_true_fe(app.Performance < 0);
 	app.GUI.Controls.Placement[app.Performance].Area = {{0, 14}, {360, 36}};
@@ -200,7 +200,7 @@ sttc ::llc::err_t sampleGUIViewportPerformanceUpdate(SSampleGUIViewport & app, d
 		if(clientImages[iViewport].metrics() != imageSize)
 			if_fail_fe(clientImages[iViewport].resize(imageSize));
 		::sampleGUIViewportImageUpdate(clientImages[iViewport], iViewport, frameIndex);
-		app.GUI.Controls.Images[idClient].Image = clientImages[iViewport].View;
+		app.GUI.Controls.Views[idClient] = clientImages[iViewport].View;
 		app.GUI.Controls.Images[idClient].ImageAlign = ::llc::ALIGN_CENTER;
 	}
 	rtrn ::llc::guiDraw(app.GUI, target);

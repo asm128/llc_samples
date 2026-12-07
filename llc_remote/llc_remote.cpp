@@ -92,7 +92,7 @@ sttc ::llc::err_t sampleGUIResourcesCreate(::llc::SGUI & gui) {
 }
 
 sttc void sampleGUIControlThemeApply(::llc::SGUI & gui, ::llc::cid_t idControl, ::llc::u0_t theme) nxpt {
-	if(::llc::controlInvalid(gui, idControl))
+	if(::llc::controlInvalid(gui.Controls, idControl))
 		rtrn;
 	::llc::SControlDraw & draw = gui.Controls.Draw[idControl];
 	draw.UseNewPalettes = true;
@@ -128,7 +128,7 @@ sttc ::llc::err_t sampleVirtualKeyboardUpdate(SSampleGUIComponents & app, bool &
 		app.InputBoxDragging = false;
 		app.InputBoxDragCanceled = true;
 		dragCanceled = true;
-		rtrn ::llc::controlMetricsInvalidate(app.GUI, idInputBox);
+		rtrn ::llc::controlMetricsInvalidate(app.GUI.Controls, idInputBox);
 	}
 	if(false == app.InputBoxDragging && false == app.InputBoxDragCanceled && input.MouseCurrent.ButtonState[0] && app.GUI.Controls.IsPressed(idKeyboard)) {
 		app.InputBoxDragOrigin = placement.Area.Offset;
@@ -140,7 +140,7 @@ sttc ::llc::err_t sampleVirtualKeyboardUpdate(SSampleGUIComponents & app, bool &
 	if_zero_fef(scale.x && scale.y, "Invalid GUI scale:{%f, %f}.", scale.x, scale.y);
 	cnst ::llc::n2s1_t delta = ::sampleDragDelta(placement.Align, ::llc::n2s2_t{input.MouseCurrent.Deltas.x, input.MouseCurrent.Deltas.y}.f3().GetScaled(1.0 / scale.x, 1.0 / scale.y).s1());
 	placement.Area.Offset += delta;
-	rtrn ::llc::controlMetricsInvalidate(app.GUI, idInputBox);
+	rtrn ::llc::controlMetricsInvalidate(app.GUI.Controls, idInputBox);
 }
 
 sttc void sampleGUIComponentsImageUpdate(::llc::img8bgra & image, ::llc::u0_t theme, ::llc::u2_t frameIndex) nxpt {
@@ -160,7 +160,7 @@ sttc ::llc::err_t sampleGUIComponentsCreate(SSampleGUIComponents & app, ::llc::u
 	if_true_fe(iViewport >= app.Viewports.size());
 	::llc::SViewport & viewport = app.Viewports[iViewport];
 	if_fail_fe(::llc::viewportInitialize(app.GUI, viewport));
-	if_fail_fe(::llc::controlSetParent(app.GUI, viewport.IdControl, app.Desktop));
+	if_fail_fe(::llc::controlSetParent(app.GUI.Controls, viewport.IdControl, app.Desktop));
 	::llc::SControlPlacement & root = app.GUI.Controls.Placement[viewport.IdControl];
 	root.Area = area;
 	root.Border = {3, 3, 3, 3};
@@ -173,7 +173,7 @@ sttc ::llc::err_t sampleGUIComponentsCreate(SSampleGUIComponents & app, ::llc::u
 	::sampleGUIControlThemeApply(app.GUI, viewport.IdControl, iViewport);
 	for(::llc::u0_t iControl = 0; iControl < viewport.IdControls.size(); ++iControl)
 		::sampleGUIControlThemeApply(app.GUI, viewport.IdControls[iControl], iViewport);
-	rtrn ::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl);
+	rtrn ::llc::controlMetricsInvalidate(app.GUI.Controls, viewport.IdControl);
 }
 
 sttc ::llc::err_t sampleGUIComponentsPerformanceUpdate(SSampleGUIComponents & app, double secondsLastFrame) {
@@ -196,8 +196,8 @@ sttc ::llc::cid_t sampleGUIComponentsControlCreate(SSampleGUIComponents & app, :
 	placement.Border = {2, 2, 2, 2};
 	app.GUI.Controls.Text[idControl].Align = ::llc::ALIGN_CENTER;
 	app.GUI.Controls.Text[idControl].FontSelected = 2;
-	if(::llc::failed(::llc::controlTextSet(app.GUI, idControl, text))) {
-		::llc::controlDelete(app.GUI, idControl);
+	if(::llc::failed(::llc::controlTextSet(app.GUI.Controls, idControl, text))) {
+		::llc::controlDelete(app.GUI.Controls, idControl);
 		rtrn -1;
 	}
 	rtrn idControl;
@@ -210,10 +210,7 @@ sttc ::llc::err_t sampleGUIComponentsKeyboardAppend(SSampleGUIComponents & app) 
 	if_fail_fe(app.ControlsKeyboard.push_back(app.ControlEdit));
 	if_fail_fe(app.ControlsKeyboard.push_back(app.ControlRemoteIp));
 	if_fail_fe(app.ControlsKeyboard.push_back(app.ControlRemotePort));
-	for(::llc::u2_t iCharacter = 0; iCharacter < app.InputBox.VirtualKeyboard.Characters.size(); ++iCharacter)
-		if_fail_fe(app.ControlsKeyboard.push_back(app.InputBox.VirtualKeyboard.Characters[iCharacter].IdControl));
-	for(::llc::u2_t iCommand = 0; iCommand < app.InputBox.VirtualKeyboard.Commands.size(); ++iCommand)
-		if_fail_fe(app.ControlsKeyboard.push_back(app.InputBox.VirtualKeyboard.Commands[iCommand].IdControl));
+	if_fail_fe(app.ControlsKeyboard.append(app.GUI.Controls.Children[app.InputBox.VirtualKeyboard.IdRoot]));
 	rtrn app.ControlsKeyboard.push_back(app.ControlExit);
 }
 
@@ -230,10 +227,7 @@ sttc void sampleGUIComponentsThemeApply(SSampleGUIComponents & app) nxpt {
 	::sampleGUIControlThemeApply(app.GUI, app.InputBox.IdRoot, 2);
 	::sampleGUIControlThemeApply(app.GUI, app.InputBox.IdText, 2);
 	::sampleGUIControlThemeApply(app.GUI, app.InputBox.VirtualKeyboard.IdRoot, 2);
-	for(::llc::u2_t iCharacter = 0; iCharacter < app.InputBox.VirtualKeyboard.Characters.size(); ++iCharacter)
-		::sampleGUIControlThemeApply(app.GUI, app.InputBox.VirtualKeyboard.Characters[iCharacter].IdControl, 2);
-	for(::llc::u2_t iCommand = 0; iCommand < app.InputBox.VirtualKeyboard.Commands.size(); ++iCommand)
-		::sampleGUIControlThemeApply(app.GUI, app.InputBox.VirtualKeyboard.Commands[iCommand].IdControl, 2);
+	app.GUI.Controls.Children[app.InputBox.VirtualKeyboard.IdRoot].for_each([&app](cnst ::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(app.GUI, idControl, 2); rtrn 0; });
 }
 
 sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
@@ -299,7 +293,7 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
 	if_fail_fe(::sampleGUIComponentsCreate(app, 0, "AZURE CPU SURFACE", {{80, 92}, {420, 250}}));
 	if_fail_fe(::sampleGUIComponentsCreate(app, 1, "AMBER CPU SURFACE", {{408, 184}, {430, 280}}));
 	if_fail_fe(::sampleGUIComponentsCreate(app, 2, "WINDOWS CONSOLE OUTPUT", {{754, 104}, {360, 230}}));
-	if_fail_fe(::sampleGUIComponentsActivate(app, 2));
+	if_fail_fe(::llc::controlToFront(app.GUI.Controls, app.Viewports[2].IdControl));
 	if_fail_fe(::sampleGUIComponentsControlsSetup(app));
 	app.Performance = ::llc::controlCreate(app.GUI);
 	if_true_fe(app.Performance < 0);
@@ -350,7 +344,7 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
 					app.RemoteIpText.clear();
 					if_fail_fe(::llc::append_strings(app.RemoteIpText, "IP ADDRESS: ", app.RemoteIp));
 					client.RemoteIp = app.RemoteIp;
-					if_fail_fe(::llc::controlTextSet(app.GUI, app.ControlRemoteIp, app.RemoteIpText));
+					if_fail_fe(::llc::controlTextSet(app.GUI.Controls, app.ControlRemoteIp, app.RemoteIpText));
 					if_fail_fe(app.InputBox.SetText(app.GUI, {}));
 				}
 				else if(app.ControlEditing == app.ControlRemotePort) {
@@ -358,7 +352,7 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
 					app.RemotePortText.clear();
 					if_fail_fe(::llc::append_strings(app.RemotePortText, "PORT: ", app.RemotePort));
 					client.RemotePort = app.RemotePort;
-					if_fail_fe(::llc::controlTextSet(app.GUI, app.ControlRemotePort, app.RemotePortText));
+					if_fail_fe(::llc::controlTextSet(app.GUI.Controls, app.ControlRemotePort, app.RemotePortText));
 					if_fail_fe(app.InputBox.SetText(app.GUI, {}));
 				}
 				else if(app.ControlEditing == app.ControlEdit)
@@ -392,7 +386,7 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
 		if(clientImages[iViewport].metrics() != imageSize)
 			if_fail_fe(clientImages[iViewport].resize(imageSize));
 		::sampleGUIComponentsImageUpdate(clientImages[iViewport], iViewport, frameIndex);
-		app.GUI.Controls.Images[idClient].Image = clientImages[iViewport].View;
+		app.GUI.Controls.Views[idClient] = clientImages[iViewport].View;
 		app.GUI.Controls.Images[idClient].ImageAlign = ::llc::ALIGN_CENTER;
 	}
 	rtrn ::llc::guiDraw(app.GUI, target);
@@ -415,7 +409,7 @@ sttc ::llc::err_t consoleRowsRefresh(SApplication & app) {
 			cnst ::llc::u2_t columns = ::llc::guiViewportTextColumns(app.Sample.GUI, id);
 			if_fail_fe(text.slice(text, 0, ::llc::min(text.size(), columns)));
 		}
-		if_fail_fe(::llc::controlTextSet(app.Sample.GUI, id, text));
+		if_fail_fe(::llc::controlTextSet(app.Sample.GUI.Controls, id, text));
 		if_fail_fe(app.Sample.GUI.Controls.TextState[id].resize(text.size(), ::llc::STextState{}));
 		app.Sample.GUI.Controls.SetHidden(id, !visible);
 		rtrn 0;
@@ -493,7 +487,7 @@ sttc ::llc::err_t consoleBrokerRun(SApplication & app, ::llc::vcst_t command) {
 	if_fail_fe(app.PendingConsole->Job = ::llc::processBrokerCreate(app.ProcessBroker, request, app.ProcessBroker.CommandLineApp, app.ProcessBroker.CommandLine));
 	::llc::gref<SConsoleWork> * workReference = ::llc::ref_acquire(*&app.PendingConsole);
 	if((::llc::uP_t)-1L == ::_beginthread(::consoleBrokerThread, 0, workReference)) {
-		if_fail_fe(::llc::ref_release(&workReference));
+		if_fail_fe(::llc::ref_release(workReference));
 		if_fail_fe(::llc::processBrokerClose(app.ProcessBroker, app.PendingConsole->Job));
 		if_fail_fe(app.PendingConsole.clear());
 		rtrn ::consoleWrite(app, "Process launch failed.");

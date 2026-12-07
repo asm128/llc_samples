@@ -203,7 +203,7 @@ sttc ::llc::err_t sampleGUIComponentsKeyboardAppend(SApplication & app) {
 	if_fail_fe(app.ControlsKeyboard.push_back(app.SliderHorizontal.IdRoot));
 	if_fail_fe(app.ControlsKeyboard.push_back(app.SliderVertical.IdRoot));
 	if_fail_fe(app.ControlsKeyboard.push_back(app.ControlEdit));
-	if_fail_fe(app.InputBox.VirtualKeyboard.IdKeys.for_each([&app](cnst ::llc::cid_t & idControl) { rtrn app.ControlsKeyboard.push_back(idControl); }));
+	if_fail_fe(app.ControlsKeyboard.append(app.Framework.GUI->Controls.Children[app.InputBox.VirtualKeyboard.IdRoot]));
 	rtrn app.ControlsKeyboard.push_back(app.ControlExit);
 }
 
@@ -218,7 +218,7 @@ sttc void sampleGUIComponentsThemeApply(SApplication & app, ::llc::SGUI & gui) n
 	::sampleGUIControlThemeApply(gui, app.InputBox.IdRoot, 2);
 	::sampleGUIControlThemeApply(gui, app.InputBox.IdText, 2);
 	::sampleGUIControlThemeApply(gui, app.InputBox.VirtualKeyboard.IdRoot, 2);
-	app.InputBox.VirtualKeyboard.IdKeys.for_each([&gui](cnst ::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(gui, idControl, 2); rtrn 0; });
+	gui.Controls.Children[app.InputBox.VirtualKeyboard.IdRoot].for_each([&gui](cnst ::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(gui, idControl, 2); rtrn 0; });
 }
 
 sttc ::llc::err_t sampleGUIComponentsControlsSetup(SApplication & app, ::llc::SGUI & gui) {

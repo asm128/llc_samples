@@ -43,7 +43,7 @@ sttc ::llc::err_t consoleRowsRefresh(::gme::SApplication & app) {
 			cnst ::llc::u2_t columns = ::llc::guiViewportTextColumns(gui, id);
 			if_fail_fe(text.slice(text, 0, ::llc::min(text.size(), columns)));
 		}
-		if_fail_fe(::llc::controlTextSet(gui, id, text));
+		if_fail_fe(::llc::controlTextSet(gui.Controls, id, text));
 		gui.Controls.SetHidden(id, !visible);
 		rtrn 0;
 	});
@@ -74,7 +74,7 @@ sttc ::llc::err_t selectionStatusUpdate(::gme::SApplication & app) {
 		if_fail_fe(length);
 	}
 	app.SelectionText = ::llc::vcst_t{text.Storage, (::llc::u2_t)length};
-	rtrn ::llc::controlTextSet(*app.Framework.GUI, app.SelectionStatus, app.SelectionText);
+	rtrn ::llc::controlTextSet(app.Framework.GUI->Controls, app.SelectionStatus, app.SelectionText);
 }
 
 sttc ::llc::err_t minimapUpdate(::gme::SApplication & app) {
@@ -103,7 +103,7 @@ sttc ::llc::err_t minimapUpdate(::gme::SApplication & app) {
 	if_fail_fe(editor.Minimap.resize(scene.GND.Dimensions * 4U));
 	if_fail_fe(::llc::grid_scale(editor.Minimap.View, editor.MinimapSource.View));
 	cnst ::llc::cid_t target = app.Viewports[::gme::GND_EDITOR_VIEWPORT_MINIMAP].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	app.Framework.GUI->Controls.Images[target].Image = editor.Minimap.View;
+	app.Framework.GUI->Controls.Views[target] = editor.Minimap.View;
 	app.Framework.GUI->Controls.Images[target].ImageAlign = ::llc::ALIGN_CENTER_RIGHT;
 	rtrn 0;
 }
@@ -269,10 +269,10 @@ sttc ::llc::err_t viewportCreate(::gme::SApplication & app, ::llc::u0_t index, :
 	gui.Controls.Placement[viewport.IdControl].Area = area;
 	gui.Controls.Placement[viewport.IdControl].Border = {3, 3, 3, 3};
 	cnst ::llc::cid_t titleControl = viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE];
-	if_fail_fe(::llc::controlTextSet(gui, titleControl, title));
+	if_fail_fe(::llc::controlTextSet(gui.Controls, titleControl, title));
 	cnst ::llc::cid_t target = viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
 	gui.Controls.Images[target].ImageAlign = ::llc::ALIGN_CENTER;
-	rtrn ::llc::controlMetricsInvalidate(gui, viewport.IdControl);
+	rtrn ::llc::controlMetricsInvalidate(gui.Controls, viewport.IdControl);
 }
 
 sttc ::llc::err_t consoleSetup(::gme::SApplication & app) {
@@ -310,7 +310,7 @@ sttc ::llc::err_t editorSetup(::gme::SApplication & app) {
 	if_fail_fe(::llc::guiCreateControlList(gui, ::llc::DIRECTION_DOWN, labels, target, row, ::llc::ALIGN_CENTER, app.EditorControls));
 	if_fail_fe(app.EditorControls.for_each([&](::llc::cid_t & id) -> ::llc::err_t {
 		gui.Controls.Constraints[id].AttachSizeToControl.x = ::llc::CID_INVALID;
-		rtrn ::llc::controlMetricsInvalidate(gui, id);
+		rtrn ::llc::controlMetricsInvalidate(gui.Controls, id);
 	}));
 	if_fail_fe(app.SelectionStatus = ::llc::controlCreateChild(gui, target));
 	gui.Controls.Placement[app.SelectionStatus].Area = {{4, 4}, {420, 26}};
@@ -332,22 +332,22 @@ sttc ::llc::err_t networkSetup(::gme::SApplication & app) {
 	if_fail_fe(::llc::setupGUI(app.Client.UI, gui));
 	if_fail_fe(::llc::setupGUI(app.Server.UI, gui));
 	cnst ::llc::cid_t target = app.Viewports[::gme::GND_EDITOR_VIEWPORT_NETWORK].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	if_fail_fe(::llc::controlSetParent(gui, app.Client.UI.Root, target));
-	if_fail_fe(::llc::controlSetParent(gui, app.Server.UI.Root, target));
+	if_fail_fe(::llc::controlSetParent(gui.Controls, app.Client.UI.Root, target));
+	if_fail_fe(::llc::controlSetParent(gui.Controls, app.Server.UI.Root, target));
 	gui.Controls.Constraints[app.Client.UI.Root] = {};
 	gui.Controls.Constraints[app.Server.UI.Root] = {};
 	gui.Controls.Placement[app.Client.UI.Root].Area = {{4, 4}, {224, 340}};
 	gui.Controls.Placement[app.Server.UI.Root].Area = {{232, 4}, {224, 340}};
 	gui.Controls.SetHidden(app.Client.UI.Input[::llc::UI_CLIENT_INPUT_Exit], true);
 	gui.Controls.SetHidden(app.Server.UI.Input[::llc::UI_SERVER_INPUT_Exit], true);
-	rtrn ::llc::controlMetricsInvalidate(gui, target);
+	rtrn ::llc::controlMetricsInvalidate(gui.Controls, target);
 }
 
 sttc ::llc::err_t guiSetup(::gme::SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
 	gui.SelectedFont = 8;
 	if_fail_fe(app.Desktop = ::llc::createScreenLayout(gui));
-	::llc::pobj<::llc::SGUIColors> colors;
+	::llc::pobj<::llc::SControlColors> colors;
 	if_null_fe(colors.create(*gui.Colors));
 	if_null_fe(colors->Palette.create(*gui.Colors->Palette));
 	if_null_fe(colors->ControlThemes.create(*gui.Colors->ControlThemes));
@@ -365,7 +365,7 @@ sttc ::llc::err_t guiSetup(::gme::SApplication & app) {
 	if_fail_fe(app.Help = ::llc::controlCreateChild(gui, app.Desktop));
 	gui.Controls.Placement[app.Help].Area = {{24, 12}, {1360, 30}};
 	gui.Controls.Text[app.Help].Align = ::llc::ALIGN_CENTER_LEFT;
-	if_fail_fe(::llc::controlTextSet(gui, app.Help, "GND: ENTER PATH IN CONSOLE | EDIT: SELECT TILE/CORNER THEN RAISE/LOWER | VIEWPORTS: DRAG TITLE, RESIZE ANY EDGE, '_' FOLDS"));
+	if_fail_fe(::llc::controlTextSet(gui.Controls, app.Help, "GND: ENTER PATH IN CONSOLE | EDIT: SELECT TILE/CORNER THEN RAISE/LOWER | VIEWPORTS: DRAG TITLE, RESIZE ANY EDGE, '_' FOLDS"));
 	if_fail_fe(::viewportCreate(app, ::gme::GND_EDITOR_VIEWPORT_TERRAIN, "GND TERRAIN", {{24, 50}, {860, 600}}));
 	gui.Controls.Draw[app.Viewports[::gme::GND_EDITOR_VIEWPORT_TERRAIN].IdControls[::llc::VIEWPORT_CONTROL_TARGET]].ColorTheme = (::llc::s1_t)(terrainClientThemeIndex + 1);
 	if_fail_fe(::viewportCreate(app, ::gme::GND_EDITOR_VIEWPORT_MINIMAP, "MINIMAP / TILE HEIGHT", {{910, 50}, {480, 360}}));
@@ -393,7 +393,7 @@ sttc ::llc::err_t processNetworkEvent(::gme::SApplication & app, cnst ::llc::SEv
 sttc ::llc::err_t viewportsUpdate(::gme::SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
 	rtrn (::llc::view<::llc::SViewport>{app.Viewports.begin(), app.Viewports.size()}).for_each([&](::llc::SViewport & viewport) -> ::llc::err_t {
-		if(::llc::controlHidden(gui, viewport.IdControl))
+		if(::llc::controlHidden(gui.Controls, viewport.IdControl))
 			rtrn 0;
 		if(gui.Controls.IsAction(viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE])) {
 			gui.Controls.SetHidden(viewport.IdControl, true);
@@ -405,7 +405,7 @@ sttc ::llc::err_t viewportsUpdate(::gme::SApplication & app) {
 
 sttc ::llc::err_t pathInputUpdate(::gme::SApplication & app) {
 	::llc::acid processableControls = {};
-	if_fail_fe(::llc::guiGetProcessableControls(*app.Framework.GUI, processableControls));
+	if_fail_fe(::llc::controlActions(app.Framework.GUI->Controls, processableControls));
 	cnst ::llc::err_t inputResult = app.PathInput.Update(*app.Framework.GUI, app.PathInput.VirtualKeyboard, app.Framework.RootWindow.EventQueue, processableControls);
 	if_fail_fe(inputResult);
 	if(INT_MAX == inputResult && app.PathInput.Text.size()) {
@@ -511,7 +511,7 @@ sttc ::llc::err_t sceneEditorDrawD3D(::gme::SApplication & app) {
 	::gme::SSceneEditor & editor = app.SceneEditor;
 	::gme::SScene & scene = editor.Scene;
 	::llc::SGUI & gui = *app.Framework.GUI;
-	if_fail_fe(::llc::guiUpdateMetrics(gui, app.Framework.RootWindow.Size, gui.LastSize != app.Framework.RootWindow.Size || gui.LastZoom != gui.Zoom));
+	if_fail_fe(::llc::guiUpdateMetrics(gui, app.Framework.RootWindow.Size, gui.Controls.LastSize != app.Framework.RootWindow.Size || gui.LastZoom != gui.Zoom));
 	::llc::SD3DApplication & d3d = *editor.D3D;
 	auto & resources = *d3d.DeviceResources;
 	auto context = resources.GetD3DDeviceContext();
@@ -520,8 +520,8 @@ sttc ::llc::err_t sceneEditorDrawD3D(::gme::SApplication & app) {
 	cnst ::llc::rgbaf clear = GND_EDITOR_BACKGROUND;
 	context->ClearRenderTargetView(renderTarget, &clear.r);
 	cnst ::llc::cid_t target = app.Viewports[::gme::GND_EDITOR_VIEWPORT_TERRAIN].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	gui.Controls.Images[target].Image = {};
-	if(scene.GND.Tiles.size() && false == ::llc::controlHidden(gui, target)) {
+	gui.Controls.Views[target] = {};
+	if(scene.GND.Tiles.size() && false == ::llc::controlHidden(gui.Controls, target)) {
 		cnst ::llc::rect2s1_t area = gui.Controls.Area[target].Client.Global;
 		if(area.Size.x > 0 && area.Size.y > 0) {
 			cnst D3D11_VIEWPORT viewport = {(float)area.Offset.x, (float)area.Offset.y, (float)area.Size.x, (float)area.Size.y, 0, 1};

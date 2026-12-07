@@ -96,7 +96,7 @@ sttc ::llc::err_t sampleGUIResourcesCreate(::llc::SGUI & gui) {
 }
 
 sttc void sampleGUIControlThemeApply(::llc::SGUI & gui, ::llc::cid_t idControl, ::llc::u0_t theme) nxpt {
-	if(::llc::controlInvalid(gui, idControl))
+	if(::llc::controlInvalid(gui.Controls, idControl))
 		rtrn;
 	::llc::SControlDraw & draw = gui.Controls.Draw[idControl];
 	draw.UseNewPalettes = true;
@@ -135,7 +135,7 @@ sttc ::llc::err_t blitterDashboardCreate(SBlitterDashboard & app, ::llc::u0_t iV
 		::sampleGUIControlThemeApply(app.GUI, viewport.IdControls[iControl], iViewport);
 	for(::llc::u0_t iControl = 0; iControl < app.ViewportActions[iViewport].size(); ++iControl)
 		::sampleGUIControlThemeApply(app.GUI, app.ViewportActions[iViewport][iControl], iViewport);
-	rtrn ::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl);
+	rtrn ::llc::controlMetricsInvalidate(app.GUI.Controls, viewport.IdControl);
 }
 
 sttc ::llc::err_t blitterDashboardPerformanceUpdate(SBlitterDashboard & app, double secondsLastFrame) {
@@ -252,7 +252,7 @@ sttc ::llc::err_t desktopScrollLayout(SBlitterDashboard & app, SBlitterScroll & 
 	cnst ::llc::s1_t position = maximum && travel ? (::llc::s1_t)((::llc::u3_t)travel * value / maximum) : 0;
 	thumb.Area.Offset = scroll.Vertical ? ::llc::n2s1_t{0, position} : ::llc::n2s1_t{position, 0};
 	thumb.Area.Size = scroll.Vertical ? ::llc::n2s1_t{14, thumbLength} : ::llc::n2s1_t{thumbLength, 14};
-	rtrn ::llc::controlMetricsInvalidate(app.GUI, scroll.IdTrack);
+	rtrn ::llc::controlMetricsInvalidate(app.GUI.Controls, scroll.IdTrack);
 }
 
 sttc ::llc::err_t desktopScrollsLayout(SBlitterDashboard & app) {
@@ -264,7 +264,7 @@ sttc ::llc::err_t desktopScrollsLayout(SBlitterDashboard & app) {
 			if(app.GUI.Controls.Placement[controls[i]].Area.Size.x != width) {
 				app.GUI.Controls.Constraints[controls[i]].AttachSizeToControl.x = ::llc::CID_INVALID;
 				app.GUI.Controls.Placement[controls[i]].Area.Size.x = width;
-				if_fail_fe(::llc::controlMetricsInvalidate(app.GUI, controls[i]));
+				if_fail_fe(::llc::controlMetricsInvalidate(app.GUI.Controls, controls[i]));
 			}
 	}
 	if_fail_fe(::desktopScrollLayout(app, app.FolderScrollY, 0, DESKTOP_VISIBLE_ROWS - 1, app.FolderEntries.Name.size(), app.FolderOffset, false));
@@ -395,7 +395,7 @@ sttc ::llc::err_t desktopFolderOpen(SBlitterDashboard & app, ::llc::vcst_t path)
 	if_fail_fe(::llc::pathFilename(app.FolderPath, folderName));
 	app.GUI.Controls.Text[app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = folderName.size() ? folderName : ::llc::vcst_t{"ROOT"};
 	for(::llc::u2_t i = 0; i < app.FileControls.size(); ++i)
-		if_fail_fe(::llc::controlTextSet(app.GUI, app.FileControls[i], {}));
+		if_fail_fe(::llc::controlTextSet(app.GUI.Controls, app.FileControls[i], {}));
 	if_fail_fe(app.TextRows.clear());
 	if_fail_fe(app.FileLines.clear());
 	app.JSONReader = {};
@@ -462,7 +462,7 @@ sttc ::llc::err_t desktopFileWindowLoad(SBlitterDashboard & app, ::llc::s3_t cur
 		app.GUI.Controls.SetHidden(app.JSONEntries[i]->Root, true);
 	}
 	for(::llc::u2_t i = 0; i < app.FileControls.size(); ++i)
-		if_fail_fe(::llc::controlTextSet(app.GUI, app.FileControls[i], {}));
+		if_fail_fe(::llc::controlTextSet(app.GUI.Controls, app.FileControls[i], {}));
 	if_fail_fe(app.TextRows.clear());
 	if_fail_fe(app.FileLines.clear());
 	app.JSONReader = {};
@@ -720,7 +720,7 @@ sttc ::llc::err_t desktopFileWindowCheck(SBlitterDashboard & app) {
 		if(clientImages[iViewport].metrics() != imageSize)
 			if_fail_fe(clientImages[iViewport].resize(imageSize));
 		::blitterDashboardImageUpdate(clientImages[iViewport], iViewport, frameIndex);
-		app.GUI.Controls.Images[idClient].Image = clientImages[iViewport].View;
+		app.GUI.Controls.Views[idClient] = clientImages[iViewport].View;
 		app.GUI.Controls.Images[idClient].ImageAlign = ::llc::ALIGN_CENTER;
 	}
 	rtrn ::llc::guiDraw(app.GUI, target);

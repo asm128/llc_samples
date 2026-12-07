@@ -18,7 +18,7 @@ GDEFINE_ENUM_VALUED(SAMPLE_GUI_THEME, AZURE, 0, "Palette: Azure");
 GDEFINE_ENUM_VALUED(SAMPLE_GUI_THEME, AMBER, 1, "Palette: Amber");
 GDEFINE_ENUM_VALUED(SAMPLE_GUI_THEME, MONO , 2, "Palette: Mono");
 
-GDEFINE_ENUM_TYPE(SAMPLE_GUI_STATE, ::llc::u0_t);
+GDEFINE_ENUM_TYPE(SAMPLE_GUI_STATE, ::llc::u1_t);
 GDEFINE_ENUM_VALUED(SAMPLE_GUI_STATE, NORMAL           , 0                                                                  , "NORMAL");
 GDEFINE_ENUM_VALUED(SAMPLE_GUI_STATE, HOVERED          , ::llc::GUI_CONTROL_FLAG_Hovered                                    , "HOVERED");
 GDEFINE_ENUM_VALUED(SAMPLE_GUI_STATE, PRESSED          , ::llc::GUI_CONTROL_FLAG_Pressed                                    , "PRESSED");
@@ -42,11 +42,11 @@ GDEFINE_ENUM_VALUE(SAMPLE_GUI_ALIGNMENT, CENTER_BOTTOM, ::llc::ALIGN_CENTER_BOTT
 GDEFINE_ENUM_VALUE(SAMPLE_GUI_ALIGNMENT, BOTTOM_RIGHT , ::llc::ALIGN_BOTTOM_RIGHT);
 
 sttc ::llc::vcst_t sampleGUIThemeText(::llc::u0_t theme) {
-	rtrn ::llc::get_value_descv((SAMPLE_GUI_THEME)(theme % SAMPLE_GUI_THEME_COUNT));
+	rtrn ::llc::get_value_desc((SAMPLE_GUI_THEME)(theme % SAMPLE_GUI_THEME_COUNT));
 }
 
 sttc ::llc::vcst_t sampleGUIThemeName(::llc::u0_t theme) {
-	rtrn ::llc::get_value_namev((SAMPLE_GUI_THEME)(theme % SAMPLE_GUI_THEME_COUNT));
+	rtrn ::llc::get_value_name((SAMPLE_GUI_THEME)(theme % SAMPLE_GUI_THEME_COUNT));
 }
 
 sttc ::llc::SColorBGRA sampleGUIThemeColor(::llc::u0_t theme) nxpt {
@@ -121,7 +121,7 @@ sttc ::llc::err_t sampleGUIResourcesCreate(::llc::SGUI & gui) {
 }
 
 sttc void sampleGUIControlThemeApply(::llc::SGUI & gui, ::llc::cid_t idControl, ::llc::u0_t theme) nxpt {
-	if(::llc::controlInvalid(gui, idControl))
+	if(::llc::controlInvalid(gui.Controls, idControl))
 		rtrn;
 	::llc::SControlDraw & draw = gui.Controls.Draw[idControl];
 	draw.UseNewPalettes = true;
@@ -135,7 +135,7 @@ sttc void sampleGUIThemeApply(::llc::SGUI & gui, ::llc::u0_t theme) nxpt {
 }
 
 sttc ::llc::vcst_t sampleGUIStateText(::llc::u0_t state) {
-	rtrn ::llc::get_value_descv(::llc::get_enum<SAMPLE_GUI_STATE>().get_value_by_index(state < STATE_COUNT ? state : 0));
+	rtrn ::llc::get_value_desc(::llc::get_enum<SAMPLE_GUI_STATE>().get_value_by_index(state < STATE_COUNT ? state : 0));
 }
 
 sttc ::llc::ALIGN	sampleGUIControlAlignment	(::llc::u0_t alignment) nxpt	{ rtrn (::llc::ALIGN)::llc::get_enum<SAMPLE_GUI_ALIGNMENT>().get_value_by_index(alignment % ALIGNMENT_COUNT); }
@@ -197,14 +197,14 @@ sttc ::llc::err_t sampleGUIStateFlagAppend(::llc::string & text, ::llc::vcst_t f
 
 sttc ::llc::err_t sampleGUIStateDescribe(cnst ::llc::SControlState & state, bool disabled, ::llc::string & text) {
 	text.clear();
-	if(state.IsSelected()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(SAMPLE_GUI_STATE_SELECTED)));
-	if(state.IsHovered ()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(SAMPLE_GUI_STATE_HOVERED )));
-	if(state.IsPressed ()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(SAMPLE_GUI_STATE_PRESSED )));
-	if(state.IsFocused ()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(SAMPLE_GUI_STATE_FOCUSED )));
-	if(disabled          ) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(SAMPLE_GUI_STATE_DISABLED)));
-	if(state.IsAction  ()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(SAMPLE_GUI_STATE_ACTION  )));
+	if(state.IsSelected()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_name(SAMPLE_GUI_STATE_SELECTED)));
+	if(state.IsHovered ()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_name(SAMPLE_GUI_STATE_HOVERED )));
+	if(state.IsPressed ()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_name(SAMPLE_GUI_STATE_PRESSED )));
+	if(state.IsFocused ()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_name(SAMPLE_GUI_STATE_FOCUSED )));
+	if(disabled          ) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_name(SAMPLE_GUI_STATE_DISABLED)));
+	if(state.IsAction  ()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_name(SAMPLE_GUI_STATE_ACTION  )));
 	if(0 == text.size())
-		if_fail_fe(::llc::append_string(text, ::llc::get_value_namev(SAMPLE_GUI_STATE_NORMAL)));
+		if_fail_fe(::llc::append_string(text, ::llc::get_value_name(SAMPLE_GUI_STATE_NORMAL)));
 	rtrn text.size();
 }
 
@@ -215,7 +215,7 @@ sttc ::llc::err_t sampleGUIControlTextSetOwned(SSampleGUI & app, ::llc::cid_t id
 	for(::llc::u2_t iCharacter = 0; iCharacter < text.size(); ++iCharacter)
 		storage.Storage[iCharacter] = text[iCharacter];
 	storage.Storage[text.size()] = 0;
-	rtrn ::llc::controlTextSet(app.GUI, idControl, {storage.Storage, text.size()});
+	rtrn ::llc::controlTextSet(app.GUI.Controls, idControl, {storage.Storage, text.size()});
 }
 
 sttc ::llc::vcst_t sampleGUIControlName(cnst SSampleGUI & app, ::llc::cid_t idControl) {
@@ -233,18 +233,18 @@ sttc ::llc::vcst_t sampleGUIControlName(cnst SSampleGUI & app, ::llc::cid_t idCo
 
 sttc ::llc::cid_t sampleGUIHoveredControl(cnst SSampleGUI & app) nxpt {
 	for(::llc::u2_t iControl = 0; iControl < app.GUI.Controls.States.size(); ++iControl)
-		if(false == ::llc::controlInvalid(app.GUI, (::llc::cid_t)iControl) && app.GUI.Controls.IsHovered((::llc::cid_t)iControl))
+		if(false == ::llc::controlInvalid(app.GUI.Controls, (::llc::cid_t)iControl) && app.GUI.Controls.IsHovered((::llc::cid_t)iControl))
 			rtrn (::llc::cid_t)iControl;
 	rtrn ::llc::CID_INVALID;
 }
 
 sttc ::llc::err_t sampleGUILiveTextUpdate(SSampleGUI & app) {
 	cnst ::llc::SControlState & state = app.GUI.Controls.States[app.ControlLive];
-	cnst bool disabled = 0 != ::llc::controlDisabled(app.GUI, app.ControlLive);
+	cnst bool disabled = 0 != ::llc::controlDisabled(app.GUI.Controls, app.ControlLive);
 	::llc::string stateText = {};
 	if_fail_fe(::sampleGUIStateDescribe(state, disabled, stateText));
 	cnst ::llc::GUI_CONTROL_PALETTE palette = ::sampleGUIControlPalette(disabled, state);
-	cnst ::llc::vcst_t paletteName = ::llc::get_value_namev(palette);
+	cnst ::llc::vcst_t paletteName = ::llc::get_value_name(palette);
 	cnst ::llc::s1_t paletteSlot = app.GUI.Controls.Draw[app.ControlLive].Palettes[palette];
 	::llc::astsc_t<512> text = {};
 	cnst ::llc::err_t length = ::llc::sprintf_s(text.Storage, "LIVE | STATE:%.*s | PALETTE:%.*s [%i] | CLICK TO TOGGLE SELECTED", (int)stateText.size(), stateText.begin(), (int)paletteName.size(), paletteName.begin(), paletteSlot);
@@ -257,18 +257,18 @@ sttc ::llc::err_t sampleGUIInspectorTextUpdate(SSampleGUI & app, ::llc::cid_t id
 	cnst ::llc::vcst_t modeName = app.GUI.ColorModeDefault == ::llc::GUI_COLOR_MODE_3D ? ::llc::vcst_t{"3D"} : ::llc::vcst_t{"FLAT"};
 	::llc::astsc_t<512> text = {};
 	::llc::err_t length = 0;
-	if(::llc::controlInvalid(app.GUI, idHovered))
+	if(::llc::controlInvalid(app.GUI.Controls, idHovered))
 		length = ::llc::sprintf_s(text.Storage, "GUI | THEME:%.*s | MODE:%.*s | HOVER:NONE", (int)themeName.size(), themeName.begin(), (int)modeName.size(), modeName.begin());
 	else {
 		cnst ::llc::SControlState & state = app.GUI.Controls.States[idHovered];
-		cnst bool disabled = 0 != ::llc::controlDisabled(app.GUI, idHovered);
+		cnst bool disabled = 0 != ::llc::controlDisabled(app.GUI.Controls, idHovered);
 		::llc::string stateText = {};
 		if_fail_fe(::sampleGUIStateDescribe(state, disabled, stateText));
 		cnst ::llc::GUI_CONTROL_PALETTE palette = ::sampleGUIControlPalette(disabled, state);
-		cnst ::llc::vcst_t paletteName = ::llc::get_value_namev(palette);
+		cnst ::llc::vcst_t paletteName = ::llc::get_value_name(palette);
 		cnst ::llc::vcst_t controlName = ::sampleGUIControlName(app, idHovered);
-		cnst ::llc::vcst_t controlAlignName = ::llc::get_value_namev(app.GUI.Controls.Placement[idHovered].Align);
-		cnst ::llc::vcst_t textAlignName = ::llc::get_value_namev(app.GUI.Controls.Text[idHovered].Align);
+		cnst ::llc::vcst_t controlAlignName = ::llc::get_value_name(app.GUI.Controls.Placement[idHovered].Align);
+		cnst ::llc::vcst_t textAlignName = ::llc::get_value_name(app.GUI.Controls.Text[idHovered].Align);
 		cnst ::llc::s1_t paletteSlot = app.GUI.Controls.Draw[idHovered].Palettes[palette];
 		length = ::llc::sprintf_s(text.Storage, "GUI | THEME:%.*s | MODE:%.*s | HOVER #%i %.*s | STATE:%.*s | PALETTE:%.*s [%i] | ALIGN:%.*s / TEXT:%.*s", (int)themeName.size(), themeName.begin(), (int)modeName.size(), modeName.begin(), idHovered, (int)controlName.size(), controlName.begin(), (int)stateText.size(), stateText.begin(), (int)paletteName.size(), paletteName.begin(), paletteSlot, (int)controlAlignName.size(), controlAlignName.begin(), (int)textAlignName.size(), textAlignName.begin());
 	}
@@ -301,7 +301,7 @@ sttc ::llc::err_t sampleGUIInspectorTextUpdate(SSampleGUI & app, ::llc::cid_t id
 	for(::llc::u0_t iAlignment = 0; iAlignment < ALIGNMENT_COUNT; ++iAlignment) {
 		if_fail_fe(::sampleGUIControlCreate(app, app.ControlsAlignment[iAlignment], ::sampleGUIAlignmentText(iAlignment), {{0, 0}, {108, 58}}, 1, ::sampleGUIControlAlignment(iAlignment)));
 		app.GUI.Controls.Text[app.ControlsAlignment[iAlignment]].Align = ::sampleGUITextAlignment(iAlignment);
-		if_fail_fe(::llc::controlSetParent(app.GUI, app.ControlsAlignment[iAlignment], app.ControlAlignmentRoot));
+		if_fail_fe(::llc::controlSetParent(app.GUI.Controls, app.ControlsAlignment[iAlignment], app.ControlAlignmentRoot));
 	}
 	app.ControlsKeyboard[0] = app.ControlMode;
 	for(::llc::u0_t iTheme = 0; iTheme < THEME_COUNT; ++iTheme) {
@@ -330,7 +330,7 @@ sttc ::llc::err_t sampleGUIInspectorTextUpdate(SSampleGUI & app, ::llc::cid_t id
 	if(app.GUI.Controls.IsAction(app.ControlLive))
 		app.GUI.Controls.SetSelected(app.ControlLive, false == app.GUI.Controls.IsSelected(app.ControlLive));
 	cnst ::llc::cid_t idHovered = ::sampleGUIHoveredControl(app);
-	if_fail_fe(::llc::controlTextSet(app.GUI, app.ControlMode, app.GUI.ColorModeDefault == ::llc::GUI_COLOR_MODE_3D ? ::llc::vcst_t{"Mode: 3D"} : ::llc::vcst_t{"Mode: Flat"}));
+	if_fail_fe(::llc::controlTextSet(app.GUI.Controls, app.ControlMode, app.GUI.ColorModeDefault == ::llc::GUI_COLOR_MODE_3D ? ::llc::vcst_t{"Mode: 3D"} : ::llc::vcst_t{"Mode: Flat"}));
 	::sampleGUIThemeApply(app);
 	::sampleGUIStateCardsApply(app);
 	if_fail_fe(::sampleGUILiveTextUpdate(app));
