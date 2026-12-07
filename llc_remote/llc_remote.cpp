@@ -475,10 +475,8 @@ sttc ::llc::err_t consoleBrokerRun(SApplication & app, ::llc::vcst_t command) {
 		rtrn ::consoleWrite(app, "Previous command is still running.");
 	if_null_fe(app.PendingConsole.create());
 	app.PendingConsole->Broker = &app.ProcessBroker;
-	::llc::aobj<::llc::vcst_t> environmentViews = {};
-	if_fail_fe(::llc::viewsFromEnvp(environmentViews, environ));
 	::llc::as0_t environment = {};
-	if_fail_fe(::llc::environmentBlock(environment, environmentViews));
+	if_fail_fe(::llc::environmentBlock(environment));
 	::llc::au0_t request;
 	if_fail_fe(request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)environment.begin(), environment.size()}));
 	if_fail_fe(request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)command.begin(), command.size()}));
