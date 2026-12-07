@@ -294,7 +294,7 @@ sttc ::llc::err_t consoleRowsRefresh(SSampleGUIViewport & app) {
 			::llc::vcst_t text = app.ConsoleLines[first + i];
 			cnst ::llc::u2_t columns = ::llc::guiViewportTextColumns(app.GUI, id);
 			if_fail_fe(text.slice(text, 0, ::llc::min(text.size(), columns)));
-			app.GUI.Controls.Text[id].Text = text;
+			if_fail_fe(::llc::controlTextSet(app.GUI.Controls, id, text));
 			if_fail_fe(app.GUI.Controls.TextState[id].resize(text.size(), ::llc::STextState{}));
 		}
 		rtrn 0;
