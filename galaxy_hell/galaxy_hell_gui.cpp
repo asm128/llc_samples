@@ -86,7 +86,7 @@ static	::llc::err_t			uiPlayerSetupHome		(::ghg::SUIPlayer & uiPlayer, ::llc::po
 	playerGUI.Controls.Placement[uiPlayer.InputBox.IdRoot].Align			= playerAlign;
 	playerGUI.Controls.Placement[uiPlayer.InputBox.IdRoot].Area.Offset.x	= 240;
 
-	if_fail_fe(::llc::controlFontSet(playerGUI, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, 10));
+	if_fail_fe(::llc::controlFontSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, 10));
 	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, playerName));
 	return 0;
 }
@@ -131,7 +131,7 @@ static	::llc::err_t	uiPlayerSetupPlay	(::ghg::SUIPlayer & uiPlayer, ::llc::pobj<
 		//playerGUI.Controls.Constraints[iOffset + iButton].AttachSizeToText.x	= true;
 	}
 
-	if_fail_fe(::llc::controlFontSet(playerGUI, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, 10));
+	if_fail_fe(::llc::controlFontSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, 10));
 	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, pilotName));
 	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Score, ""));
 
@@ -230,16 +230,16 @@ static	::llc::err_t	guiSetupHome		(::ghg::SGalaxyHellApp & app, ::llc::SDialog &
 
 	dialog.GUI->Controls.Text[::ghg::UI_HOME_Start + 1].Text = "Start new game";
 
-	if_fail_fe(::llc::tunerCreate(dialog, app.TunerPlayerCount));
-	app.TunerPlayerCount->ValueLimits.Min	= 1;
-	app.TunerPlayerCount->ValueLimits.Max	= ::ghg::MAX_PLAYERS;
-	app.TunerPlayerCount->FuncValueFormat	= [](::llc::vcst_t & string, ::llc::u0_t value, const ::llc::minmax<::llc::u0_t> & /*limits*/) { 
+	if_fail_fe(::llc::tunerCreate(*dialog.GUI, app.TunerPlayerCount));
+	if_fail_fe(::llc::controlSetParent(dialog.GUI->Controls, app.TunerPlayerCount.IdControl, dialog.Root));
+	app.TunerPlayerCount.ValueLimits.Min	= 1;
+	app.TunerPlayerCount.ValueLimits.Max	= ::ghg::MAX_PLAYERS;
+	app.TunerPlayerCount.FuncValueFormat	= [](::llc::vcsc_t & string, ::llc::u0_t value, const ::llc::minmax<::llc::u0_t> & /*limits*/) { 
 		string = (value == 1) ? ::llc::vcst_t("%lli Player") : ::llc::vcst_t("%lli Players"); 
 		return 0; 
 	};
-	app.TunerPlayerCount->SetValue(1);
-	//tuner->IdGUIControl
-	::llc::SControlPlacement	& control					= dialog.GUI->Controls.Placement[app.TunerPlayerCount->IdGUIControl];
+	app.TunerPlayerCount.SetValue(*dialog.GUI, 1);
+	::llc::SControlPlacement	& control					= dialog.GUI->Controls.Placement[app.TunerPlayerCount.IdControl];
 	control.Area.Size.x		= 160;
 	control.Area.Size.y		= 24;
 	control.Area.Offset.y	= int16_t(dialog.GUI->Controls.Placement[::ghg::UI_HOME_Start + 1].Area.Offset.y - (dialog.GUI->Controls.Placement[::ghg::UI_HOME_Start + 1].Area.Size.y >> 1) - (control.Area.Size.y >> 1));
@@ -257,28 +257,33 @@ static	::llc::err_t	guiSetupShop		(::ghg::SGalaxyHellApp & app, ::llc::SDialog &
 	::llc::SGUI					& gui				= *dialog.GUI;
 	if_fail_fe(::llc::guiCreateControlList<::ghg::UI_SHOP>(gui, dialog.Root, 60, 0, ::llc::ALIGN_BOTTOM_RIGHT, ::llc::ALIGN_CENTER, app.DialogControls[::ghg::APP_STATE_Shop]));
 
-	::llc::pobj<::llc::SDialogViewport>	viewport	= {};
-	if_fail_fe(::llc::viewportCreate(dialog, viewport));
-	//viewport->Settings.DisplacementLockX	= false;;
-	//viewport->Settings.DisplacementLockY	= false;;
-	gui.Controls.Placement[viewport->IdGUIControl	].Align			= ::llc::ALIGN_CENTER;
-	gui.Controls.Placement[viewport->IdGUIControl	].Area.Offset	= {};
-	gui.Controls.Placement[viewport->IdGUIControl	].Area.Size		= {640, 480};
-	gui.Controls.Images		[viewport->IdClient		].ImageInvertY	= true;
+	::llc::SViewport			viewport	= {};
+	if_fail_fe(::llc::viewportInitialize(gui, viewport));
+	if_fail_fe(::llc::controlSetParent(gui.Controls, viewport.IdControl, dialog.Root));
+	::llc::SControlPlacement & root = gui.Controls.Placement[viewport.IdControl];
+	::llc::SControlPlacement & target = gui.Controls.Placement[viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET]];
+	root.Align			= ::llc::ALIGN_CENTER;
+	root.Area.Offset	= {};
+	root.Area.Size		= {640, 480};
+	const ::llc::n2u1_t spacing = ::llc::controlNCSpacing(root) + ::llc::controlNCSpacing(target);
+	target.Area.Size = {::llc::s1_t(root.Area.Size.x - spacing.x), ::llc::s1_t(root.Area.Size.y - spacing.y)};
+	gui.Controls.Images[viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET]].ImageInvertY = true;
 	return 0;
 }
 
 static	::llc::err_t	guiSetupWelcome		(::ghg::SGalaxyHellApp & app, ::llc::SDialog & dialog) { 
 	::llc::SGUI					& gui				= *dialog.GUI;
 	if_fail_fe(::llc::guiCreateControlList<::ghg::UI_WELCOME>(gui, dialog.Root, ::llc::n2u1_t{128, 32}, ::llc::n2s1_t{0, 64}, ::llc::ALIGN_CENTER, ::llc::ALIGN_CENTER, app.DialogControls[::ghg::APP_STATE_Welcome]));
-	::llc::viewportCreate(dialog, app.Inputbox);
-	::llc::pobj<::llc::SDialogViewport>	viewport	= app.Inputbox;
-	gui.Controls.Placement[viewport->IdGUIControl	].Align			= ::llc::ALIGN_CENTER;
-	gui.Controls.Placement[viewport->IdGUIControl	].Area.Offset	= {};
-	gui.Controls.Placement[viewport->IdClient		].Area.Size		= {256, 20};
-	gui.Controls.Text		[viewport->IdTitle		].Text			= "Enter your name:";
-	::llc::viewportAdjustSize(gui.Controls.Placement[viewport->IdGUIControl].Area.Size, gui.Controls.Placement[viewport->IdClient].Area.Size);
-	gui.Controls.Images		[viewport->IdClient		].ImageInvertY	= true;
+	if_fail_fe(::llc::viewportInitialize(gui, app.Inputbox));
+	if_fail_fe(::llc::controlSetParent(gui.Controls, app.Inputbox.IdControl, dialog.Root));
+	::llc::SControlPlacement & root = gui.Controls.Placement[app.Inputbox.IdControl];
+	::llc::SControlPlacement & target = gui.Controls.Placement[app.Inputbox.IdControls[::llc::VIEWPORT_CONTROL_TARGET]];
+	root.Align			= ::llc::ALIGN_CENTER;
+	root.Area.Offset	= {};
+	target.Area.Size	= {256, 20};
+	gui.Controls.Text[app.Inputbox.IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = "Enter your name:";
+	root.Area.Size = target.Area.Size + (::llc::controlNCSpacing(root) + ::llc::controlNCSpacing(target)).s1();
+	gui.Controls.Images[app.Inputbox.IdControls[::llc::VIEWPORT_CONTROL_TARGET]].ImageInvertY = true;
 	return 0;
 }
 
@@ -337,7 +342,7 @@ static	::llc::err_t	guiHandleLoad		(::ghg::SGalaxyHellApp & app, ::llc::SGUI & g
 			::ghg::solarSystemReset(app.Game);
 			return -1;
 		}
-		app.TunerPlayerCount->SetValue((::llc::u0_t)app.Game.PlayState.Constants.Players);
+		app.TunerPlayerCount.SetValue(*app.DialogPerState[::ghg::APP_STATE_Home].GUI, (::llc::u0_t)app.Game.PlayState.Constants.Players);
 		for(::llc::u2_t iPilot = 0; iPilot < app.Game.PlayState.Constants.Players; ++iPilot) {
 			const ::llc::vcst_t			namePilot	= app.Game.Pilots[iPilot].Name;
 			for(::llc::u2_t iPlayer = 0; iPlayer < app.Game.PlayState.Constants.Players; ++iPlayer) {
@@ -371,7 +376,7 @@ static	::llc::err_t	guiHandleHome		(::ghg::SGalaxyHellApp & app, ::llc::SGUI & /
 	switch((::ghg::UI_HOME)idControl) {
 	case ::ghg::UI_HOME_Start: 
 		::ghg::solarSystemReset(game);
-		game.PlayState.Constants.Players = (::llc::u2_t)app.TunerPlayerCount->ValueCurrent;
+		game.PlayState.Constants.Players = (::llc::u2_t)app.TunerPlayerCount.ValueCurrent;
 		for(::llc::u2_t iPlayer = app.Players.size(); iPlayer < app.Game.PlayState.Constants.Players; ++iPlayer) {
 			sc_t				text [64]			= {};
 			sprintf_s(text, "Player %i", app.Players.size() + 1);
@@ -426,7 +431,7 @@ static	::llc::err_t	guiHandlePlay		(::ghg::SGalaxyHellApp & app, ::llc::SGUI & /
 
 static	::llc::err_t	guiHandleWelcome	(::ghg::SGalaxyHellApp & app, ::llc::SGUI & /*gui*/, ::llc::u2_t idControl, ::ghg::SGalaxyHell & /*game*/) { 
 	if(idControl == (::llc::u2_t)::ghg::UI_WELCOME_Confirm && app.InputboxText.size()) {
-		app.AddNewPlayer(app.InputboxText.cc());
+		app.AddNewPlayer({app.InputboxText.begin(), app.InputboxText.size()});
 		if(app.Game.Pilots.size())
 			app.Game.Pilots[0] = {app.Players[0].Name, ::ghg::PLAYER_COLORS[0]};
 		else
@@ -617,8 +622,8 @@ static	::llc::err_t	guiUpdatePlay		(::ghg::SGalaxyHellApp & app) {
 	if(0 == game.ShipState.SpaceshipManager.ShipCores.size())
 		return 0;
 
-	for(::llc::u2_t iPlayer = 0; iPlayer < app.TunerPlayerCount->ValueCurrent &&	iPlayer < app.UIPlay.PlayerUI.size(); ++iPlayer) { app.UIPlay.PlayerUI[iPlayer].DialogHome.GUI->Controls.SetHidden(0, false); }
-	for(::llc::u2_t iPlayer = (::llc::u2_t)app.TunerPlayerCount->ValueCurrent;		iPlayer < app.UIPlay.PlayerUI.size(); ++iPlayer) { app.UIPlay.PlayerUI[iPlayer].DialogHome.GUI->Controls.SetHidden(0, true); }
+	for(::llc::u2_t iPlayer = 0; iPlayer < app.TunerPlayerCount.ValueCurrent &&	iPlayer < app.UIPlay.PlayerUI.size(); ++iPlayer) { app.UIPlay.PlayerUI[iPlayer].DialogHome.GUI->Controls.SetHidden(0, false); }
+	for(::llc::u2_t iPlayer = (::llc::u2_t)app.TunerPlayerCount.ValueCurrent;		iPlayer < app.UIPlay.PlayerUI.size(); ++iPlayer) { app.UIPlay.PlayerUI[iPlayer].DialogHome.GUI->Controls.SetHidden(0, true); }
 
 	::ghg::SGalaxyHellDrawCache	& drawCache			= app.UIPlay.DrawCache;
 	drawCache.LightPointsWorld.clear();
@@ -640,7 +645,7 @@ static	::llc::err_t	guiUpdatePlay		(::ghg::SGalaxyHellApp & app) {
 }
 
 static	::llc::err_t	guiUpdateHome				(::ghg::SGalaxyHellApp & app, ::llc::vpobj<::llc::SEventSystem> frameEvents) {
-	for(::llc::u2_t iPlayer = 0; iPlayer < app.TunerPlayerCount->ValueCurrent; ++iPlayer) {
+	for(::llc::u2_t iPlayer = 0; iPlayer < app.TunerPlayerCount.ValueCurrent; ++iPlayer) {
 		::ghg::SUIPlayer			& uiPlayer					= app.UIPlay.PlayerUI[iPlayer];
 		::llc::SDialog				& dialog					= uiPlayer.DialogHome;
 		::llc::SGUI					& gui						= *dialog.GUI;
@@ -693,7 +698,7 @@ static	::llc::err_t	guiUpdateHome				(::ghg::SGalaxyHellApp & app, ::llc::vpobj<
 		}
 	}
 
-	for(::llc::u2_t iPlayer = (::llc::u2_t)app.TunerPlayerCount->ValueCurrent; iPlayer < ghg::MAX_PLAYERS; ++iPlayer) {
+	for(::llc::u2_t iPlayer = (::llc::u2_t)app.TunerPlayerCount.ValueCurrent; iPlayer < ghg::MAX_PLAYERS; ++iPlayer) {
 		::ghg::SUIPlayer			& uiPlayer		= app.UIPlay.PlayerUI[iPlayer];
 		::llc::SDialog				& dialog		= uiPlayer.DialogHome;
 		::llc::SGUI					& gui			= *dialog.GUI;
@@ -735,6 +740,8 @@ static	::llc::err_t	guiUpdateHome				(::ghg::SGalaxyHellApp & app, ::llc::vpobj<
 	::llc::SDialog				& dialog					= app.DialogPerState[appState];
 	::llc::SGUI					& gui						= *dialog.GUI;
 	dialog.Update();
+	if(appState == ::ghg::APP_STATE_Home)
+		app.TunerPlayerCount.Update(gui, gui.Controls.EventQueue);
 	::llc::acid					controlsToProcess			= {};
 	::llc::controlHandle(gui.Controls, [&app, &gui, &game, &appState](::llc::cid_t idControl) {
 			idControl = idControl - 1;
