@@ -24,11 +24,8 @@ stct SSampleGeometry {
 	::llc::astsc_t<32>		ScaleText		= {};
 	::llc::astsc_t<96>		PerformanceText	= {};
 	::llc::s1_t				ClientTheme		= 0;
-	::llc::s1_t				Maximized		= -1;
-	::llc::rect2s1_t			RestoreArea		= {};
 	::llc::cid_t			DragControl		= ::llc::CID_INVALID;
 	::llc::n2s1_t			DragOrigin		= {};
-	::llc::rect2s1_t			DragArea		= {};
 	::llc::n2f3_t			DragScale		= {1, 1};
 	double					DragZoom		= 1;
 

@@ -88,7 +88,7 @@ usns llc;
 
 sttc llc::err_t				screenSwitch			(::dry::SApplication & app, ::dry::SCREEN oldScreen, ::dry::SCREEN newScreen, s2_t idControl) {
 	::llc::SGUI								& gui					= *app.Framework.GUI;
-	if_fail_e(::llc::guiSelect(*app.Framework.GUI, app.Screens.Menu.ControlIds[idControl]));
+	if_fail_e(::llc::controlSelect(gui.Controls, app.Screens.Menu.ControlIds[idControl]));
 	gui.Controls.SetHidden(app.Screens.Config.ControlIds[::dry::SCREEN_CONTROL_CONFIG_DIALOG], idControl != dry::SCREEN_CONTROL_MENU_CONFIG);
 	gui.Controls.SetHidden(app.Screens.Home.ControlIds[::dry::SCREEN_CONTROL_HOME_DIALOG], idControl != dry::SCREEN_CONTROL_MENU_HOME);
 	gui.Controls.SetHidden(app.Screens.Tactical.ControlIds[::dry::SCREEN_CONTROL_TACTICAL_DIALOG], newScreen != dry::SCREEN_TACTICAL);
@@ -215,7 +215,7 @@ sttc llc::err_t				handleGUI				(::dry::SApplication & app) {
 	::llc::SInput							& input					= *app.Framework.RootWindow.Input;
 	b8_t									running					= true;
 	::llc::acid							controlsToProcess		= {};
-	::llc::guiGetProcessableControls(gui, controlsToProcess);
+	::llc::controlActions(gui.Controls, controlsToProcess);
 	b8_t									executed				= false;
 	for(u2_t  iProcessable = 0, countControls = controlsToProcess.size(); iProcessable < countControls; ++iProcessable) {
 		cnst ::llc::cid_t					iControl				= controlsToProcess[iProcessable];
@@ -223,7 +223,7 @@ sttc llc::err_t				handleGUI				(::dry::SApplication & app) {
 			info_printf("Executed %u.", (u2_t )iControl);
 			for(u2_t  iScreenControl = 0; iScreenControl < app.Screens.HUD.ControlIds.size(); ++iScreenControl)
 				if(app.Screens.HUD.ControlIds[iScreenControl] == (s2_t)iControl) {
-					info_printf("HUD Control executed: %s", ::llc::get_value_label((::dry::SCREEN_CONTROL_HUD)iScreenControl).begin());
+					info_printf("HUD Control executed: %s", ::llc::get_value_name((::dry::SCREEN_CONTROL_HUD)iScreenControl).begin());
 					::stateSwitch (app, ::dry::SCREEN_HUD, iScreenControl);
 					executed				= true;
 					break;
@@ -233,7 +233,7 @@ sttc llc::err_t				handleGUI				(::dry::SApplication & app) {
 			if(app.Screens.ModalEnabled) { // Avoid processing other controls while modal is enabled.
 				for(u2_t  iScreenControl = 0; iScreenControl < app.Screens.Modal.ControlIds.size(); ++iScreenControl)
 					if(app.Screens.Modal.ControlIds[iScreenControl] == (s2_t)iControl) {
-						info_printf("Modal Control executed: %s", ::llc::get_value_label((::dry::SCREEN_CONTROL_MODAL)iScreenControl).begin());
+						info_printf("Modal Control executed: %s", ::llc::get_value_name((::dry::SCREEN_CONTROL_MODAL)iScreenControl).begin());
 						::stateSwitch (app, ::dry::SCREEN_MODAL, iScreenControl);
 						executed				= true;
 						break;
@@ -244,7 +244,7 @@ sttc llc::err_t				handleGUI				(::dry::SApplication & app) {
 			else {
 				for(u2_t  iScreenControl = 0; iScreenControl < app.Screens.Menu.ControlIds.size(); ++iScreenControl)
 					if(app.Screens.Menu.ControlIds[iScreenControl] == (s2_t)iControl) {
-						info_printf("Menu Control executed: %s", ::llc::get_value_label((::dry::SCREEN_CONTROL_MENU)iScreenControl).begin());
+						info_printf("Menu Control executed: %s", ::llc::get_value_name((::dry::SCREEN_CONTROL_MENU)iScreenControl).begin());
 						::stateSwitch (app, ::dry::SCREEN_MENU, iScreenControl);
 						executed				= true;
 						break;
@@ -253,7 +253,7 @@ sttc llc::err_t				handleGUI				(::dry::SApplication & app) {
 					break;
 				for(u2_t  iScreenControl = 0; iScreenControl < app.Screens.Home.ControlIds.size(); ++iScreenControl)
 					if(app.Screens.Home.ControlIds[iScreenControl] == (s2_t)iControl) {
-						info_printf("Home Control executed: %s", ::llc::get_value_label((::dry::SCREEN_CONTROL_HOME)iScreenControl).begin());
+						info_printf("Home Control executed: %s", ::llc::get_value_name((::dry::SCREEN_CONTROL_HOME)iScreenControl).begin());
 						::stateSwitch (app, ::dry::SCREEN_HOME, iScreenControl);
 						executed				= true;
 						break;
@@ -262,7 +262,7 @@ sttc llc::err_t				handleGUI				(::dry::SApplication & app) {
 					break;
 				for(u2_t iScreenControl = 0; iScreenControl < app.Screens.Tactical.ControlIds.size(); ++iScreenControl)
 					if(app.Screens.Tactical.ControlIds[iScreenControl] == (s2_t)iControl) {
-						info_printf("Tactical Control executed: %s", ::llc::get_value_label((::dry::SCREEN_CONTROL_TACTICAL)iScreenControl).begin());
+						info_printf("Tactical Control executed: %s", ::llc::get_value_name((::dry::SCREEN_CONTROL_TACTICAL)iScreenControl).begin());
 						::stateSwitch(app, ::dry::SCREEN_TACTICAL, iScreenControl);
 						executed = true;
 						break;

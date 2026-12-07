@@ -20,7 +20,7 @@ static	::llc::err_t			guiSetupCommon			(::llc::SGUI & gui) {
 	gui.ThemeDefault		= ::llc::ASCII_COLOR_DARKRED * 16 + 10;
 	gui.SelectedFont		= 7;
 
-	::llc::pobj<::llc::SGUIColors>	colors;
+	::llc::pobj<::llc::SControlColors>	colors;
 	colors.create(*gui.Colors);
 	gui.Colors				= colors;
 	return 0;
@@ -87,7 +87,7 @@ static	::llc::err_t			uiPlayerSetupHome		(::ghg::SUIPlayer & uiPlayer, ::llc::po
 	playerGUI.Controls.Placement[uiPlayer.InputBox.IdRoot].Area.Offset.x	= 240;
 
 	if_fail_fe(::llc::controlFontSet(playerGUI, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, 10));
-	if_fail_fe(::llc::controlTextSet(playerGUI, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, playerName));
+	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, playerName));
 	return 0;
 }
 
@@ -132,8 +132,8 @@ static	::llc::err_t	uiPlayerSetupPlay	(::ghg::SUIPlayer & uiPlayer, ::llc::pobj<
 	}
 
 	if_fail_fe(::llc::controlFontSet(playerGUI, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, 10));
-	if_fail_fe(::llc::controlTextSet(playerGUI, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, pilotName));
-	if_fail_fe(::llc::controlTextSet(playerGUI, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Score, ""));
+	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, pilotName));
+	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Score, ""));
 
 	for(::llc::u2_t iOrbiter = 0, countViewports = nShipParts; iOrbiter < countViewports; ++iOrbiter) {
 		int32_t						indexVP				= uiPlayer.ModuleViewports.push_back({});
@@ -141,7 +141,7 @@ static	::llc::err_t	uiPlayerSetupPlay	(::ghg::SUIPlayer & uiPlayer, ::llc::pobj<
 		::llc::controlCreate(playerGUI); // Weapon Load
 		::llc::controlCreate(playerGUI); // Weapon Type
 		for(::llc::u2_t iControl = 0; iControl < 3; ++iControl)
-			::llc::controlSetParent(playerGUI, ::llc::cid_t(uiPlayer.ModuleViewports[indexVP]->Viewport + iControl), playerDialog.Root); // Weapon Load
+			::llc::controlSetParent(playerGUI.Controls, ::llc::cid_t(uiPlayer.ModuleViewports[indexVP]->Viewport + iControl), playerDialog.Root); // Weapon Load
 
 		::ghg::SUIPlayShipPartViewport	& viewport		= *uiPlayer.ModuleViewports[indexVP];
 		viewport.RenderTargetOrbiter.resize(::MODULE_CAMERA_SIZE);
@@ -475,8 +475,8 @@ static	::llc::err_t	uiPlayerUpdateHome	(::ghg::SUIPlayer & uiPlayer, ::llc::u1_t
 	sprintfScore(uiPlayer.TextScore.Storage, shipScore, nitro);
 	::llc::SDialog				& playerDialog		= uiPlayer.DialogHome;
 	::llc::SGUI					& playerGUI			= *playerDialog.GUI;
-	if_fail_fe(::llc::controlTextSet(playerGUI, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Score, uiPlayer.TextScore.Storage));
-	if_fail_fe(::llc::controlTextSet(playerGUI, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, playerName));
+	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Score, uiPlayer.TextScore.Storage));
+	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, playerName));
 	{
 		::llc::SControlDraw			& controlDraw		= playerGUI.Controls.Draw[playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name];
 		controlDraw.ColorTheme		= int16_t(3 + iPlayer);
@@ -499,8 +499,8 @@ static	::llc::err_t	uiPlayerUpdatePlay	(::ghg::SUIPlayer & uiPlayer, ::llc::u2_t
 	const ::llc::SSpaceshipCore		& shipCore			= game.ShipState.SpaceshipManager.ShipCores[iPlayer];
 	sprintfScore(uiPlayer.TextScore.Storage, shipScore, shipCore.Nitro.Value);
 	const ::llc::rgbaf			shipColor			= (shipCore.Team ? ::llc::RED : ::llc::rgbaf(game.Pilots[iPlayer].Color));
-	if_fail_fe(::llc::controlTextSet(playerGUI, 1 + ::ghg::UI_PILOT_Name	, game.Pilots[iPlayer].Name));
-	if_fail_fe(::llc::controlTextSet(playerGUI, 1 + ::ghg::UI_PILOT_Score, uiPlayer.TextScore.Storage));
+	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, 1 + ::ghg::UI_PILOT_Name	, game.Pilots[iPlayer].Name));
+	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, 1 + ::ghg::UI_PILOT_Score, uiPlayer.TextScore.Storage));
 	{
 		::llc::SControlDraw			& controlDraw		= playerGUI.Controls.Draw[1 + ::ghg::UI_PILOT_Name];
 		controlDraw.ColorTheme	= int16_t(3 + iPlayer);
@@ -515,8 +515,8 @@ static	::llc::err_t	uiPlayerUpdatePlay	(::ghg::SUIPlayer & uiPlayer, ::llc::u2_t
 		const ::llc::SSpaceshipOrbiter	& orbiter		= game.ShipState.SpaceshipManager.Orbiters[game.ShipState.SpaceshipManager.ShipParts[iPlayer][iOrbiter]];
 		const ::llc::SWeapon			& weapon		= game.ShipState.WeaponManager.Weapons[orbiter.Weapon];
 
-		if_fail_fef(::llc::controlTextSet(playerGUI, viewport.Viewport + 1, ::llc::get_value_label(weapon.Shot.Type)), "%s", "");
-		if_fail_fef(::llc::controlTextSet(playerGUI, viewport.Viewport + 2, ::llc::get_value_label(weapon.Type)), "%s", "");
+		if_fail_fef(::llc::controlTextSet(playerGUI.Controls, viewport.Viewport + 1, ::llc::get_value_name(weapon.Shot.Type)), "%s", "");
+		if_fail_fef(::llc::controlTextSet(playerGUI.Controls, viewport.Viewport + 2, ::llc::get_value_name(weapon.Type)), "%s", "");
 
 		const float					healthRatio		= (float)::llc::clamped(orbiter.Health.Weight(), 0.0, 1.0);
 		const float					ratioOverheat	= (orbiter.Health.Value > 0) ? (float)weapon.Trigger.Overheat.WeightClamp() : 0;
@@ -610,9 +610,9 @@ static	::llc::err_t	guiUpdatePlay		(::ghg::SGalaxyHellApp & app) {
 	sprintf_s(app.UIPlay.TextLevel.Storage, "Level: %i", game.PlayState.GlobalState.Stage);
 	sprintfTime("Total Time: "	, app.UIPlay.TextTimeReal	.Storage, game.PlayState.GlobalState.UserTime.Played);
 	sprintfTime("Stage Time: "	, app.UIPlay.TextTimeStage	.Storage, game.PlayState.TimeRealStage);
-	::llc::controlTextSet(gui, 1 + ::ghg::UI_PLAY_Level		, ::llc::vcst_t{app.UIPlay.TextLevel		.Storage});
-	::llc::controlTextSet(gui, 1 + ::ghg::UI_PLAY_TimeStage , ::llc::vcst_t{app.UIPlay.TextTimeStage	.Storage});
-	::llc::controlTextSet(gui, 1 + ::ghg::UI_PLAY_TimeReal	, ::llc::vcst_t{app.UIPlay.TextTimeReal	.Storage});
+	::llc::controlTextSet(gui.Controls, 1 + ::ghg::UI_PLAY_Level		, ::llc::vcst_t{app.UIPlay.TextLevel		.Storage});
+	::llc::controlTextSet(gui.Controls, 1 + ::ghg::UI_PLAY_TimeStage , ::llc::vcst_t{app.UIPlay.TextTimeStage	.Storage});
+	::llc::controlTextSet(gui.Controls, 1 + ::ghg::UI_PLAY_TimeReal	, ::llc::vcst_t{app.UIPlay.TextTimeReal	.Storage});
 
 	if(0 == game.ShipState.SpaceshipManager.ShipCores.size())
 		return 0;
@@ -667,7 +667,7 @@ static	::llc::err_t	guiUpdateHome				(::ghg::SGalaxyHellApp & app, ::llc::vpobj<
 		);
 
 		::llc::acid					controlsToProcess			= {};
-		::llc::guiGetProcessableControls(gui, controlsToProcess);
+		::llc::controlActions(gui.Controls, controlsToProcess);
 		if(int32_t result = uiPlayer.InputBox.Update(gui, uiPlayer.InputBox.VirtualKeyboard, frameEvents, controlsToProcess)) {
 			if(result == INT_MAX) {
 				::llc::vcst_t					trimmed						= {uiPlayer.InputBox.Text.begin(), ::llc::min(uiPlayer.InputBox.Text.size(), 16U)};
@@ -681,7 +681,7 @@ static	::llc::err_t	guiUpdateHome				(::ghg::SGalaxyHellApp & app, ::llc::vpobj<
 			}
 		}
 		else {
-			::llc::guiProcessControls(gui, controlsToProcess, [&](::llc::u2_t iControl) {
+			::llc::controlHandle(gui.Controls, controlsToProcess, [&](::llc::u2_t iControl) {
 				::llc::u2_t					offsetControl				= dialog.Root + 1;
 				switch(iControl - (offsetControl)) {
 				case ::ghg::UI_PROFILE_Name:
@@ -736,7 +736,7 @@ static	::llc::err_t	guiUpdateHome				(::ghg::SGalaxyHellApp & app, ::llc::vpobj<
 	::llc::SGUI					& gui						= *dialog.GUI;
 	dialog.Update();
 	::llc::acid					controlsToProcess			= {};
-	::llc::guiProcessControls(gui, [&app, &gui, &game, &appState](::llc::cid_t idControl) {
+	::llc::controlHandle(gui.Controls, [&app, &gui, &game, &appState](::llc::cid_t idControl) {
 			idControl = idControl - 1;
 			info_printf("Executed %u.", idControl);
 			switch(appState) {

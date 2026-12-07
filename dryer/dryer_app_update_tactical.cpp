@@ -70,16 +70,16 @@ static ::llc::err_t tacticalDetails(::dry::TACTICAL_SECTION section, ::llc::vcsc
 	::llc::SGUI & gui = *app.Framework.GUI;
 	::dry::SScreenTactical & screen = app.Screens.Tactical;
 	const ::dry::STacticalMenuItem<::dry::TACTICAL_SECTION> & selected = ::tacticalMenuItems[(u2_t)screen.SectionSelected];
-	{ if_fail_fef(::llc::controlTextSet(gui, screen.ControlIds[::dry::SCREEN_CONTROL_TACTICAL_DETAIL_TITLE], selected.Text), "%s", "Failed to set tactical detail title."); }
+	{ if_fail_fef(::llc::controlTextSet(gui.Controls, screen.ControlIds[::dry::SCREEN_CONTROL_TACTICAL_DETAIL_TITLE], selected.Text), "%s", "Failed to set tactical detail title."); }
 	::llc::vcsc_t detailLines[5] = {};
 	::tacticalDetails(screen.SectionSelected, detailLines);
 	for(u2_t iLine = 0; iLine < ::llc::size(detailLines); ++iLine)
-		{ if_fail_fef(::llc::controlTextSet(gui, screen.ControlIds[::dry::SCREEN_CONTROL_TACTICAL_DETAIL_LINE_0 + iLine], detailLines[iLine]), "line: %u", iLine); }
+		{ if_fail_fef(::llc::controlTextSet(gui.Controls, screen.ControlIds[::dry::SCREEN_CONTROL_TACTICAL_DETAIL_LINE_0 + iLine], detailLines[iLine]), "line: %u", iLine); }
 
 	const s2_t productionLength = snprintf(screen.ProductionText.begin(), screen.ProductionText.size(), "%i%%", screen.ProductionBudget);
 	const s2_t researchLength = snprintf(screen.ResearchText.begin(), screen.ResearchText.size(), "%i%%", screen.ResearchBudget);
-	{ if_fail_fef(::llc::controlTextSet(gui, screen.ControlIds[::dry::SCREEN_CONTROL_TACTICAL_PRODUCTION_VALUE], {screen.ProductionText.begin(), (u2_t)productionLength}), "%s", "Failed to set production allocation."); }
-	{ if_fail_fef(::llc::controlTextSet(gui, screen.ControlIds[::dry::SCREEN_CONTROL_TACTICAL_RESEARCH_VALUE], {screen.ResearchText.begin(), (u2_t)researchLength}), "%s", "Failed to set research allocation."); }
+	{ if_fail_fef(::llc::controlTextSet(gui.Controls, screen.ControlIds[::dry::SCREEN_CONTROL_TACTICAL_PRODUCTION_VALUE], {screen.ProductionText.begin(), (u2_t)productionLength}), "%s", "Failed to set production allocation."); }
+	{ if_fail_fef(::llc::controlTextSet(gui.Controls, screen.ControlIds[::dry::SCREEN_CONTROL_TACTICAL_RESEARCH_VALUE], {screen.ResearchText.begin(), (u2_t)researchLength}), "%s", "Failed to set research allocation."); }
 	app.Framework.RootWindow.Repaint = true;
 	return 0;
 }

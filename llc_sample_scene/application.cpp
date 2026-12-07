@@ -33,7 +33,7 @@ LLC_DEFINE_APPLICATION_ENTRY_POINT(::gme::SApplication, "Pablo - Tinkercad house
 		controlText.Align							= ::llc::ALIGN_CENTER;
 		::llc::SControlConstraints						& controlConstraints				= gui.Controls.Constraints[app.IdExit];
 		controlConstraints.AttachSizeToControl		= {app.IdExit, -1};
-		::llc::controlSetParent(gui, app.IdExit, -1);
+		::llc::controlSetParent(gui.Controls, app.IdExit, -1);
 	}
 
 	// Set up main camera
@@ -77,7 +77,7 @@ LLC_DEFINE_APPLICATION_ENTRY_POINT(::gme::SApplication, "Pablo - Tinkercad house
 
 	::llc::SGUI					& gui			= *framework.GUI;
 	::llc::acid					toProcess		= {};
-	if(1 == ::llc::guiProcessControls(gui, [&app](::llc::cid_t iControl) { return one_if(iControl == app.IdExit); }))
+	if(1 == ::llc::controlHandle(gui.Controls, [&app](::llc::cid_t iControl) { return one_if(iControl == app.IdExit); }))
 		return 1;
 
 	app.Scene.Renderer.Cameras[0].Position.RotateY(app.Framework.FrameInfo.Seconds.LastFrame);
