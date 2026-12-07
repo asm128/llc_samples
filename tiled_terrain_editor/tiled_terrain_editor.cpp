@@ -133,7 +133,7 @@ sttc ::llc::err_t textureLoad(::llc::vcst_t gndPath, cnst ::llc::SROGND & gnd, :
 	});
 }
 
-sttc ::llc::err_t terrainEngineBuild(cnst ::llc::SModelGND & model, cnst ::llc::view<cnst ::llc::img8bgra> textures, ::llc::pobj<::gme::SEntityManager> & output) {
+sttc ::llc::err_t terrainEngineBuild(cnst ::llc::SModelGeometryGND & model, cnst ::llc::view<cnst ::llc::img8bgra> textures, ::llc::pobj<::gme::SEntityManager> & output) {
 	::llc::pobj<::gme::SEntityManager> entities = {};
 	if_null_fe(entities.create());
 	if_fail_fe(::llc::rasterFontDefaults(entities->Scene->Graphics->Fonts));
@@ -165,7 +165,7 @@ sttc ::llc::err_t terrainEngineBuild(cnst ::llc::SModelGND & model, cnst ::llc::
 	rtrn 0;
 }
 
-sttc ::llc::err_t terrainModelBuild(cnst ::llc::SROGND & gnd, cnst ::llc::view<cnst ::llc::img8bgra> textures, ::llc::SModelGND & model, ::llc::pobj<::gme::SEntityManager> & entities) {
+sttc ::llc::err_t terrainModelBuild(cnst ::llc::SROGND & gnd, cnst ::llc::view<cnst ::llc::img8bgra> textures, ::llc::SModelGeometryGND & model, ::llc::pobj<::gme::SEntityManager> & entities) {
 	if_fail_fe(::llc::gndGenerateModel(gnd, model));
 	rtrn ::terrainEngineBuild(model, textures, entities);
 }
@@ -182,7 +182,7 @@ sttc ::llc::err_t gndLoad(::gme::SApplication & app, ::llc::vcst_t requestedPath
 	::llc::aobj<::llc::img8bgra> textures = {};
 	::llc::u2_t textureCount = 0;
 	if_fail_fe(::textureLoad(path, gnd, textures, textureCount));
-	::llc::SModelGND model = {};
+	::llc::SModelGeometryGND model = {};
 	::llc::pobj<::gme::SEntityManager> entities = {};
 	if_fail_fe(::terrainModelBuild(gnd, textures, model, entities));
 #if defined(LLC_WINDOWS)
@@ -220,7 +220,7 @@ sttc ::llc::err_t heightChange(::gme::SApplication & app, ::llc::f2_t delta) {
 		rtrn ::consoleWrite(app, "Load a GND before editing.");
 	::llc::SROGND updated = scene.GND;
 	updated.Tiles[editor.SelectedTile].Height[editor.SelectedCorner] += delta;
-	::llc::SModelGND model = {};
+	::llc::SModelGeometryGND model = {};
 	::llc::pobj<::gme::SEntityManager> entities = {};
 	if_fail_fe(::terrainModelBuild(updated, scene.Textures, model, entities));
 #if defined(LLC_WINDOWS)

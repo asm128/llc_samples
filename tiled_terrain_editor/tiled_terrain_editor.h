@@ -6,7 +6,7 @@
 #include "llc_framework.h"
 #include "llc_gui_composite.h"
 #include "llc_gui_inputbox.h"
-#include "llc_ro_gnd.h"
+#include "llc_gnd_geometry.h"
 #include "llc_server_app.h"
 
 #include <mutex>
@@ -29,7 +29,7 @@ namespace gme {
 	struct SScene {
 		::llc::pobj<::gme::SEntityManager>	EntityManager	= {};
 		::llc::SROGND				GND			= {};
-		::llc::SModelGND			GNDModel		= {};
+		::llc::SModelGeometryGND	GNDModel		= {};
 		::llc::aobj<::llc::img8bgra>	Textures		= {};
 		::llc::SCameraPoints			Camera			= {{15, 24, -12}, {15, 0, 15}};
 		::llc::minmaxf2_t			NearFar			= {.01f, 1000.f};
