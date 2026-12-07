@@ -1588,7 +1588,6 @@ sttc ::llc::err_t fileIndexSearchSharded(SFileSearchWork & work) {
 		if_fail_fe(::llc::guiCreateControlList(app.GUI, ::llc::DIRECTION_DOWN, {labels, ::llc::size(labels)}, target, row, ::llc::ALIGN_CENTER_LEFT, app.ConsoleControls));
 		if_fail_fe(app.ConsoleControls.for_each([&app](cnst ::llc::cid_t & id) -> ::llc::err_t { app.GUI.Controls.Text[id].FontSelected = 7; rtrn 0; }));
 		if_fail_fe(::llc::inputBoxCreate(app.ConsoleInput, app.GUI, target));
-		if_fail_fe(app.GUI.Controls.Draw.for_each([](::llc::SControlDraw & draw) -> ::llc::err_t { draw.UseNewPalettes = true; rtrn 0; }));
 		app.ConsoleInput.MaxLength = 4096;
 		app.ConsoleInput.Edit(app.GUI, true);
 		app.GUI.Controls.SetHidden(app.ConsoleInput.VirtualKeyboard.IdRoot, true);
