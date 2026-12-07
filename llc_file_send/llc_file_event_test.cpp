@@ -2,37 +2,39 @@
 #include "llc_server_app.h"
 #include "llc_chrono.h"
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 int main(int argc, char ** argv) {
-	if(argc == 2 && !strcmp(argv[1], "-listen")) {
+	if(argc >= 2 && argc <= 3 && !strcmp(argv[1], "-listen")) {
 		if(::llc::tcpipInitialize())
 			return 10;
 		::llc::SServer server;
 		if(::llc::serverStart(server.SocketServer, 9865, 0))
 			return 11;
-		bool received = false;
+		cnst int expectedPackets = argc == 3 ? atoi(argv[2]) : 1;
+		int receivedPackets = 0;
 		unsigned wait = 0;
-		while(wait++ < 500 && !received) {
+		while(wait++ < 3000 && receivedPackets < expectedPackets) {
 			server.QueueReceived.clear();
-			if(::llc::serverPayloadCollect(server.SocketServer, server.QueueReceived))
+			if(::llc::failed(::llc::serverPayloadCollect(server.SocketServer, server.QueueReceived)))
 				return 12;
-			if(server.QueueReceived.for_each([&received](::llc::TPacketQueue & messages) {
-				return messages.for_each([&received](cnst ::llc::pobj<::llc::SMessage> & message) {
+			if(::llc::failed(server.QueueReceived.for_each([&receivedPackets](::llc::TPacketQueue & messages) {
+				return messages.for_each([&receivedPackets](cnst ::llc::pobj<::llc::SMessage> & message) {
 					::llc::SEvent<::llc::FILE_EVENT> event;
 					::llc::vcu0_t input = message->Payload;
 					if_fail_fe(event.Load(input));
 					if_fail_fe(::llc::fileEventApply(event));
-					received = true;
+					++receivedPackets;
 					return 0;
 				});
-			}))
+			})))
 				return 13;
 			::llc::sleep(10);
 		}
 		::llc::serverStop(server.SocketServer);
 		::llc::tcpipShutdown();
-		return received ? 0 : 14;
+		return receivedPackets == expectedPackets ? 0 : 14;
 	}
 	cnst ::llc::u0_t first[] = {'A', 'B', 'C', 'D'};
 	cnst ::llc::u0_t second[] = {'X', 'Y'};
