@@ -382,7 +382,7 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
 	if_fail_fe(target.fill(::llc::SColorBGRA{16, 14, 12}));
 	for(::llc::u0_t iViewport = 0; iViewport < SAMPLE_GUI_COMPONENTS_COUNT - 1; ++iViewport) {
 		cnst ::llc::cid_t idClient = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-		cnst ::llc::n2u2_t imageSize = app.GUI.Controls.Area[idClient].Client.Global.Size.u2();
+		cnst ::llc::n2u2_t imageSize = app.GUI.Controls.Placement[idClient].Area.Size.u2();
 		if(clientImages[iViewport].metrics() != imageSize)
 			if_fail_fe(clientImages[iViewport].resize(imageSize));
 		::sampleGUIComponentsImageUpdate(clientImages[iViewport], iViewport, frameIndex);
