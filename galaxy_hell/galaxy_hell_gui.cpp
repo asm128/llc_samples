@@ -154,9 +154,9 @@ static	::llc::err_t	uiPlayerSetupPlay	(::ghg::SUIPlayer & uiPlayer, ::llc::pobj<
 			::llc::SControlImage	& imageOrbiter		= playerGUI.Controls.Images[viewport.Viewport + 0];
 			::llc::SControlImage	& imageWeaponType	= playerGUI.Controls.Images[viewport.Viewport + 2];
 			::llc::SControlImage	& imageWeaponLoad	= playerGUI.Controls.Images[viewport.Viewport + 1];
-			imageOrbiter	.Image	= viewport.RenderTargetOrbiter.Color.View;
-			imageWeaponType	.Image	= viewport.RenderTargetWeaponLoad.Color.View;
-			imageWeaponLoad	.Image	= viewport.RenderTargetWeaponType.Color.View;
+			playerGUI.Controls.Views[viewport.Viewport + 0] = viewport.RenderTargetOrbiter.Color.View;
+			playerGUI.Controls.Views[viewport.Viewport + 2] = viewport.RenderTargetWeaponLoad.Color.View;
+			playerGUI.Controls.Views[viewport.Viewport + 1] = viewport.RenderTargetWeaponType.Color.View;
 			imageOrbiter.ImageAlign	= imageWeaponType.ImageAlign = imageWeaponLoad.ImageAlign	= ::llc::ALIGN_CENTER;
 		}
 
