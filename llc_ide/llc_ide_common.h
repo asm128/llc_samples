@@ -1,46 +1,18 @@
 #include "llc_gui.h"
-#include "llc_path.h"
 #include "llc_range.h"
-#include "llc_virtual_keyboard.h"
+#include "llc_gui_widgets.h"
 
 #ifndef LLC_IDE_COMMON_H_23627
 #define LLC_IDE_COMMON_H_23627
 
 usns llc;
 
-stct SFileScroll {
-	cid_t				IdRoot				= -1;
-	cid_t				IdDecrease			= -1;
-	cid_t				IdIncrease			= -1;
-	cid_t				IdThumb				= -1;
-	minmax<s3_t>		Limits				= {};
-	s3_t				Value				= 0;
-};
-
-stct SFileViewport {
-	cid_t				IdRoot				= -1;
-	cid_t				IdTitle			= -1;
-	cid_t				IdClient			= -1;
-	cid_t				IdClose			= -1;
-	cid_t				IdMinimize			= -1;
-	cid_t				IdResize			= -1;
-	SFileScroll			ScrollX				= {};
-	SFileScroll			ScrollY				= {};
-};
-
 stct SFileControlList {
 	cid_t				IdRoot				= -1;
 	acid				IdControls			= {};
 };
 
-stct SPathList {
-	SFileViewport		Viewport			= {};
-	SFileControlList	Files				= {};
-	SPathTree			PathContents		= {};
-};
-
 stct SFileEditor {
-	SFileViewport		Viewport			= {};
 	SFileControlList	Lines				= {};
 	string				FilePath			= {};
 	string				FileText			= {};

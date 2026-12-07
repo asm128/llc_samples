@@ -5,8 +5,8 @@
 #endif
 #include "llc_framework.h"
 #include "llc_gui_composite.h"
-#include "llc_gui_inputbox.h"
-#include "llc_ro_gnd.h"
+#include "llc_gui_widgets.h"
+#include "llc_gnd_geometry.h"
 #include "llc_server_app.h"
 
 #include <mutex>
@@ -29,7 +29,7 @@ namespace gme {
 	struct SScene {
 		::llc::pobj<::gme::SEntityManager>	EntityManager	= {};
 		::llc::SROGND				GND			= {};
-		::llc::SModelGND			GNDModel		= {};
+		::llc::SModelGeometryGND	GNDModel		= {};
 		::llc::aobj<::llc::img8bgra>	Textures		= {};
 		::llc::SCameraPoints			Camera			= {{15, 24, -12}, {15, 0, 15}};
 		::llc::minmaxf2_t			NearFar			= {.01f, 1000.f};
@@ -61,8 +61,7 @@ namespace gme {
 		::llc::cid_t			Desktop			= ::llc::CID_INVALID;
 		::llc::cid_t			Help				= ::llc::CID_INVALID;
 		::llc::cid_t			SelectionStatus		= ::llc::CID_INVALID;
-		::llc::astatic<::llc::SViewport, GND_EDITOR_VIEWPORT_COUNT>
-						Viewports			= {};
+		::llc::astcid<GND_EDITOR_VIEWPORT_COUNT> Viewports = {{::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID}};
 		::llc::astatic<::llc::astcid<::llc::GUI_VIEWPORT_ACTION_COUNT>, GND_EDITOR_VIEWPORT_COUNT>
 						ViewportActions		= {};
 		::llc::acid			EditorControls		= {};

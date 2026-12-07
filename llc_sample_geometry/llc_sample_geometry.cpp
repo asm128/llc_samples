@@ -20,11 +20,11 @@ sttc ::llc::err_t sampleGeometryLayout(SSampleGeometry & app) {
 	cnst ::llc::n2f3_t scale = app.GUI.Zoom.DPI * app.GUI.Zoom.ZoomLevel;
 	cnst ::llc::n2s1_t cell = {(::llc::s1_t)::llc::max(180., (app.Window.Size.x / scale.x - 40) / 4), (::llc::s1_t)::llc::max(140., (app.Window.Size.y / scale.y - 140) / 2)};
 	for(::llc::u0_t i = 0; i < SAMPLE_GEOMETRY_COUNT; ++i) {
-		::llc::SViewport & viewport = app.Viewports[i];
-		app.GUI.Controls.SetHidden(viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET], false);
-		app.GUI.Controls.SetHidden(viewport.IdControl, false);
-		app.GUI.Controls.Placement[viewport.IdControl].Area = {{(::llc::s1_t)(20 + i % 4 * cell.x), (::llc::s1_t)(76 + i / 4 * cell.y)}, cell - ::llc::n2s1_t{16, 16}};
-		if_fail_fe(::llc::controlMetricsInvalidate(app.GUI.Controls, viewport.IdControl));
+		::llc::cid_t & viewport = app.Viewports[i];
+		app.GUI.Controls.SetHidden(::llc::viewportControl(app.GUI, viewport, ::llc::VIEWPORT_CONTROL_TARGET), false);
+		app.GUI.Controls.SetHidden(viewport, false);
+		app.GUI.Controls.Placement[viewport].Area = {{(::llc::s1_t)(20 + i % 4 * cell.x), (::llc::s1_t)(76 + i / 4 * cell.y)}, cell - ::llc::n2s1_t{16, 16}};
+		if_fail_fe(::llc::controlMetricsInvalidate(app.GUI.Controls, viewport));
 	}
 	rtrn 0;
 }
@@ -67,15 +67,13 @@ sttc ::llc::err_t sampleGeometryGUISetup(SSampleGeometry & app) {
 	stxp ::llc::vcst_t titles[SAMPLE_GEOMETRY_COUNT] = {"BOX", "SPHERE", "DISC", "CYLINDER", "GRID", "RING FLAT", "TUBE", "HELIX"};
 	stxp ::llc::s1_t themes[] = {::llc::ASCII_COLOR_CYAN * 16 + 9, ::llc::ASCII_COLOR_YELLOW * 16 + 9, ::llc::ASCII_COLOR_LIGHTGREY * 16 + 9};
 	for(::llc::u0_t i = 0; i < SAMPLE_GEOMETRY_COUNT; ++i) {
-		::llc::SViewport & viewport = app.Viewports[i];
-		if_fail_fe(::llc::viewportInitialize(gui, viewport));
-		if_fail_fe(::llc::controlSetParent(gui.Controls, viewport.IdControl, app.Desktop));
-		gui.Controls.Placement[viewport.IdControl].Border = {3, 3, 3, 3};
-		gui.Controls.Draw[viewport.IdControl].ColorTheme = themes[i % 3];
-		for(cnst ::llc::cid_t id : viewport.IdControls)
-			gui.Controls.Draw[id].ColorTheme = themes[i % 3];
-		if_fail_fe(::llc::controlTextSet(gui.Controls, viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE], titles[i]));
-		cnst ::llc::cid_t client = viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+		::llc::cid_t & viewport = app.Viewports[i];
+		if_fail_fe(viewport = ::llc::viewportCreate(gui, app.Desktop));
+		gui.Controls.Placement[viewport].Border = {3, 3, 3, 3};
+		gui.Controls.Draw[viewport].ColorTheme = themes[i % 3];
+		if_fail_fe(gui.Controls.Children[viewport].for_each([&](cnst ::llc::cid_t & id) { gui.Controls.Draw[id].ColorTheme = themes[i % 3]; rtrn 0; }));
+		if_fail_fe(::llc::controlTextSet(gui.Controls, ::llc::viewportControl(app.GUI, viewport, ::llc::VIEWPORT_CONTROL_TITLE), titles[i]));
+		cnst ::llc::cid_t client = ::llc::viewportControl(app.GUI, viewport, ::llc::VIEWPORT_CONTROL_TARGET);
 		gui.Controls.Draw[client].ColorTheme = app.ClientTheme;
 		gui.Controls.Draw[client].NoBorder = true;
 		gui.Controls.Images[client].ImageAlign = ::llc::ALIGN_CENTER;
@@ -140,11 +138,11 @@ sttc ::llc::err_t sampleGeometryGUIUpdate(SSampleGeometry & app, double secondsL
 		if_fail_fe(::sampleGeometryScaleSet(app, zoom));
 
 	for(::llc::u0_t i = 0; i < SAMPLE_GEOMETRY_COUNT; ++i) {
-		::llc::SViewport & viewport = app.Viewports[i];
-		if(::llc::controlHidden(gui.Controls, viewport.IdControl))
+		::llc::cid_t & viewport = app.Viewports[i];
+		if(::llc::controlHidden(gui.Controls, viewport))
 			continue;
-		if(gui.Controls.IsAction(viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE]))
-			gui.Controls.SetHidden(viewport.IdControl, true);
+		if(gui.Controls.IsAction(::llc::viewportControl(app.GUI, viewport, ::llc::VIEWPORT_CONTROL_CLOSE)))
+			gui.Controls.SetHidden(viewport, true);
 	}
 	if(secondsLastFrame > 0) {
 		cnst ::llc::err_t length = ::llc::sprintf_s(app.PerformanceText.Storage, "FPS %.1f | FRAME %.2f ms", 1 / secondsLastFrame, secondsLastFrame * 1000);
@@ -201,7 +199,7 @@ sttc ::llc::err_t sampleGeometryGUIUpdate(SSampleGeometry & app, double secondsL
 	if_fail_fe(target.Color.View.fill(SAMPLE_CLEAR_COLOR));
 	::llc::SEngineScene & scene = *app.Engine.Scene;
 	for(::llc::u0_t i = 0; i < SAMPLE_GEOMETRY_COUNT; ++i) {
-		cnst ::llc::cid_t client = app.Viewports[i].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+		cnst ::llc::cid_t client = ::llc::viewportControl(app.GUI, app.Viewports[i], ::llc::VIEWPORT_CONTROL_TARGET);
 		if(::llc::controlHidden(gui.Controls, client))
 			continue;
 		cnst ::llc::n2s1_t size = gui.Controls.Area[client].Client.Global.Size;
@@ -342,9 +340,9 @@ sttc ::llc::err_t sampleGeometryDrawD3D(SApplication & app) {
 	context->ClearRenderTargetView(target, &clear.r);
 	for(cnst ::llc::cid_t root : gui.Controls.Children[sample.Desktop])
 	for(::llc::u0_t i = 0; i < SAMPLE_GEOMETRY_COUNT; ++i) {
-		if(sample.Viewports[i].IdControl != root)
+		if(sample.Viewports[i] != root)
 			continue;
-		cnst ::llc::cid_t client = sample.Viewports[i].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+		cnst ::llc::cid_t client = ::llc::viewportControl(gui, sample.Viewports[i], ::llc::VIEWPORT_CONTROL_TARGET);
 		gui.Controls.Views[client] = {};
 		if(::llc::controlHidden(gui.Controls, client))
 			continue;
