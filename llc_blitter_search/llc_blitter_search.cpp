@@ -59,19 +59,8 @@ stct SGramRoute {
 	::llc::au1_t FilesTwo = {}, FilesThree = {}, FilesFour = {};
 };
 
-stxp ::llc::u0_t SAMPLE_GUI_THEME_COUNT = 3;
 
-sttc void sampleGUIControlThemeApply(::llc::SGUI & gui, ::llc::cid_t idControl, ::llc::u0_t theme) nxpt {
-	if(::llc::controlInvalid(gui.Controls, idControl))
-		rtrn;
-	::llc::SControlDraw & draw = gui.Controls.Draw[idControl];
-	draw.UseNewPalettes = true;
-	::llc::view<::llc::s1_t> palettes = draw.Palettes;
-	(void)palettes.enumerate([theme](::llc::u2_t iState, ::llc::s1_t & palette) -> ::llc::err_t {
-		palette = (::llc::s1_t)((theme % SAMPLE_GUI_THEME_COUNT) * ::llc::GUI_CONTROL_PALETTE_COUNT + iState);
-		rtrn 0;
-	});
-}
+
 
 sttc ::llc::err_t sampleGUIViewportCreate(SSampleGUIViewport & app, ::llc::u0_t iViewport, ::llc::vcst_t title, cnst ::llc::rect2s1_t & area) {
 	if_true_fe(iViewport >= app.Viewports.size());
@@ -86,8 +75,8 @@ sttc ::llc::err_t sampleGUIViewportCreate(SSampleGUIViewport & app, ::llc::u0_t 
 	app.GUI.Controls.Text[idTitle].FontSelected = 7;
 	app.GUI.Controls.Placement[idTitle].Border = {2, 2, 2, 2};
 	app.GUI.Controls.Placement[idClient].Border = {1, 1, 1, 1};
-	::sampleGUIControlThemeApply(app.GUI, viewport, iViewport);
-	if_fail_fe(app.GUI.Controls.Children[viewport].for_each([&](cnst ::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(app.GUI, idControl, iViewport); rtrn 0; }));
+	::llc::controlColorsSampleApply(app.GUI.Controls, viewport, iViewport);
+	if_fail_fe(app.GUI.Controls.Children[viewport].for_each([&](cnst ::llc::cid_t & idControl) { ::llc::controlColorsSampleApply(app.GUI.Controls, idControl, iViewport); rtrn 0; }));
 	rtrn ::llc::controlMetricsInvalidate(app.GUI.Controls, viewport);
 }
 
@@ -111,7 +100,7 @@ sttc ::llc::err_t desktopListCreate(SSampleGUIViewport & app, ::llc::u0_t iViewp
 	if_fail_fe(::llc::guiCreateControlList(app.GUI, ::llc::DIRECTION_DOWN, {labels, DESKTOP_VISIBLE_ROWS}, parent, row, ::llc::ALIGN_CENTER_LEFT, controls));
 	rtrn controls.for_each([&app, iViewport](cnst ::llc::cid_t & id) -> ::llc::err_t {
 		app.GUI.Controls.Text[id].FontSelected = 7;
-		::sampleGUIControlThemeApply(app.GUI, id, iViewport);
+		::llc::controlColorsSampleApply(app.GUI.Controls, id, iViewport);
 		rtrn 0;
 	});
 }
@@ -176,7 +165,7 @@ sttc ::llc::err_t inventoryListCreate(SSampleGUIViewport & app, ::llc::u0_t iVie
 	if_fail_fe(::llc::guiCreateControlList(app.GUI, ::llc::DIRECTION_DOWN, {labels, ::llc::size(labels)}, parent, row, ::llc::ALIGN_CENTER_LEFT, controls));
 	rtrn controls.for_each([&app, iViewport](cnst ::llc::cid_t & id) -> ::llc::err_t {
 		app.GUI.Controls.Text[id].FontSelected = 7;
-		::sampleGUIControlThemeApply(app.GUI, id, iViewport);
+		::llc::controlColorsSampleApply(app.GUI.Controls, id, iViewport);
 		rtrn 0;
 	});
 }
@@ -449,7 +438,7 @@ sttc ::llc::err_t desktopFolderRowsRefresh(SSampleGUIViewport & app) {
 		::llc::vcst_t label = 0 == i ? ::llc::vcst_t{".."} : app.FolderEntries->Name[entry];
 		if_fail_fe(label.slice(label, 0, ::llc::min(label.size(), ::llc::guiViewportTextColumns(app.GUI, id))));
 		app.GUI.Controls.Text[id].Text = label;
-		::sampleGUIControlThemeApply(app.GUI, id, 0 == i ? 2 : app.FolderEntries->Info[entry].Folder ? 1 : 0);
+		::llc::controlColorsSampleApply(app.GUI.Controls, id, 0 == i ? 2 : app.FolderEntries->Info[entry].Folder ? 1 : 0);
 		app.GUI.Controls.SetSelected(id, i && entry == app.SelectedFileEntry);
 		rtrn 0;
 	});
@@ -1515,7 +1504,7 @@ sttc ::llc::err_t fileIndexSearchSharded(SFileSearchWork & work) {
 	app.GUI.Controls.Draw[app.Desktop].NoBorder = true;
 	app.GUI.Controls.Draw[app.Desktop].NoClient = true;
 	app.GUI.Controls.Constraints[app.Desktop].AttachSizeToControl = {app.Desktop, app.Desktop};
-	::sampleGUIControlThemeApply(app.GUI, app.Desktop, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Desktop, 2);
 	app.Help = ::llc::controlCreateChild(app.GUI, app.Desktop);
 	if_true_fe(app.Help < 0);
 	app.GUI.Controls.Placement[app.Help].Area = {{18, 18}, {465, 42}};
@@ -1524,7 +1513,7 @@ sttc ::llc::err_t fileIndexSearchSharded(SFileSearchWork & work) {
 	app.GUI.Controls.Text[app.Help].Text = "BLITTER SEARCH | SELECT FILE, THEN O TO OPEN";
 	app.GUI.Controls.Text[app.Help].Align = ::llc::ALIGN_CENTER_LEFT;
 	app.GUI.Controls.Text[app.Help].FontSelected = 7;
-	::sampleGUIControlThemeApply(app.GUI, app.Help, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Help, 2);
 	if_fail_fe(::llc::inputBoxCreate(app.SearchInput, app.GUI, app.Desktop));
 	app.SearchInput.MaxLength = 512;
 	app.SearchInput.Edit(app.GUI, true);
@@ -1533,19 +1522,19 @@ sttc ::llc::err_t fileIndexSearchSharded(SFileSearchWork & work) {
 	app.GUI.Controls.Placement[app.SearchInput.IdText].Area.Size = {555, 35};
 	app.GUI.Controls.Text[app.SearchInput.IdText].Align = ::llc::ALIGN_CENTER_LEFT;
 	app.GUI.Controls.Text[app.SearchInput.IdText].FontSelected = 7;
-	::sampleGUIControlThemeApply(app.GUI, app.SearchInput.IdText, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.SearchInput.IdText, 2);
 	app.SearchTiming = ::llc::controlCreateChild(app.GUI, app.Desktop);
 	if_true_fe(app.SearchTiming < 0);
 	app.GUI.Controls.Placement[app.SearchTiming].Area = {{535, 65}, {565, 22}};
 	app.GUI.Controls.Text[app.SearchTiming].Text = "File matches 0 | query -- us";
 	app.GUI.Controls.Text[app.SearchTiming].FontSelected = 7;
-	::sampleGUIControlThemeApply(app.GUI, app.SearchTiming, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.SearchTiming, 2);
 	app.IndexDirectory = ::llc::controlCreateChild(app.GUI, app.Desktop);
 	if_true_fe(app.IndexDirectory < 0);
 	app.GUI.Controls.Placement[app.IndexDirectory].Area = {{1120, 18}, {220, 42}};
 	app.GUI.Controls.Text[app.IndexDirectory].Text = "INDEX DIRECTORY";
 	app.GUI.Controls.Text[app.IndexDirectory].FontSelected = 7;
-	::sampleGUIControlThemeApply(app.GUI, app.IndexDirectory, 0);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.IndexDirectory, 0);
 	if_fail_fe(::sampleGUIViewportCreate(app, 0, "DIRECTORY", {{18, 100}, {260, 570}}));
 	if_fail_fe(::sampleGUIViewportCreate(app, 1, "FILE CONTENT", {{290, 100}, {420, 300}}));
 	if_fail_fe(::sampleGUIViewportCreate(app, 2, "FILE PREVIEW", {{290, 412}, {420, 258}}));
@@ -1558,7 +1547,7 @@ sttc ::llc::err_t fileIndexSearchSharded(SFileSearchWork & work) {
 	app.GUI.Controls.Placement[app.OpenSelected].Area = {{214, 4}, {22, 20}};
 	app.GUI.Controls.Text[app.OpenSelected].Text = "O";
 	app.GUI.Controls.Text[app.OpenSelected].FontSelected = 7;
-	::sampleGUIControlThemeApply(app.GUI, app.OpenSelected, 0);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.OpenSelected, 0);
 	app.DriveD = ::llc::controlCreateChild(app.GUI, app.Desktop);
 	if_true_fe(app.DriveD < 0);
 	app.GUI.Controls.Placement[app.DriveD].Area = {{1360, 18}, {120, 42}};
@@ -1568,7 +1557,7 @@ sttc ::llc::err_t fileIndexSearchSharded(SFileSearchWork & work) {
 	app.GUI.Controls.Text[app.DriveD].Text = "ROOT";
 #endif
 	app.GUI.Controls.Text[app.DriveD].FontSelected = 7;
-	::sampleGUIControlThemeApply(app.GUI, app.DriveD, 0);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.DriveD, 0);
 	if_fail_fe(::desktopListCreate(app, 0, app.FolderControls));
 	if_fail_fe(::desktopListCreate(app, 1, app.FileControls));
 	if_fail_fe(::inventoryListCreate(app, 2, app.PreviewControls));
@@ -1593,7 +1582,7 @@ sttc ::llc::err_t fileIndexSearchSharded(SFileSearchWork & work) {
 		app.GUI.Controls.Placement[app.ConsoleInput.IdText].Area.Size = {1526, 22};
 		app.GUI.Controls.Text[app.ConsoleInput.IdText].Align = ::llc::ALIGN_CENTER_LEFT;
 		app.GUI.Controls.Text[app.ConsoleInput.IdText].FontSelected = 7;
-		::sampleGUIControlThemeApply(app.GUI, app.ConsoleInput.IdText, 2);
+		::llc::controlColorsSampleApply(app.GUI.Controls, app.ConsoleInput.IdText, 2);
 	}
 	if_fail_fe(::inventorySnapshotRefresh(app));
 	if_fail_fe(::previewRowsRefresh(app));
@@ -1622,7 +1611,7 @@ sttc ::llc::err_t fileIndexSearchSharded(SFileSearchWork & work) {
 	app.GUI.Controls.Placement[app.Performance].Margin = {1, 1, 1, 1};
 	app.GUI.Controls.Text[app.Performance].Text = "FPS --    Frame -- ms";
 	app.GUI.Controls.Text[app.Performance].FontSelected = 7;
-	::sampleGUIControlThemeApply(app.GUI, app.Performance, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Performance, 2);
 	app.Exit = ::llc::controlCreate(app.GUI);
 	if_true_fe(app.Exit < 0);
 	app.GUI.Controls.Placement[app.Exit].Area = {{18, 18}, {96, 36}};
@@ -1631,7 +1620,7 @@ sttc ::llc::err_t fileIndexSearchSharded(SFileSearchWork & work) {
 	app.GUI.Controls.Placement[app.Exit].Margin = {1, 1, 1, 1};
 	app.GUI.Controls.Text[app.Exit].Text = "EXIT";
 	app.GUI.Controls.Text[app.Exit].FontSelected = 7;
-	::sampleGUIControlThemeApply(app.GUI, app.Exit, 1);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Exit, 1);
 	if_fail_fe(::llc::guiUpdateMetrics(app.GUI, app.Window.Size, false));
 	if_fail_fe(::desktopFolderRowsRefresh(app));
 	if_fail_fe(::inventoryRowsRefresh(app, app.ProcessControls, app.ProcessNames, app.ProcessWords, app.ProcessOffset));

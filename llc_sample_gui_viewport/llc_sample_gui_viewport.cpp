@@ -7,16 +7,8 @@
 #include "llc_runtime.h"
 #include "llc_system_key.h"
 
-stxp ::llc::u0_t SAMPLE_GUI_THEME_COUNT = 3;
 
-sttc void sampleGUIControlThemeApply(::llc::SGUI & gui, ::llc::cid_t idControl, ::llc::u0_t theme) nxpt {
-	if(::llc::controlInvalid(gui.Controls, idControl))
-		rtrn;
-	::llc::SControlDraw & draw = gui.Controls.Draw[idControl];
-	draw.UseNewPalettes = true;
-	for(::llc::u0_t iState = 0; iState < ::llc::GUI_CONTROL_PALETTE_COUNT; ++iState)
-		draw.Palettes[iState] = (::llc::s1_t)((theme % SAMPLE_GUI_THEME_COUNT) * ::llc::GUI_CONTROL_PALETTE_COUNT + iState);
-}
+
 
 sttc void sampleGUIViewportImageUpdate(::llc::img8bgra & image, ::llc::u0_t theme, ::llc::u2_t frameIndex) nxpt {
 	cnst ::llc::SColorBGRA tone = ::llc::sampleGUIThemeColor(theme);
@@ -44,8 +36,8 @@ sttc ::llc::err_t sampleGUIViewportCreate(SSampleGUIViewport & app, ::llc::u0_t 
 	app.GUI.Controls.Text[idTitle].FontSelected = 2;
 	app.GUI.Controls.Placement[idTitle].Border = {2, 2, 2, 2};
 	app.GUI.Controls.Placement[idClient].Border = {1, 1, 1, 1};
-	::sampleGUIControlThemeApply(app.GUI, viewport, iViewport);
-	if_fail_fe(app.GUI.Controls.Children[viewport].for_each([&](cnst ::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(app.GUI, idControl, iViewport); rtrn 0; }));
+	::llc::controlColorsSampleApply(app.GUI.Controls, viewport, iViewport);
+	if_fail_fe(app.GUI.Controls.Children[viewport].for_each([&](cnst ::llc::cid_t & idControl) { ::llc::controlColorsSampleApply(app.GUI.Controls, idControl, iViewport); rtrn 0; }));
 	rtrn ::llc::controlMetricsInvalidate(app.GUI.Controls, viewport);
 }
 
@@ -68,7 +60,7 @@ sttc ::llc::err_t sampleGUIViewportPerformanceUpdate(SSampleGUIViewport & app, d
 	app.GUI.Controls.Draw[app.Desktop].NoBorder = true;
 	app.GUI.Controls.Draw[app.Desktop].NoClient = true;
 	app.GUI.Controls.Constraints[app.Desktop].AttachSizeToControl = {app.Desktop, app.Desktop};
-	::sampleGUIControlThemeApply(app.GUI, app.Desktop, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Desktop, 2);
 	app.Help = ::llc::controlCreateChild(app.GUI, app.Desktop);
 	if_true_fe(app.Help < 0);
 	app.GUI.Controls.Placement[app.Help].Area = {{18, 18}, {1040, 42}};
@@ -77,7 +69,7 @@ sttc ::llc::err_t sampleGUIViewportPerformanceUpdate(SSampleGUIViewport & app, d
 	app.GUI.Controls.Text[app.Help].Text = "DRAG ANY TITLE | CLICK TITLE TO FOLD | TAB MOVES FOCUS | ENTER OR SPACE ACTIVATES | ESC OR EXIT CLOSES";
 	app.GUI.Controls.Text[app.Help].Align = ::llc::ALIGN_CENTER_LEFT;
 	app.GUI.Controls.Text[app.Help].FontSelected = 1;
-	::sampleGUIControlThemeApply(app.GUI, app.Help, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Help, 2);
 	if_fail_fe(::sampleGUIViewportCreate(app, 0, "AZURE CPU SURFACE", {{80, 92}, {420, 250}}));
 	if_fail_fe(::sampleGUIViewportCreate(app, 1, "AMBER CPU SURFACE", {{408, 184}, {430, 280}}));
 	if_fail_fe(::sampleGUIViewportCreate(app, 2, "MONO CPU SURFACE", {{754, 104}, {360, 230}}));
@@ -90,7 +82,7 @@ sttc ::llc::err_t sampleGUIViewportPerformanceUpdate(SSampleGUIViewport & app, d
 	app.GUI.Controls.Placement[app.Performance].Margin = {1, 1, 1, 1};
 	app.GUI.Controls.Text[app.Performance].Text = "FPS --    Frame -- ms";
 	app.GUI.Controls.Text[app.Performance].FontSelected = 2;
-	::sampleGUIControlThemeApply(app.GUI, app.Performance, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Performance, 2);
 	app.Exit = ::llc::controlCreate(app.GUI);
 	if_true_fe(app.Exit < 0);
 	app.GUI.Controls.Placement[app.Exit].Area = {{18, 18}, {96, 36}};
@@ -99,7 +91,7 @@ sttc ::llc::err_t sampleGUIViewportPerformanceUpdate(SSampleGUIViewport & app, d
 	app.GUI.Controls.Placement[app.Exit].Margin = {1, 1, 1, 1};
 	app.GUI.Controls.Text[app.Exit].Text = "EXIT";
 	app.GUI.Controls.Text[app.Exit].FontSelected = 2;
-	::sampleGUIControlThemeApply(app.GUI, app.Exit, 1);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Exit, 1);
 	rtrn ::llc::guiUpdateMetrics(app.GUI, app.Window.Size, false);
 }
 

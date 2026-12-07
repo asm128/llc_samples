@@ -7,8 +7,7 @@
 #include "llc_string.h"
 #include "llc_system_key.h"
 
-stxp ::llc::u0_t SAMPLE_GUI_THEME_COUNT = 3;
-stxp ::llc::u0_t THEME_COUNT = SAMPLE_GUI_THEME_COUNT;
+stxp ::llc::u0_t THEME_COUNT = ::llc::SAMPLE_GUI_THEME_COUNT;
 stxp ::llc::u0_t STATE_COUNT = 8;
 stxp ::llc::u0_t ALIGNMENT_COUNT = 9;
 
@@ -41,25 +40,18 @@ GDEFINE_ENUM_VALUE(SAMPLE_GUI_ALIGNMENT, CENTER_BOTTOM, ::llc::ALIGN_CENTER_BOTT
 GDEFINE_ENUM_VALUE(SAMPLE_GUI_ALIGNMENT, BOTTOM_RIGHT , ::llc::ALIGN_BOTTOM_RIGHT);
 
 sttc ::llc::vcst_t sampleGUIThemeText(::llc::u0_t theme) {
-	rtrn ::llc::get_value_desc((SAMPLE_GUI_THEME)(theme % SAMPLE_GUI_THEME_COUNT));
+	rtrn ::llc::get_value_desc((SAMPLE_GUI_THEME)(theme % ::llc::SAMPLE_GUI_THEME_COUNT));
 }
 
 sttc ::llc::vcst_t sampleGUIThemeName(::llc::u0_t theme) {
-	rtrn ::llc::get_value_name((SAMPLE_GUI_THEME)(theme % SAMPLE_GUI_THEME_COUNT));
+	rtrn ::llc::get_value_name((SAMPLE_GUI_THEME)(theme % ::llc::SAMPLE_GUI_THEME_COUNT));
 }
 
-sttc void sampleGUIControlThemeApply(::llc::SGUI & gui, ::llc::cid_t idControl, ::llc::u0_t theme) nxpt {
-	if(::llc::controlInvalid(gui.Controls, idControl))
-		rtrn;
-	::llc::SControlDraw & draw = gui.Controls.Draw[idControl];
-	draw.UseNewPalettes = true;
-	for(::llc::u0_t iState = 0; iState < ::llc::GUI_CONTROL_PALETTE_COUNT; ++iState)
-		draw.Palettes[iState] = (::llc::s1_t)((theme % SAMPLE_GUI_THEME_COUNT) * ::llc::GUI_CONTROL_PALETTE_COUNT + iState);
-}
+
 
 sttc void sampleGUIThemeApply(::llc::SGUI & gui, ::llc::u0_t theme) nxpt {
 	for(::llc::u2_t iControl = 0; iControl < gui.Controls.Draw.size(); ++iControl)
-		::sampleGUIControlThemeApply(gui, (::llc::cid_t)iControl, theme);
+		::llc::controlColorsSampleApply(gui.Controls, (::llc::cid_t)iControl, theme);
 }
 
 sttc ::llc::vcst_t sampleGUIStateText(::llc::u0_t state) {

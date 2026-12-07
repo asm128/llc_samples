@@ -20,16 +20,8 @@ stxp ::llc::u2_t DESKTOP_VISIBLE_ROWS = 20;
 stxp ::llc::vcst_c SCREENSHOT_PATH_DEFAULT = "d:/enterprise/logs/screenshots";
 stxp ::llc::u2_t DESKTOP_FILE_MAX_BYTES = 1024 * 1024;
 
-stxp ::llc::u0_t SAMPLE_GUI_THEME_COUNT = 3;
 
-sttc void sampleGUIControlThemeApply(::llc::SGUI & gui, ::llc::cid_t idControl, ::llc::u0_t theme) nxpt {
-	if(::llc::controlInvalid(gui.Controls, idControl))
-		rtrn;
-	::llc::SControlDraw & draw = gui.Controls.Draw[idControl];
-	draw.UseNewPalettes = true;
-	for(::llc::u0_t iState = 0; iState < ::llc::GUI_CONTROL_PALETTE_COUNT; ++iState)
-		draw.Palettes[iState] = (::llc::s1_t)((theme % SAMPLE_GUI_THEME_COUNT) * ::llc::GUI_CONTROL_PALETTE_COUNT + iState);
-}
+
 
 sttc void sampleGUIViewportImageUpdate(::llc::img8bgra & image, ::llc::u0_t theme, ::llc::u2_t frameIndex) nxpt {
 	cnst ::llc::SColorBGRA tone = ::llc::sampleGUIThemeColor(theme);
@@ -57,8 +49,8 @@ sttc ::llc::err_t sampleGUIViewportCreate(SSampleGUIViewport & app, ::llc::u0_t 
 	app.GUI.Controls.Text[idTitle].FontSelected = 7;
 	app.GUI.Controls.Placement[idTitle].Border = {2, 2, 2, 2};
 	app.GUI.Controls.Placement[idClient].Border = {1, 1, 1, 1};
-	::sampleGUIControlThemeApply(app.GUI, viewport, iViewport);
-	if_fail_fe(app.GUI.Controls.Children[viewport].for_each([&](cnst ::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(app.GUI, idControl, iViewport); rtrn 0; }));
+	::llc::controlColorsSampleApply(app.GUI.Controls, viewport, iViewport);
+	if_fail_fe(app.GUI.Controls.Children[viewport].for_each([&](cnst ::llc::cid_t & idControl) { ::llc::controlColorsSampleApply(app.GUI.Controls, idControl, iViewport); rtrn 0; }));
 	rtrn ::llc::controlMetricsInvalidate(app.GUI.Controls, viewport);
 }
 
@@ -83,7 +75,7 @@ sttc ::llc::err_t desktopListCreate(SSampleGUIViewport & app, ::llc::u0_t iViewp
 	if_fail_fe(::llc::guiCreateControlList(app.GUI, ::llc::DIRECTION_DOWN, {labels, count}, parent, row, ::llc::ALIGN_CENTER_LEFT, controls));
 	for(::llc::u2_t i = 0; i < controls.size(); ++i) {
 		app.GUI.Controls.Text[controls[i]].FontSelected = 7;
-		::sampleGUIControlThemeApply(app.GUI, controls[i], iViewport);
+		::llc::controlColorsSampleApply(app.GUI.Controls, controls[i], iViewport);
 	}
 	rtrn 0;
 }
@@ -105,7 +97,7 @@ sttc ::llc::err_t desktopFolderRowsRefresh(SSampleGUIViewport & app) {
 		::llc::vcst_t label = 0 == i ? ::llc::vcst_t{".."} : app.FolderEntries.Name[entry];
 		if_fail_fe(label.slice(label, 0, ::llc::min(label.size(), (::llc::u2_t)38)));
 		app.GUI.Controls.Text[app.FolderControls[i]].Text = label;
-		::sampleGUIControlThemeApply(app.GUI, id, 0 == i ? 2 : app.FolderEntries.Info[entry].Folder ? 1 : 0);
+		::llc::controlColorsSampleApply(app.GUI.Controls, id, 0 == i ? 2 : app.FolderEntries.Info[entry].Folder ? 1 : 0);
 	}
 	rtrn 0;
 }
@@ -319,7 +311,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	app.GUI.Controls.Draw[app.Desktop].NoBorder = true;
 	app.GUI.Controls.Draw[app.Desktop].NoClient = true;
 	app.GUI.Controls.Constraints[app.Desktop].AttachSizeToControl = {app.Desktop, app.Desktop};
-	::sampleGUIControlThemeApply(app.GUI, app.Desktop, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Desktop, 2);
 	app.Help = ::llc::controlCreateChild(app.GUI, app.Desktop);
 	if_true_fe(app.Help < 0);
 	app.GUI.Controls.Placement[app.Help].Area = {{18, 18}, {1040, 42}};
@@ -328,7 +320,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	app.GUI.Controls.Text[app.Help].Text = "O OPEN | R RENAME | NAME / CHECKBOX SELECT | W WRAP | A SELECT ALL | S SAVE | SHIFT+WHEEL HORIZONTAL | DRAG TITLES";
 	app.GUI.Controls.Text[app.Help].Align = ::llc::ALIGN_CENTER_LEFT;
 	app.GUI.Controls.Text[app.Help].FontSelected = 7;
-	::sampleGUIControlThemeApply(app.GUI, app.Help, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Help, 2);
 	if_fail_fe(::sampleGUIViewportCreate(app, 0, "FOLDER", {{24, 92}, {350, 500}}));
 	if_fail_fe(::sampleGUIViewportCreate(app, 1, "FILE CONTENT", {{386, 92}, {490, 500}}));
 	if_fail_fe(::sampleGUIViewportCreate(app, 2, "MONO CPU SURFACE", {{890, 104}, {360, 230}}));
@@ -357,7 +349,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	app.RenameInput.MaxLength = 255;
 	app.GUI.Controls.Placement[app.RenameInput.IdRoot].Align = ::llc::ALIGN_CENTER_BOTTOM;
 	if_fail_fe(app.GUI.Controls.Draw.enumerate([&app](::llc::u2_t i, ::llc::SControlDraw & draw) {
-		if(!draw.UseNewPalettes) ::sampleGUIControlThemeApply(app.GUI, (::llc::cid_t)i, 2);
+		if(!draw.UseNewPalettes) ::llc::controlColorsSampleApply(app.GUI.Controls, (::llc::cid_t)i, 2);
 		rtrn 0;
 	}));
 	if_fail_fe(::desktopListCreate(app, 1, app.FileControls));
@@ -368,18 +360,18 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	app.GUI.Controls.Placement[app.Editor.IdCursor].Area.Size = {10, 21};
 	app.GUI.Controls.Text[app.Editor.IdCursor].Text = "|";
 	app.GUI.Controls.Text[app.Editor.IdCursor].FontSelected = 7;
-	::sampleGUIControlThemeApply(app.GUI, app.Editor.IdCursor, 1);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Editor.IdCursor, 1);
 	app.GUI.Controls.SetDisabled(app.Editor.IdCursor, true);
 	app.GUI.Controls.SetHidden(app.Editor.IdCursor, true);
 	if_fail_fe(::llc::virtualKeyboardSetup437(app.GUI, app.Keyboard));
-	::sampleGUIControlThemeApply(app.GUI, app.Keyboard.IdRoot, 2);
-	app.GUI.Controls.Children[app.Keyboard.IdRoot].for_each([&app](cnst ::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(app.GUI, idControl, 2); rtrn 0; });
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Keyboard.IdRoot, 2);
+	app.GUI.Controls.Children[app.Keyboard.IdRoot].for_each([&app](cnst ::llc::cid_t & idControl) { ::llc::controlColorsSampleApply(app.GUI.Controls, idControl, 2); rtrn 0; });
 	app.Editor.IdKeyboard = ::llc::controlCreateChild(app.GUI, app.Viewports[1]);
 	if_true_fe(app.Editor.IdKeyboard < 0);
 	app.GUI.Controls.Placement[app.Editor.IdKeyboard].Area = {{18, 18}, {100, 24}};
 	app.GUI.Controls.Placement[app.Editor.IdKeyboard].Align = ::llc::ALIGN_BOTTOM_RIGHT;
 	app.GUI.Controls.Text[app.Editor.IdKeyboard].Text = "KEYBOARD";
-	::sampleGUIControlThemeApply(app.GUI, app.Editor.IdKeyboard, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Editor.IdKeyboard, 2);
 	app.GUI.Controls.SetHidden(app.Editor.IdKeyboard, true);
 	::llc::string initialFolder = {};
 	if_fail_fe(::llc::pathAbsolute(".", initialFolder));
@@ -393,7 +385,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	app.GUI.Controls.Placement[app.Performance].Margin = {1, 1, 1, 1};
 	app.GUI.Controls.Text[app.Performance].Text = "FPS --    Frame -- ms";
 	app.GUI.Controls.Text[app.Performance].FontSelected = 7;
-	::sampleGUIControlThemeApply(app.GUI, app.Performance, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Performance, 2);
 	app.Exit = ::llc::controlCreate(app.GUI);
 	if_true_fe(app.Exit < 0);
 	app.GUI.Controls.Placement[app.Exit].Area = {{18, 18}, {96, 36}};
@@ -402,7 +394,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	app.GUI.Controls.Placement[app.Exit].Margin = {1, 1, 1, 1};
 	app.GUI.Controls.Text[app.Exit].Text = "EXIT";
 	app.GUI.Controls.Text[app.Exit].FontSelected = 7;
-	::sampleGUIControlThemeApply(app.GUI, app.Exit, 1);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Exit, 1);
 	rtrn ::llc::guiUpdateMetrics(app.GUI, app.Window.Size, false);
 }
 
@@ -683,7 +675,7 @@ stct SApplication {
 		gui.Controls.Placement[id].Area = {{0, (::llc::s1_t)(i * 22)}, {360, 22}};
 		gui.Controls.Placement[id].Align = ::llc::ALIGN_TOP_LEFT;
 		gui.Controls.Text[id].FontSelected = 7;
-		::sampleGUIControlThemeApply(gui, id, (id == app.EndpointControls[2] || id == app.EndpointControls[4] || id == app.EndpointControls[6] || i >= 11) ? 1 : 0);
+		::llc::controlColorsSampleApply(gui.Controls, id, (id == app.EndpointControls[2] || id == app.EndpointControls[4] || id == app.EndpointControls[6] || i >= 11) ? 1 : 0);
 		if(i == 5 || i == 6 || i == 10 || i >= 12)
 			gui.Controls.States[id].Mask &= ~(::llc::GUI_CONTROL_FLAG_Hovered | ::llc::GUI_CONTROL_FLAG_Pressed | ::llc::GUI_CONTROL_FLAG_Action);
 		rtrn 0;
@@ -692,7 +684,7 @@ stct SApplication {
 	gui.Controls.Placement[app.EndpointInput.IdRoot].Align = ::llc::ALIGN_CENTER_BOTTOM;
 	if_fail_fe(gui.Controls.Draw.enumerate([&gui, firstNetworkControl](::llc::u2_t i, ::llc::SControlDraw & draw) {
 		if(i >= firstNetworkControl && !draw.UseNewPalettes)
-			::sampleGUIControlThemeApply(gui, (::llc::cid_t)i, 2);
+			::llc::controlColorsSampleApply(gui.Controls, (::llc::cid_t)i, 2);
 		rtrn 0;
 	}));
 	if_fail_fe(::ideEndpointSettings(app, gui));

@@ -21,16 +21,8 @@ LLC_USING_ASTATIC();
 stxp ::llc::u2_t DESKTOP_VISIBLE_ROWS = 20;
 stxp ::llc::u2_t DESKTOP_FILE_MAX_BYTES = 4 * 1024 * 1024; // Below the 100 MiB read limit.
 
-stxp ::llc::u0_t SAMPLE_GUI_THEME_COUNT = 3;
 
-sttc void sampleGUIControlThemeApply(::llc::SGUI & gui, ::llc::cid_t idControl, ::llc::u0_t theme) nxpt {
-	if(::llc::controlInvalid(gui.Controls, idControl))
-		rtrn;
-	::llc::SControlDraw & draw = gui.Controls.Draw[idControl];
-	draw.UseNewPalettes = true;
-	for(::llc::u0_t iState = 0; iState < ::llc::GUI_CONTROL_PALETTE_COUNT; ++iState)
-		draw.Palettes[iState] = (::llc::s1_t)((theme % SAMPLE_GUI_THEME_COUNT) * ::llc::GUI_CONTROL_PALETTE_COUNT + iState);
-}
+
 
 sttc void blitterDashboardImageUpdate(::llc::img8bgra & image, ::llc::u0_t theme, ::llc::u2_t frameIndex) nxpt {
 	cnst ::llc::SColorBGRA tone = ::llc::sampleGUIThemeColor(theme);
@@ -58,8 +50,8 @@ sttc ::llc::err_t blitterDashboardCreate(SBlitterDashboard & app, ::llc::u0_t iV
 	app.GUI.Controls.Text[idTitle].FontSelected = 7;
 	app.GUI.Controls.Placement[idTitle].Border = {2, 2, 2, 2};
 	app.GUI.Controls.Placement[idClient].Border = {1, 1, 1, 1};
-	::sampleGUIControlThemeApply(app.GUI, viewport, iViewport);
-	if_fail_fe(app.GUI.Controls.Children[viewport].for_each([&](cnst ::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(app.GUI, idControl, iViewport); rtrn 0; }));
+	::llc::controlColorsSampleApply(app.GUI.Controls, viewport, iViewport);
+	if_fail_fe(app.GUI.Controls.Children[viewport].for_each([&](cnst ::llc::cid_t & idControl) { ::llc::controlColorsSampleApply(app.GUI.Controls, idControl, iViewport); rtrn 0; }));
 	rtrn ::llc::controlMetricsInvalidate(app.GUI.Controls, viewport);
 }
 
@@ -83,7 +75,7 @@ sttc ::llc::err_t desktopListCreate(SBlitterDashboard & app, ::llc::u0_t iViewpo
 	if_fail_fe(::llc::guiCreateControlList(app.GUI, ::llc::DIRECTION_DOWN, {labels, DESKTOP_VISIBLE_ROWS}, parent, row, ::llc::ALIGN_CENTER_LEFT, controls));
 	for(::llc::u2_t i = 0; i < controls.size(); ++i) {
 		app.GUI.Controls.Text[controls[i]].FontSelected = 7;
-		::sampleGUIControlThemeApply(app.GUI, controls[i], iViewport);
+		::llc::controlColorsSampleApply(app.GUI.Controls, controls[i], iViewport);
 	}
 	rtrn 0;
 }
@@ -99,7 +91,7 @@ sttc ::llc::err_t desktopFolderRowsRefresh(SBlitterDashboard & app) {
 		::llc::vcst_t label = 0 == i ? ::llc::vcst_t{".."} : app.FolderEntries.Name[entry];
 		if_fail_fe(label.slice(label, 0, ::llc::min(label.size(), (::llc::u2_t)38)));
 		app.GUI.Controls.Text[id].Text = label;
-		::sampleGUIControlThemeApply(app.GUI, id, 0 == i ? 2 : app.FolderEntries.Info[entry].Folder ? 1 : 0);
+		::llc::controlColorsSampleApply(app.GUI.Controls, id, 0 == i ? 2 : app.FolderEntries.Info[entry].Folder ? 1 : 0);
 	}
 	rtrn 0;
 }
@@ -157,8 +149,8 @@ sttc ::llc::err_t desktopScrollCreate(SBlitterDashboard & app, SBlitterScroll & 
 	scroll.Vertical = vertical;
 	app.GUI.Controls.Placement[scroll.IdTrack].Border = {1, 1, 1, 1};
 	app.GUI.Controls.Placement[scroll.IdThumb].Border = {1, 1, 1, 1};
-	::sampleGUIControlThemeApply(app.GUI, scroll.IdTrack, iViewport);
-	::sampleGUIControlThemeApply(app.GUI, scroll.IdThumb, iViewport);
+	::llc::controlColorsSampleApply(app.GUI.Controls, scroll.IdTrack, iViewport);
+	::llc::controlColorsSampleApply(app.GUI.Controls, scroll.IdThumb, iViewport);
 	rtrn 0;
 }
 
@@ -235,7 +227,7 @@ sttc ::llc::err_t jsonEntryAdd(SBlitterDashboard & app, ::llc::u2_t node, ::llc:
 	cnst ::llc::cid_t idClient = ::llc::viewportControl(app.GUI, app.Viewports[3], ::llc::VIEWPORT_CONTROL_TARGET);
 	if_fail_fe(entry->Root = ::llc::controlCreateChild(app.GUI, idClient));
 	app.GUI.Controls.Placement[entry->Root].Area.Size = {330, 23};
-	::sampleGUIControlThemeApply(app.GUI, entry->Root, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, entry->Root, 2);
 	::llc::SControlPlacement row = {};
 	row.Area.Size = {330, 22};
 	row.Border = {1, 1, 1, 1};
@@ -243,7 +235,7 @@ sttc ::llc::err_t jsonEntryAdd(SBlitterDashboard & app, ::llc::u2_t node, ::llc:
 	::llc::vcst_t label = entry->Label;
 	::llc::astcid<SBlitterDashboard::JSON_ENTRY_CHILD_Count> children = {};
 	if_fail_fe(::llc::guiCreateControlList(app.GUI, ::llc::DIRECTION_DOWN, {&label, 1}, entry->Root, row, ::llc::ALIGN_CENTER_LEFT, children));
-	::sampleGUIControlThemeApply(app.GUI, app.GUI.Controls.Children[entry->Root][SBlitterDashboard::JSON_ENTRY_CHILD_Row], 0);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.GUI.Controls.Children[entry->Root][SBlitterDashboard::JSON_ENTRY_CHILD_Row], 0);
 	if_fail_fe(app.JSONEntries.push_back(entry));
 	rtrn 0;
 }
@@ -483,7 +475,7 @@ sttc ::llc::err_t desktopFileWindowCheck(SBlitterDashboard & app) {
 	app.GUI.Controls.Draw[app.Desktop].NoBorder = true;
 	app.GUI.Controls.Draw[app.Desktop].NoClient = true;
 	app.GUI.Controls.Constraints[app.Desktop].AttachSizeToControl = {app.Desktop, app.Desktop};
-	::sampleGUIControlThemeApply(app.GUI, app.Desktop, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Desktop, 2);
 	app.Help = ::llc::controlCreateChild(app.GUI, app.Desktop);
 	if_true_fe(app.Help < 0);
 	app.GUI.Controls.Placement[app.Help].Area = {{18, 18}, {1040, 42}};
@@ -492,7 +484,7 @@ sttc ::llc::err_t desktopFileWindowCheck(SBlitterDashboard & app) {
 	app.GUI.Controls.Text[app.Help].Text = "OPEN FILE | CLICK JSON ROWS TO EXPAND | W WRAP | WHEEL/PAGE UP/DOWN | DRAG TITLES";
 	app.GUI.Controls.Text[app.Help].Align = ::llc::ALIGN_CENTER_LEFT;
 	app.GUI.Controls.Text[app.Help].FontSelected = 7;
-	::sampleGUIControlThemeApply(app.GUI, app.Help, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Help, 2);
 	if_fail_fe(::blitterDashboardCreate(app, 0, "FOLDER", {{24, 92}, {350, 500}}));
 	if_fail_fe(::blitterDashboardCreate(app, 1, "FILE CONTENT", {{386, 92}, {490, 500}}));
 	if_fail_fe(::blitterDashboardCreate(app, 2, "MONO CPU SURFACE", {{890, 104}, {360, 230}}));
@@ -517,7 +509,7 @@ sttc ::llc::err_t desktopFileWindowCheck(SBlitterDashboard & app) {
 	app.GUI.Controls.Placement[app.Performance].Margin = {1, 1, 1, 1};
 	app.GUI.Controls.Text[app.Performance].Text = "FPS --    Frame -- ms";
 	app.GUI.Controls.Text[app.Performance].FontSelected = 7;
-	::sampleGUIControlThemeApply(app.GUI, app.Performance, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Performance, 2);
 	app.Exit = ::llc::controlCreate(app.GUI);
 	if_true_fe(app.Exit < 0);
 	app.GUI.Controls.Placement[app.Exit].Area = {{18, 18}, {96, 36}};
@@ -526,7 +518,7 @@ sttc ::llc::err_t desktopFileWindowCheck(SBlitterDashboard & app) {
 	app.GUI.Controls.Placement[app.Exit].Margin = {1, 1, 1, 1};
 	app.GUI.Controls.Text[app.Exit].Text = "EXIT";
 	app.GUI.Controls.Text[app.Exit].FontSelected = 7;
-	::sampleGUIControlThemeApply(app.GUI, app.Exit, 1);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Exit, 1);
 	rtrn ::llc::guiUpdateMetrics(app.GUI, app.Window.Size, false);
 }
 

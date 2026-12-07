@@ -17,16 +17,8 @@
 
 #include <limits.h>
 
-stxp ::llc::u0_t SAMPLE_GUI_THEME_COUNT = 3;
 
-sttc void sampleGUIControlThemeApply(::llc::SGUI & gui, ::llc::cid_t idControl, ::llc::u0_t theme) nxpt {
-	if(::llc::controlInvalid(gui.Controls, idControl))
-		rtrn;
-	::llc::SControlDraw & draw = gui.Controls.Draw[idControl];
-	draw.UseNewPalettes = true;
-	for(::llc::u0_t iState = 0; iState < ::llc::GUI_CONTROL_PALETTE_COUNT; ++iState)
-		draw.Palettes[iState] = (::llc::s1_t)((theme % SAMPLE_GUI_THEME_COUNT) * ::llc::GUI_CONTROL_PALETTE_COUNT + iState);
-}
+
 
 sttc ::llc::err_t sampleVirtualKeyboardUpdate(SSampleGUIComponents & app, bool & dragCanceled) {
 	dragCanceled = false;
@@ -78,8 +70,8 @@ sttc ::llc::err_t sampleGUIComponentsCreate(SSampleGUIComponents & app, ::llc::u
 	app.GUI.Controls.Text[idTitle].FontSelected = 2;
 	app.GUI.Controls.Placement[idTitle].Border = {2, 2, 2, 2};
 	app.GUI.Controls.Placement[idClient].Border = {1, 1, 1, 1};
-	::sampleGUIControlThemeApply(app.GUI, viewport, iViewport);
-	if_fail_fe(app.GUI.Controls.Children[viewport].for_each([&](cnst ::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(app.GUI, idControl, iViewport); rtrn 0; }));
+	::llc::controlColorsSampleApply(app.GUI.Controls, viewport, iViewport);
+	if_fail_fe(app.GUI.Controls.Children[viewport].for_each([&](cnst ::llc::cid_t & idControl) { ::llc::controlColorsSampleApply(app.GUI.Controls, idControl, iViewport); rtrn 0; }));
 	rtrn ::llc::controlMetricsInvalidate(app.GUI.Controls, viewport);
 }
 
@@ -122,19 +114,19 @@ sttc ::llc::err_t sampleGUIComponentsKeyboardAppend(SSampleGUIComponents & app) 
 }
 
 sttc void sampleGUIComponentsThemeApply(SSampleGUIComponents & app) nxpt {
-	::sampleGUIControlThemeApply(app.GUI, app.CheckBox.IdControl, 0);
-	::sampleGUIControlThemeApply(app.GUI, app.SliderHorizontal.IdRoot, 1);
-	::sampleGUIControlThemeApply(app.GUI, app.SliderHorizontal.IdThumb, 1);
-	::sampleGUIControlThemeApply(app.GUI, app.SliderVertical.IdRoot, 2);
-	::sampleGUIControlThemeApply(app.GUI, app.SliderVertical.IdThumb, 2);
-	::sampleGUIControlThemeApply(app.GUI, app.ControlEdit, 0);
-	::sampleGUIControlThemeApply(app.GUI, app.ControlRemoteIp, 0);
-	::sampleGUIControlThemeApply(app.GUI, app.ControlRemotePort, 1);
-	::sampleGUIControlThemeApply(app.GUI, app.ControlExit, 1);
-	::sampleGUIControlThemeApply(app.GUI, app.InputBox.IdRoot, 2);
-	::sampleGUIControlThemeApply(app.GUI, app.InputBox.IdText, 2);
-	::sampleGUIControlThemeApply(app.GUI, app.InputBox.VirtualKeyboard.IdRoot, 2);
-	app.GUI.Controls.Children[app.InputBox.VirtualKeyboard.IdRoot].for_each([&app](cnst ::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(app.GUI, idControl, 2); rtrn 0; });
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.CheckBox.IdControl, 0);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.SliderHorizontal.IdRoot, 1);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.SliderHorizontal.IdThumb, 1);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.SliderVertical.IdRoot, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.SliderVertical.IdThumb, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.ControlEdit, 0);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.ControlRemoteIp, 0);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.ControlRemotePort, 1);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.ControlExit, 1);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.InputBox.IdRoot, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.InputBox.IdText, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.InputBox.VirtualKeyboard.IdRoot, 2);
+	app.GUI.Controls.Children[app.InputBox.VirtualKeyboard.IdRoot].for_each([&app](cnst ::llc::cid_t & idControl) { ::llc::controlColorsSampleApply(app.GUI.Controls, idControl, 2); rtrn 0; });
 }
 
 sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
@@ -147,7 +139,7 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
 	panelPlacement.Border = {};
 	app.GUI.Controls.Draw[app.ComponentsPanel].NoBorder = true;
 	app.GUI.Controls.Draw[app.ComponentsPanel].NoClient = true;
-	::sampleGUIControlThemeApply(app.GUI, app.ComponentsPanel, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.ComponentsPanel, 2);
 
 	if_fail_fe(::llc::checkBoxCreate(app.CheckBox, app.GUI, app.ComponentsPanel, {{0, 0}, {32, 32}}));
 	cnst ::llc::cid_t idCheckBoxLabel = ::sampleGUIComponentsControlCreate(app, "CMD.EXE MODE | ENTER / SPACE", {{38, 0}, {212, 32}});
@@ -155,7 +147,7 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
 	app.GUI.Controls.Draw[idCheckBoxLabel].NoBorder = true;
 	app.GUI.Controls.Draw[idCheckBoxLabel].NoClient = true;
 	app.GUI.Controls.Text[idCheckBoxLabel].Align = ::llc::ALIGN_CENTER_LEFT;
-	::sampleGUIControlThemeApply(app.GUI, idCheckBoxLabel, 0);
+	::llc::controlColorsSampleApply(app.GUI.Controls, idCheckBoxLabel, 0);
 
 	if_fail_fe(::llc::sliderCreate(app.SliderHorizontal, app.GUI, app.ComponentsPanel, {{0, 40}, {250, 30}}, false, 35));
 	if_fail_fe(::llc::sliderCreate(app.SliderVertical, app.GUI, app.ComponentsPanel, {{260, 0}, {40, 108}}, true, 65));
@@ -187,7 +179,7 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
 	app.GUI.Controls.Draw[app.Desktop].NoBorder = true;
 	app.GUI.Controls.Draw[app.Desktop].NoClient = true;
 	app.GUI.Controls.Constraints[app.Desktop].AttachSizeToControl = {app.Desktop, app.Desktop};
-	::sampleGUIControlThemeApply(app.GUI, app.Desktop, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Desktop, 2);
 	app.Help = ::llc::controlCreateChild(app.GUI, app.Desktop);
 	if_true_fe(app.Help < 0);
 	app.GUI.Controls.Placement[app.Help].Area = {{18, 18}, {1040, 42}};
@@ -196,7 +188,7 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
 	app.GUI.Controls.Text[app.Help].Text = "DRAG / FOLD VIEWPORTS | TAB / SHIFT+TAB FOCUS | ENTER / SPACE ACTIVATE | ARROWS / PAGE / HOME / END SLIDE | ESC CLOSES / EXITS";
 	app.GUI.Controls.Text[app.Help].Align = ::llc::ALIGN_CENTER_LEFT;
 	app.GUI.Controls.Text[app.Help].FontSelected = 1;
-	::sampleGUIControlThemeApply(app.GUI, app.Help, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Help, 2);
 	if_fail_fe(::sampleGUIComponentsCreate(app, 0, "AZURE CPU SURFACE", {{80, 92}, {420, 250}}));
 	if_fail_fe(::sampleGUIComponentsCreate(app, 1, "AMBER CPU SURFACE", {{408, 184}, {430, 280}}));
 	if_fail_fe(::sampleGUIComponentsCreate(app, 2, "WINDOWS CONSOLE OUTPUT", {{754, 104}, {360, 230}}));
@@ -210,7 +202,7 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
 	app.GUI.Controls.Placement[app.Performance].Margin = {1, 1, 1, 1};
 	app.GUI.Controls.Text[app.Performance].Text = "FPS --    Frame -- ms";
 	app.GUI.Controls.Text[app.Performance].FontSelected = 2;
-	::sampleGUIControlThemeApply(app.GUI, app.Performance, 2);
+	::llc::controlColorsSampleApply(app.GUI.Controls, app.Performance, 2);
 	rtrn ::llc::guiUpdateMetrics(app.GUI, app.Window.Size, false);
 }
 
@@ -363,7 +355,7 @@ sttc ::llc::err_t consoleControlsSetup(SApplication & app) {
 	::llc::view<::llc::cid_t> controls = app.ConsoleControls;
 	if_fail_fe(controls.enumerate([&app](::llc::u2_t, ::llc::cid_t & id) -> ::llc::err_t {
 		app.Sample.GUI.Controls.Text[id].FontSelected = 7;
-		::sampleGUIControlThemeApply(app.Sample.GUI, id, 2);
+		::llc::controlColorsSampleApply(app.Sample.GUI.Controls, id, 2);
 		rtrn 0;
 	}));
 	app.Sample.InputBox.MaxLength = 4096;
@@ -449,9 +441,9 @@ sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSyste
 	if_fail_fe(::consoleBrokerSetup(app));
 	if_fail_fe(::consoleControlsSetup(app));
 	if_fail_fe(::llc::setupGUI(app.Client.UI, *app.Framework.GUI));
-	::sampleGUIControlThemeApply(app.Sample.GUI, app.Client.UI.Root, 0);
-	if_fail_fe(app.Client.UI.Input.for_each([&app](::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(app.Sample.GUI, idControl, 0); rtrn 0; }));
-	if_fail_fe(app.Client.UI.Info .for_each([&app](::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(app.Sample.GUI, idControl, 0); rtrn 0; }));
+	::llc::controlColorsSampleApply(app.Sample.GUI.Controls, app.Client.UI.Root, 0);
+	if_fail_fe(app.Client.UI.Input.for_each([&app](::llc::cid_t & idControl) { ::llc::controlColorsSampleApply(app.Sample.GUI.Controls, idControl, 0); rtrn 0; }));
+	if_fail_fe(app.Client.UI.Info .for_each([&app](::llc::cid_t & idControl) { ::llc::controlColorsSampleApply(app.Sample.GUI.Controls, idControl, 0); rtrn 0; }));
 	if_fail_fe(::llc::tcpipInitialize());
 	rtrn 0;
 }

@@ -13,16 +13,8 @@
 
 LLC_DEFINE_APPLICATION_ENTRY_POINT(SApplication, LLC_SAMPLE_GUI_COMPONENTS_TITLE)
 
-stxp ::llc::u0_t SAMPLE_GUI_THEME_COUNT = 3;
 
-sttc void sampleGUIControlThemeApply(::llc::SGUI & gui, ::llc::cid_t idControl, ::llc::u0_t theme) nxpt {
-	if(::llc::controlInvalid(gui.Controls, idControl))
-		rtrn;
-	::llc::SControlDraw & draw = gui.Controls.Draw[idControl];
-	draw.UseNewPalettes = true;
-	for(::llc::u0_t iState = 0; iState < ::llc::GUI_CONTROL_PALETTE_COUNT; ++iState)
-		draw.Palettes[iState] = (::llc::s1_t)((theme % SAMPLE_GUI_THEME_COUNT) * ::llc::GUI_CONTROL_PALETTE_COUNT + iState);
-}
+
 
 sttc ::llc::err_t sampleVirtualKeyboardUpdate(SApplication & app, ::llc::SGUI & gui, cnst ::llc::SInput & input, bool & dragCanceled) {
 	dragCanceled = false;
@@ -73,8 +65,8 @@ sttc ::llc::err_t sampleGUIComponentsCreate(SApplication & app, ::llc::SGUI & gu
 	gui.Controls.Text[idTitle].FontSelected = 2;
 	gui.Controls.Placement[idTitle].Border = {2, 2, 2, 2};
 	gui.Controls.Placement[idClient].Border = {1, 1, 1, 1};
-	::sampleGUIControlThemeApply(gui, viewport, iViewport);
-	if_fail_fe(gui.Controls.Children[viewport].for_each([&](cnst ::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(gui, idControl, iViewport); rtrn 0; }));
+	::llc::controlColorsSampleApply(gui.Controls, viewport, iViewport);
+	if_fail_fe(gui.Controls.Children[viewport].for_each([&](cnst ::llc::cid_t & idControl) { ::llc::controlColorsSampleApply(gui.Controls, idControl, iViewport); rtrn 0; }));
 	rtrn ::llc::controlMetricsInvalidate(gui.Controls, viewport);
 }
 
@@ -115,17 +107,17 @@ sttc ::llc::err_t sampleGUIComponentsKeyboardAppend(SApplication & app) {
 }
 
 sttc void sampleGUIComponentsThemeApply(SApplication & app, ::llc::SGUI & gui) nxpt {
-	::sampleGUIControlThemeApply(gui, app.CheckBox.IdControl, 0);
-	::sampleGUIControlThemeApply(gui, app.SliderHorizontal.IdRoot, 1);
-	::sampleGUIControlThemeApply(gui, app.SliderHorizontal.IdThumb, 1);
-	::sampleGUIControlThemeApply(gui, app.SliderVertical.IdRoot, 2);
-	::sampleGUIControlThemeApply(gui, app.SliderVertical.IdThumb, 2);
-	::sampleGUIControlThemeApply(gui, app.ControlEdit, 0);
-	::sampleGUIControlThemeApply(gui, app.ControlExit, 1);
-	::sampleGUIControlThemeApply(gui, app.InputBox.IdRoot, 2);
-	::sampleGUIControlThemeApply(gui, app.InputBox.IdText, 2);
-	::sampleGUIControlThemeApply(gui, app.InputBox.VirtualKeyboard.IdRoot, 2);
-	gui.Controls.Children[app.InputBox.VirtualKeyboard.IdRoot].for_each([&gui](cnst ::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(gui, idControl, 2); rtrn 0; });
+	::llc::controlColorsSampleApply(gui.Controls, app.CheckBox.IdControl, 0);
+	::llc::controlColorsSampleApply(gui.Controls, app.SliderHorizontal.IdRoot, 1);
+	::llc::controlColorsSampleApply(gui.Controls, app.SliderHorizontal.IdThumb, 1);
+	::llc::controlColorsSampleApply(gui.Controls, app.SliderVertical.IdRoot, 2);
+	::llc::controlColorsSampleApply(gui.Controls, app.SliderVertical.IdThumb, 2);
+	::llc::controlColorsSampleApply(gui.Controls, app.ControlEdit, 0);
+	::llc::controlColorsSampleApply(gui.Controls, app.ControlExit, 1);
+	::llc::controlColorsSampleApply(gui.Controls, app.InputBox.IdRoot, 2);
+	::llc::controlColorsSampleApply(gui.Controls, app.InputBox.IdText, 2);
+	::llc::controlColorsSampleApply(gui.Controls, app.InputBox.VirtualKeyboard.IdRoot, 2);
+	gui.Controls.Children[app.InputBox.VirtualKeyboard.IdRoot].for_each([&gui](cnst ::llc::cid_t & idControl) { ::llc::controlColorsSampleApply(gui.Controls, idControl, 2); rtrn 0; });
 }
 
 sttc ::llc::err_t sampleGUIComponentsControlsSetup(SApplication & app, ::llc::SGUI & gui) {
@@ -138,7 +130,7 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SApplication & app, ::llc::SG
 	panelPlacement.Border = {};
 	gui.Controls.Draw[app.ComponentsPanel].NoBorder = true;
 	gui.Controls.Draw[app.ComponentsPanel].NoClient = true;
-	::sampleGUIControlThemeApply(gui, app.ComponentsPanel, 2);
+	::llc::controlColorsSampleApply(gui.Controls, app.ComponentsPanel, 2);
 
 	if_fail_fe(::llc::checkBoxCreate(app.CheckBox, gui, app.ComponentsPanel, {{0, 0}, {32, 32}}));
 	cnst ::llc::cid_t idCheckBoxLabel = ::sampleGUIComponentsControlCreate(app, gui, "CHECK BOX | ENTER / SPACE", {{38, 0}, {212, 32}});
@@ -146,7 +138,7 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SApplication & app, ::llc::SG
 	gui.Controls.Draw[idCheckBoxLabel].NoBorder = true;
 	gui.Controls.Draw[idCheckBoxLabel].NoClient = true;
 	gui.Controls.Text[idCheckBoxLabel].Align = ::llc::ALIGN_CENTER_LEFT;
-	::sampleGUIControlThemeApply(gui, idCheckBoxLabel, 0);
+	::llc::controlColorsSampleApply(gui.Controls, idCheckBoxLabel, 0);
 
 	if_fail_fe(::llc::sliderCreate(app.SliderHorizontal, gui, app.ComponentsPanel, {{0, 40}, {250, 30}}, false, 35));
 	if_fail_fe(::llc::sliderCreate(app.SliderVertical, gui, app.ComponentsPanel, {{260, 0}, {40, 108}}, true, 65));
@@ -175,7 +167,7 @@ sttc ::llc::err_t sampleGUIComponentsSetup(SApplication & app) {
 	gui.Controls.Draw[app.Desktop].NoBorder = true;
 	gui.Controls.Draw[app.Desktop].NoClient = true;
 	gui.Controls.Constraints[app.Desktop].AttachSizeToControl = {app.Desktop, app.Desktop};
-	::sampleGUIControlThemeApply(gui, app.Desktop, 2);
+	::llc::controlColorsSampleApply(gui.Controls, app.Desktop, 2);
 	app.Help = ::llc::controlCreateChild(gui, app.Desktop);
 	if_true_fe(app.Help < 0);
 	gui.Controls.Placement[app.Help].Area = {{18, 18}, {1040, 42}};
@@ -184,7 +176,7 @@ sttc ::llc::err_t sampleGUIComponentsSetup(SApplication & app) {
 	gui.Controls.Text[app.Help].Text = "DRAG / CLICK TITLE TO FOLD VIEWPORTS | TAB / SHIFT+TAB FOCUS | ENTER / SPACE ACTIVATE | ARROWS / PAGE / HOME / END SLIDE | ESC CLOSES / EXITS";
 	gui.Controls.Text[app.Help].Align = ::llc::ALIGN_CENTER_LEFT;
 	gui.Controls.Text[app.Help].FontSelected = 1;
-	::sampleGUIControlThemeApply(gui, app.Help, 2);
+	::llc::controlColorsSampleApply(gui.Controls, app.Help, 2);
 	if_fail_fe(::sampleGUIComponentsCreate(app, gui, 0, "AZURE CPU SURFACE", {{80, 92}, {420, 250}}));
 	if_fail_fe(::sampleGUIComponentsCreate(app, gui, 1, "AMBER CPU SURFACE", {{408, 184}, {430, 280}}));
 	if_fail_fe(::sampleGUIComponentsCreate(app, gui, 2, "MONO CPU SURFACE", {{754, 104}, {360, 230}}));
@@ -198,7 +190,7 @@ sttc ::llc::err_t sampleGUIComponentsSetup(SApplication & app) {
 	gui.Controls.Placement[app.Performance].Margin = {1, 1, 1, 1};
 	gui.Controls.Text[app.Performance].Text = "FPS --    Frame -- ms";
 	gui.Controls.Text[app.Performance].FontSelected = 2;
-	::sampleGUIControlThemeApply(gui, app.Performance, 2);
+	::llc::controlColorsSampleApply(gui.Controls, app.Performance, 2);
 	rtrn 0;
 }
 
