@@ -346,7 +346,7 @@ sttc ::llc::err_t networkSetup(::gme::SApplication & app) {
 sttc ::llc::err_t guiSetup(::gme::SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
 	gui.SelectedFont = 8;
-	if_fail_fe(app.Desktop = ::llc::createScreenLayout(gui));
+	if_fail_fe(app.Desktop = ::llc::controlCreateLayout(gui));
 	::llc::pobj<::llc::SControlColors> colors;
 	if_null_fe(colors.create(*gui.Colors));
 	if_null_fe(colors->Palette.create(*gui.Colors->Palette));
