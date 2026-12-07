@@ -25,7 +25,7 @@ static	llc::err_t	setupConsole			(::llc::SGUI & gui, ::ssg::SSiegeUI & ssiegeUI)
 
 // initialize root gui layout and console input/virtual keyboard
 llc::err_t			ssg::setupSSiegeUI		(::llc::SGUI & gui, ::ssg::SSiegeUI & ssiegeUI) {
-	if_fail_fe(ssiegeUI.Root = ::llc::createScreenLayout(gui));
+	if_fail_fe(ssiegeUI.Root = ::llc::controlCreateLayout(gui));
 	if_fail_fe(::setupConsole(gui, ssiegeUI));
 	return 0; 
 }
@@ -41,7 +41,7 @@ llc::err_t			ssg::SSiegeApp::StateSwitch(APP_STATE newState) {
 		}
 		while(newState >= UI.RootPerState.size()) {	// create layouts for each state as they're required
 			::llc::cid_t				rootId;
-			if_fail_fe(rootId = UI.RootPerState[UI.RootPerState.push_back(::llc::createScreenLayout(*GUI, UI.Root))]);
+			if_fail_fe(rootId = UI.RootPerState[UI.RootPerState.push_back(::llc::controlCreateLayout(*GUI, UI.Root))]);
 			if_zero_e(GUI->Controls.SetHidden(rootId, true));
 		}
 				
@@ -187,7 +187,7 @@ static	llc::err_t	handleSSiegeEvent		(::ssg::SSiegeApp & app, ::llc::pobj<::ssg:
 	CASE_SSG_EVENT(result, app, WORLD_SETUP, appOutputEvents); 
 	CASE_SSG_EVENT(result, app, WORLD_VALUE, appOutputEvents); 
 	default: 
-		llc_warning_unhandled_event(eventToProcess); 
+		llc_warning_unhandled_value(eventToProcess.Type);
 		break;
 	}
 	return bool(result == 1);

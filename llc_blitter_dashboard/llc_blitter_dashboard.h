@@ -5,17 +5,12 @@
 #include "llc_path.h"
 #include "llc_json.h"
 #include "llc_gui_control_list.h"
+#include "llc_gui_widgets.h"
 
 #ifndef LLC_BLITTER_DASHBOARD_H_23627
 #define LLC_BLITTER_DASHBOARD_H_23627
 
 stxp ::llc::u0_t SAMPLE_GUI_VIEWPORT_COUNT = 4;
-
-stct SBlitterScroll {
-	::llc::cid_t			IdTrack		= ::llc::CID_INVALID;
-	::llc::cid_t			IdThumb		= ::llc::CID_INVALID;
-	bool					Vertical	= false;
-};
 
 stct SBlitterDashboard {
 	enum JSON_ENTRY_CHILD : ::llc::u0_t { JSON_ENTRY_CHILD_Row, JSON_ENTRY_CHILD_Count };
@@ -57,9 +52,9 @@ stct SBlitterDashboard {
 	::llc::u2_t			FileColumnOffset	= 0;
 	::llc::u2_t			FileLineWidthMax	= 0;
 	::llc::u2_t			VisibleColumns		= 0;
-	SBlitterScroll			FolderScrollY	= {};
-	SBlitterScroll			FileScrollY		= {};
-	SBlitterScroll			FileScrollX		= {};
+	::llc::SSlider			FolderScrollY	= {};
+	::llc::SSlider			FileScrollY		= {};
+	::llc::SSlider			FileScrollX		= {};
 	bool					WordWrap		= false;
 	bool					SelectAll		= false;
 	::llc::apod<::llc::rangeu2_t>	TextSelections = {};

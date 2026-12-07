@@ -38,70 +38,13 @@ sttc ::llc::SColorBGRA sampleGUIShade(::llc::SColorBGRA color, ::llc::u0_t shade
 	rtrn color * ((PALETTE_SHADE_COUNT - (::llc::f2_t)shade) / PALETTE_SHADE_COUNT);
 }
 
-sttc ::llc::SColorBGRA sampleGUIDesaturate(::llc::SColorBGRA color) nxpt {
-	cnst ::llc::u0_t gray = (::llc::u0_t)(((::llc::u2_t)color.r + color.g + color.b) / 3);
-	rtrn
-		{ (::llc::u0_t)((color.b + (::llc::u1_t)gray * 2) / 3)
-		, (::llc::u0_t)((color.g + (::llc::u1_t)gray * 2) / 3)
-		, (::llc::u0_t)((color.r + (::llc::u1_t)gray * 2) / 3)
-		};
-}
-
-sttc ::llc::u0_t sampleGUIStateShade(::llc::u0_t state) nxpt {
-	stxp ::llc::u0_t shades[::llc::GUI_CONTROL_PALETTE_COUNT] = {8, 10, 5, 11, 4, 7, 2, 7, 1, 13};
-	rtrn shades[state % ::llc::GUI_CONTROL_PALETTE_COUNT];
-}
-
-sttc ::llc::u0_t sampleGUIStateBorderOffset(::llc::u0_t state) nxpt {
-	stxp ::llc::u0_t offsets[::llc::GUI_CONTROL_PALETTE_COUNT] = {5, 1, 7, 3, 0, 1, 7, 3, 5, 5};
-	rtrn offsets[state % ::llc::GUI_CONTROL_PALETTE_COUNT];
-}
-
-sttc ::llc::SColorBGRA sampleGUITextColor(::llc::SColorBGRA background) nxpt {
-	cnst ::llc::u2_t luminance = (::llc::u2_t)background.r * 299 + (::llc::u2_t)background.g * 587 + (::llc::u2_t)background.b * 114;
-	rtrn ::sampleGUIShade({255, 255, 255}, luminance > 150000 ? 15 : 1);
-}
-
-sttc ::llc::err_t sampleGUIResourcesCreate(::llc::SGUI & gui) {
-	if_true_fe(0 == gui.Colors.create());
-	if_fail_fe(gui.Colors->Palettes.resize(SAMPLE_GUI_THEME_COUNT * ::llc::GUI_CONTROL_PALETTE_COUNT));
-	for(::llc::u0_t iTheme = 0; iTheme < SAMPLE_GUI_THEME_COUNT; ++iTheme)
-	for(::llc::u0_t iState = 0; iState < ::llc::GUI_CONTROL_PALETTE_COUNT; ++iState) {
-		::llc::astatic<::llc::bgra, ::llc::UI_CONTROL_AREA_COUNT> & palette = gui.Colors->Palettes[iTheme * ::llc::GUI_CONTROL_PALETTE_COUNT + iState];
-		::llc::SColorBGRA tone = ::sampleGUIThemeColor(iTheme);
-		if(iState == ::llc::GUI_CONTROL_PALETTE_DISABLED || iState == ::llc::GUI_CONTROL_PALETTE_SELECTED_DISABLED)
-			tone = ::sampleGUIDesaturate(tone);
-		cnst ::llc::u0_t shade = ::sampleGUIStateShade(iState);
-		cnst ::llc::SColorBGRA base = ::sampleGUIShade(tone, shade);
-		cnst ::llc::u0_t borderOffset = ::sampleGUIStateBorderOffset(iState);
-		cnst ::llc::u0_t borderShade = shade > 7
-			? (::llc::u0_t)(shade > borderOffset ? shade - borderOffset : 0)
-			: (::llc::u0_t)::llc::min((::llc::u2_t)shade + borderOffset, (::llc::u2_t)PALETTE_SHADE_COUNT - 1);
-		cnst ::llc::SColorBGRA borderColor = ::sampleGUIShade(tone, borderShade);
-		for(::llc::u2_t iArea = 0; iArea < palette.size(); ++iArea)
-			palette[iArea] = ::sampleGUIShade(tone, (::llc::u0_t)::llc::min((::llc::u2_t)shade + 5, (::llc::u2_t)PALETTE_SHADE_COUNT - 1));
-		palette[::llc::UI_CONTROL_AREA_BACKGROUND] = ::sampleGUIShade(tone, (::llc::u0_t)::llc::min((::llc::u2_t)shade + 6, (::llc::u2_t)PALETTE_SHADE_COUNT - 1));
-		palette[::llc::UI_CONTROL_AREA_CLIENT] = base;
-		palette[::llc::UI_CONTROL_AREA_BORDER_LEFT] = borderColor;
-		palette[::llc::UI_CONTROL_AREA_BORDER_TOP] = borderColor;
-		palette[::llc::UI_CONTROL_AREA_BORDER_RIGHT] = borderColor;
-		palette[::llc::UI_CONTROL_AREA_BORDER_BOTTOM] = borderColor;
-		palette[::llc::UI_CONTROL_AREA_TEXT_BACKGROUND] = ::sampleGUIShade(tone, (::llc::u0_t)::llc::min((::llc::u2_t)shade + 2, (::llc::u2_t)PALETTE_SHADE_COUNT - 1));
-		palette[::llc::UI_CONTROL_AREA_TEXT_FACE] = ::sampleGUITextColor(base);
-	}
-	::llc::SRasterFontManager fonts = {};
-	if_fail_fe(::llc::rasterFontDefaults(fonts));
-	gui.Fonts = fonts.Fonts;
-	rtrn 0;
-}
-
 sttc void sampleGUIControlThemeApply(::llc::SGUI & gui, ::llc::cid_t idControl, ::llc::u0_t theme) nxpt {
 	if(::llc::controlInvalid(gui.Controls, idControl))
 		rtrn;
 	::llc::SControlDraw & draw = gui.Controls.Draw[idControl];
-	draw.UseNewPalettes = true;
-	for(::llc::u0_t iState = 0; iState < ::llc::GUI_CONTROL_PALETTE_COUNT; ++iState)
-		draw.Palettes[iState] = (::llc::s1_t)((theme % SAMPLE_GUI_THEME_COUNT) * ::llc::GUI_CONTROL_PALETTE_COUNT + iState);
+	draw.UseNewPalettes = false;
+	// Existing default Azure, Amber and Mono ranges follow the two VGA ranges.
+	draw.ColorTheme = (::llc::s1_t)((32 + theme % SAMPLE_GUI_THEME_COUNT) * PALETTE_SHADE_COUNT + 8 + 1);
 }
 
 sttc void blitterDashboardImageUpdate(::llc::img8bgra & image, ::llc::u0_t theme, ::llc::u2_t frameIndex) nxpt {
@@ -206,9 +149,8 @@ sttc ::llc::err_t desktopFileRowsRefresh(SBlitterDashboard & app) {
 					cnst ::llc::rangeu2_t selection = app.TextSelections[iSelection];
 					selected = selection.Count && position >= selection.Offset && (::llc::u3_t)position < (::llc::u3_t)selection.Offset + selection.Count;
 				}
-				states[iCharacter] = {};
-				states[iCharacter].Flag = ::llc::setSelected(states[iCharacter].Flag, states[iCharacter].Mask, selected);
-				states[iCharacter].Flag = ::llc::setSwapColors(states[iCharacter].Flag, states[iCharacter].Mask, selected);
+				states[iCharacter].SetSelected(id, iCharacter, app.GUI.Controls.EventQueue, selected);
+				states[iCharacter].SetSwapColors(id, iCharacter, app.GUI.Controls.EventQueue, selected);
 			}
 		}
 	}
@@ -225,34 +167,24 @@ sttc ::llc::err_t desktopTextRowsRebuild(SBlitterDashboard & app) {
 	rtrn ::desktopFileRowsRefresh(app);
 }
 
-sttc ::llc::err_t desktopScrollCreate(SBlitterDashboard & app, SBlitterScroll & scroll, ::llc::u0_t iViewport, bool vertical) {
+sttc ::llc::err_t desktopScrollLayout(SBlitterDashboard & app, ::llc::SSlider & scroll, ::llc::u0_t iViewport, ::llc::u2_t visible, ::llc::u2_t total, ::llc::u2_t & value, bool corner) {
 	cnst ::llc::cid_t parent = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	if_fail_fe(scroll.IdTrack = ::llc::controlCreateChild(app.GUI, parent));
-	if_fail_fe(scroll.IdThumb = ::llc::controlCreateChild(app.GUI, scroll.IdTrack));
-	scroll.Vertical = vertical;
-	app.GUI.Controls.Placement[scroll.IdTrack].Border = {1, 1, 1, 1};
-	app.GUI.Controls.Placement[scroll.IdThumb].Border = {1, 1, 1, 1};
-	::sampleGUIControlThemeApply(app.GUI, scroll.IdTrack, iViewport);
-	::sampleGUIControlThemeApply(app.GUI, scroll.IdThumb, iViewport);
-	rtrn 0;
-}
-
-sttc ::llc::err_t desktopScrollLayout(SBlitterDashboard & app, SBlitterScroll & scroll, ::llc::u0_t iViewport, ::llc::u2_t visible, ::llc::u2_t total, ::llc::u2_t & value, bool corner) {
-	cnst ::llc::cid_t parent = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	cnst ::llc::n2s1_t clientSize = app.GUI.Controls.Placement[parent].Area.Size;
+	::llc::n2s1_t clientSize = app.GUI.Controls.Area[parent].Client.Global.Size;
+	if(0 == clientSize.x || 0 == clientSize.y)
+		clientSize = app.GUI.Controls.Placement[parent].Area.Size;
 	cnst ::llc::u2_t maximum = total > visible ? total - visible : 0;
 	value = ::llc::min(value, maximum);
-	::llc::SControlPlacement & track = app.GUI.Controls.Placement[scroll.IdTrack];
+	scroll.ValueLimits = {0, (::llc::s3_t)maximum};
+	scroll.ValueStep = 1;
+	scroll.ValuePage = visible;
+	::llc::SControlPlacement & track = app.GUI.Controls.Placement[scroll.IdRoot];
 	::llc::SControlPlacement & thumb = app.GUI.Controls.Placement[scroll.IdThumb];
 	cnst ::llc::s1_t trackLength = ::llc::max((::llc::s1_t)0, (::llc::s1_t)((scroll.Vertical ? clientSize.y : clientSize.x) - (corner ? 14 : 0)));
 	track.Area.Offset = scroll.Vertical ? ::llc::n2s1_t{(::llc::s1_t)::llc::max(0, (int)clientSize.x - 14), 0} : ::llc::n2s1_t{0, (::llc::s1_t)::llc::max(0, (int)clientSize.y - 14)};
 	track.Area.Size = scroll.Vertical ? ::llc::n2s1_t{14, trackLength} : ::llc::n2s1_t{trackLength, 14};
 	cnst ::llc::s1_t thumbLength = maximum && total ? (::llc::s1_t)::llc::min((::llc::u2_t)trackLength, ::llc::max((::llc::u2_t)16, (::llc::u2_t)((::llc::u3_t)trackLength * visible / total))) : trackLength;
-	cnst ::llc::s1_t travel = trackLength - thumbLength;
-	cnst ::llc::s1_t position = maximum && travel ? (::llc::s1_t)((::llc::u3_t)travel * value / maximum) : 0;
-	thumb.Area.Offset = scroll.Vertical ? ::llc::n2s1_t{0, position} : ::llc::n2s1_t{position, 0};
 	thumb.Area.Size = scroll.Vertical ? ::llc::n2s1_t{14, thumbLength} : ::llc::n2s1_t{thumbLength, 14};
-	rtrn ::llc::controlMetricsInvalidate(app.GUI.Controls, scroll.IdTrack);
+	rtrn ::llc::sliderSetValue(scroll, app.GUI, scroll.Vertical ? maximum - value : value);
 }
 
 sttc ::llc::err_t desktopScrollsLayout(SBlitterDashboard & app) {
@@ -272,23 +204,10 @@ sttc ::llc::err_t desktopScrollsLayout(SBlitterDashboard & app) {
 	rtrn ::desktopScrollLayout(app, app.FileScrollX, 1, app.VisibleColumns, app.WordWrap ? app.VisibleColumns : app.FileLineWidthMax, app.FileColumnOffset, true);
 }
 
-sttc bool desktopScrollInput(SBlitterDashboard & app, cnst SBlitterScroll & scroll, ::llc::u2_t maximum, ::llc::u2_t page, ::llc::u2_t & value) {
-	cnst ::llc::SInput & input = *app.Window.Input;
+sttc ::llc::err_t desktopScrollInput(SBlitterDashboard & app, ::llc::SSlider & scroll, ::llc::u2_t & value) {
 	cnst ::llc::u2_t before = value;
-	cnst ::llc::SControlArea & track = app.GUI.Controls.Area[scroll.IdTrack];
-	cnst ::llc::SControlArea & thumb = app.GUI.Controls.Area[scroll.IdThumb];
-	cnst ::llc::s2_t cursor = scroll.Vertical ? input.MouseCurrent.Position.y : input.MouseCurrent.Position.x;
-	cnst ::llc::s2_t thumbStart = scroll.Vertical ? thumb.Total.Global.Offset.y : thumb.Total.Global.Offset.x;
-	cnst ::llc::s2_t thumbLength = scroll.Vertical ? thumb.Total.Global.Size.y : thumb.Total.Global.Size.x;
-	if(input.MouseCurrent.ButtonState[0] && app.GUI.Controls.IsPressed(scroll.IdThumb)) {
-		cnst ::llc::s2_t trackStart = scroll.Vertical ? track.Client.Global.Offset.y : track.Client.Global.Offset.x;
-		cnst ::llc::s2_t trackLength = scroll.Vertical ? track.Client.Global.Size.y : track.Client.Global.Size.x;
-		cnst ::llc::s2_t travel = ::llc::max((::llc::s2_t)0, trackLength - thumbLength);
-		if(travel)
-			value = (::llc::u2_t)((::llc::u3_t)::llc::max((::llc::s2_t)0, ::llc::min(travel, cursor - trackStart - thumbLength / 2)) * maximum / travel);
-	}
-	else if(input.ButtonDown(0) && app.GUI.Controls.IsPressed(scroll.IdTrack))
-		value = cursor < thumbStart ? (value > page ? value - page : 0) : ::llc::min(maximum, value + page);
+	if_fail_fe(::llc::sliderUpdate(scroll, app.GUI, *app.Window.Input, false));
+	value = (::llc::u2_t)(scroll.Vertical ? scroll.ValueLimits.Max - scroll.ValueCurrent : scroll.ValueCurrent);
 	rtrn value != before;
 }
 
@@ -440,6 +359,8 @@ sttc ::llc::err_t desktopFileSelectionUpdate(SBlitterDashboard & app) {
 		cnst ::llc::s2_t mouseOffsetX = (::llc::s2_t)input.MouseCurrent.Position.x - app.GUI.Controls.Area[id].Text.Offset.x;
 		cnst ::llc::u2_t visibleColumn = 0 >= mouseOffsetX ? 0 : (::llc::u2_t)(mouseOffsetX / characterWidth);
 		cnst ::llc::u2_t firstColumn = app.WordWrap ? 0 : ::llc::min(app.FileColumnOffset, row.Text.size());
+		if(firstColumn >= row.Text.size())
+			continue;
 		cnst ::llc::s3_t cursor = ::desktopRowByte(app, iRow) - app.FileWindowStart + firstColumn + ::llc::min(visibleColumn, row.Text.size() - firstColumn);
 		characterOffset = (::llc::u2_t)cursor;
 		overTextLine = true;
@@ -552,7 +473,7 @@ sttc ::llc::err_t desktopFileWindowCheck(SBlitterDashboard & app) {
 ::llc::err_t blitterDashboardSetup(SBlitterDashboard & app) {
 	app.GUI.SelectedFont = 7;
 	app.GUI.ColorModeDefault = ::llc::GUI_COLOR_MODE_3D;
-	if_fail_fe(::sampleGUIResourcesCreate(app.GUI));
+	if_fail_fe(::llc::guiSetupDefaults(app.GUI));
 	app.Desktop = ::llc::controlCreate(app.GUI);
 	if_true_fe(app.Desktop < 0);
 	app.GUI.Controls.Draw[app.Desktop].NoBorder = true;
@@ -574,16 +495,24 @@ sttc ::llc::err_t desktopFileWindowCheck(SBlitterDashboard & app) {
 	if_fail_fe(::blitterDashboardCreate(app, 3, "BLITTER JSON", {{890, 346}, {360, 246}}));
 	if_fail_fe(::desktopListCreate(app, 0, app.FolderControls));
 	if_fail_fe(::desktopListCreate(app, 1, app.FileControls));
-	if_fail_fe(::desktopScrollCreate(app, app.FolderScrollY, 0, true));
-	if_fail_fe(::desktopScrollCreate(app, app.FileScrollY, 1, true));
-	if_fail_fe(::desktopScrollCreate(app, app.FileScrollX, 1, false));
+	cnst ::llc::cid_t folderTarget = app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t fileTarget = app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	if_fail_fe(::llc::sliderCreate(app.FolderScrollY, app.GUI, folderTarget, {{}, {14, 14}}, true, 0));
+	if_fail_fe(::llc::sliderCreate(app.FileScrollY, app.GUI, fileTarget, {{}, {14, 14}}, true, 0));
+	if_fail_fe(::llc::sliderCreate(app.FileScrollX, app.GUI, fileTarget, {{}, {14, 14}}, false, 0));
+	::sampleGUIControlThemeApply(app.GUI, app.FolderScrollY.IdRoot , 0);
+	::sampleGUIControlThemeApply(app.GUI, app.FolderScrollY.IdThumb, 0);
+	::sampleGUIControlThemeApply(app.GUI, app.FileScrollY.IdRoot   , 1);
+	::sampleGUIControlThemeApply(app.GUI, app.FileScrollY.IdThumb  , 1);
+	::sampleGUIControlThemeApply(app.GUI, app.FileScrollX.IdRoot   , 1);
+	::sampleGUIControlThemeApply(app.GUI, app.FileScrollX.IdThumb  , 1);
 	::llc::string initialFolder = {};
 	if_fail_fe(::llc::pathAbsolute(".", initialFolder));
 	if_fail_fe(::desktopFolderOpen(app, initialFolder));
 	if(0 <= ::llc::fileSize("./blitter.json"))
 		if_fail_fe(::desktopFileOpen(app, "./blitter.json"));
 	if_fail_fe(::desktopScrollsLayout(app));
-	if_fail_fe(::blitterDashboardActivate(app, 2));
+	if_fail_fe(::llc::controlToFront(app.GUI.Controls, app.Viewports[2].IdControl));
 	app.Performance = ::llc::controlCreate(app.GUI);
 	if_true_fe(app.Performance < 0);
 	app.GUI.Controls.Placement[app.Performance].Area = {{0, 14}, {360, 36}};
@@ -659,16 +588,19 @@ sttc ::llc::err_t desktopFileWindowCheck(SBlitterDashboard & app) {
 			if_fail_fe(::desktopFileWindowCheck(app));
 		}
 	}
-	cnst ::llc::u2_t folderMaximum = app.FolderEntries.Name.size() > DESKTOP_VISIBLE_ROWS - 1 ? app.FolderEntries.Name.size() - (DESKTOP_VISIBLE_ROWS - 1) : 0;
-	if(::desktopScrollInput(app, app.FolderScrollY, folderMaximum, DESKTOP_VISIBLE_ROWS - 1, app.FolderOffset))
+	cnst ::llc::err_t folderScrolled = ::desktopScrollInput(app, app.FolderScrollY, app.FolderOffset);
+	if_fail_fe(folderScrolled);
+	if(folderScrolled)
 		if_fail_fe(::desktopFolderRowsRefresh(app));
-	cnst ::llc::u2_t fileMaximum = app.TextRows.size() > DESKTOP_VISIBLE_ROWS ? app.TextRows.size() - DESKTOP_VISIBLE_ROWS : 0;
-	if(::desktopScrollInput(app, app.FileScrollY, fileMaximum, DESKTOP_VISIBLE_ROWS, app.FileOffset)) {
+	cnst ::llc::err_t fileScrolled = ::desktopScrollInput(app, app.FileScrollY, app.FileOffset);
+	if_fail_fe(fileScrolled);
+	if(fileScrolled) {
 		if_fail_fe(::desktopFileRowsRefresh(app));
 		if_fail_fe(::desktopFileWindowCheck(app));
 	}
-	cnst ::llc::u2_t columnMaximum = !app.WordWrap && app.FileLineWidthMax > app.VisibleColumns ? app.FileLineWidthMax - app.VisibleColumns : 0;
-	if(::desktopScrollInput(app, app.FileScrollX, columnMaximum, app.VisibleColumns, app.FileColumnOffset))
+	cnst ::llc::err_t columnScrolled = ::desktopScrollInput(app, app.FileScrollX, app.FileColumnOffset);
+	if_fail_fe(columnScrolled);
+	if(columnScrolled)
 		if_fail_fe(::desktopFileRowsRefresh(app));
 	if_fail_fe(::desktopFileSelectionUpdate(app));
 	for(::llc::u2_t i = 0; i < app.FolderControls.size(); ++i)
@@ -690,7 +622,7 @@ sttc ::llc::err_t desktopFileWindowCheck(SBlitterDashboard & app) {
 				}
 				else {
 					if_fail_fe(::desktopFileOpen(app, path));
-					if_fail_fe(::blitterDashboardActivate(app, 1));
+					if_fail_fe(::llc::controlToFront(app.GUI.Controls, app.Viewports[1].IdControl));
 				}
 			}
 			break;
@@ -716,7 +648,7 @@ sttc ::llc::err_t desktopFileWindowCheck(SBlitterDashboard & app) {
 	if_fail_fe(target.fill(::llc::SColorBGRA{16, 14, 12}));
 	for(::llc::u0_t iViewport = 2; iViewport < 3; ++iViewport) {
 		cnst ::llc::cid_t idClient = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-		cnst ::llc::n2u2_t imageSize = app.GUI.Controls.Placement[idClient].Area.Size.u2();
+		cnst ::llc::n2u2_t imageSize = app.GUI.Controls.Area[idClient].Client.Global.Size.u2();
 		if(clientImages[iViewport].metrics() != imageSize)
 			if_fail_fe(clientImages[iViewport].resize(imageSize));
 		::blitterDashboardImageUpdate(clientImages[iViewport], iViewport, frameIndex);
