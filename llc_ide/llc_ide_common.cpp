@@ -7,7 +7,7 @@
 
 sttc llc::err_t fileViewerTextViewsClear(SGUI & gui, SFileEditor & editor) {
 	for(u2_t iControl = 0; iControl < editor.Lines.IdControls.size(); ++iControl)
-		if_fail_fe(controlTextSet(gui, editor.Lines.IdControls[iControl], {}));
+		if_fail_fe(controlTextSet(gui.Controls, editor.Lines.IdControls[iControl], {}));
 	editor.FileLines.clear();
 	editor.FileLineWidthMax = 0;
 	rtrn 0;
@@ -371,8 +371,31 @@ llc::err_t fileViewerEditorHandle(SGUI & gui, SVirtualKeyboard & keyboard, SFile
 llc::err_t fileViewerEditorInput(SGUI & gui, SVirtualKeyboard & keyboard, SFileEditor & editor, TQueueSystemEvent frameEvents, cnst SInput & input) {
 	TQueueSystemEvent systemEvents = frameEvents;
 	cnst u2_t physicalEventCount = systemEvents.size();
-	if_fail_fe(guiProcessControls(gui, [&keyboard, &systemEvents](cid_t iControl) {
-		rtrn virtualKeyboardHandleEvent(keyboard, iControl, systemEvents);
+	apod<SVirtualKeyboardEvent> keyboardEvents = {};
+	if_fail_fe(controlHandle(gui.Controls, [&keyboard, &keyboardEvents](cid_t iControl) {
+		rtrn virtualKeyboardHandleEvent(keyboard, iControl, keyboardEvents);
+	}));
+	if_fail_fe(keyboardEvents.for_each([&systemEvents](cnst SVirtualKeyboardEvent & event) -> err_t {
+		if(event.Type == VK_EVENT_Release)
+			rtrn eventEnqueueTextChar(systemEvents, (u2_t)event.ScanCode);
+		if(event.Type != VK_EVENT_Edit)
+			rtrn 0;
+		switch(event.ScanCode) {
+		case VK_SCANCODE_Escape: return eventEnqueueKeyboardDown(systemEvents, SYSTEM_KEY_Escape);
+		case VK_SCANCODE_Enter: return eventEnqueueKeyboardDown(systemEvents, SYSTEM_KEY_Enter);
+		case VK_SCANCODE_Backspace: return eventEnqueueKeyboardDown(systemEvents, SYSTEM_KEY_Backspace);
+		case VK_SCANCODE_Clear: return eventEnqueueKeyboardDown(systemEvents, SYSTEM_KEY_Clear);
+		case VK_SCANCODE_Delete: return eventEnqueueKeyboardDown(systemEvents, SYSTEM_KEY_Delete);
+		case VK_SCANCODE_Left: return eventEnqueueKeyboardDown(systemEvents, SYSTEM_KEY_Left);
+		case VK_SCANCODE_Right: return eventEnqueueKeyboardDown(systemEvents, SYSTEM_KEY_Right);
+		case VK_SCANCODE_Up: return eventEnqueueKeyboardDown(systemEvents, SYSTEM_KEY_Up);
+		case VK_SCANCODE_Down: return eventEnqueueKeyboardDown(systemEvents, SYSTEM_KEY_Down);
+		case VK_SCANCODE_Home: return eventEnqueueKeyboardDown(systemEvents, SYSTEM_KEY_Home);
+		case VK_SCANCODE_End: return eventEnqueueKeyboardDown(systemEvents, SYSTEM_KEY_End);
+		case VK_SCANCODE_Page_Up: return eventEnqueueKeyboardDown(systemEvents, SYSTEM_KEY_Prior);
+		case VK_SCANCODE_Page_Down: return eventEnqueueKeyboardDown(systemEvents, SYSTEM_KEY_Next);
+		default: return 0;
+		}
 	}));
 	bool shiftDown = input.KeyboardPrevious.KeyState[SYSTEM_KEY_Shift] != 0;
 	bool controlDown = input.KeyboardPrevious.KeyState[SYSTEM_KEY_Control] != 0;
