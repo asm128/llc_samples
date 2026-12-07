@@ -140,8 +140,7 @@ stct SSampleGUIViewport {
 	::llc::u2_t			VisibleColumns		= 0;
 	bool					WordWrap		= false;
 	bool					SelectAll		= false;
-	::llc::astatic<::llc::SViewport, SAMPLE_GUI_VIEWPORT_COUNT>
-						Viewports		= {};
+	::llc::astcid<SAMPLE_GUI_VIEWPORT_COUNT> Viewports = {{::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID}};
 	::llc::astatic<::llc::astcid<::llc::GUI_VIEWPORT_ACTION_COUNT>, SAMPLE_GUI_VIEWPORT_COUNT>
 						ViewportActions = {};
 };

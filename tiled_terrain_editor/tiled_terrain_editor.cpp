@@ -28,7 +28,7 @@ enum GND_EDITOR_ACTION : ::llc::u0_t
 
 sttc ::llc::err_t consoleRowsRefresh(::gme::SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
-	cnst ::llc::cid_t target = app.Viewports[::gme::GND_EDITOR_VIEWPORT_CONSOLE].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t target = ::llc::viewportControl(*app.Framework.GUI, app.Viewports[::gme::GND_EDITOR_VIEWPORT_CONSOLE], ::llc::VIEWPORT_CONTROL_TARGET);
 	cnst ::llc::s1_t rowHeight = app.ConsoleControls.size() ? ::llc::max((::llc::s1_t)1, gui.Controls.Placement[app.ConsoleControls[0]].Area.Size.y) : 1;
 	::llc::n2s1_t clientSize = gui.Controls.Area[target].Client.Global.Size;
 	if(0 == clientSize.y)
@@ -102,7 +102,7 @@ sttc ::llc::err_t minimapUpdate(::gme::SApplication & app) {
 	}));
 	if_fail_fe(editor.Minimap.resize(scene.GND.Dimensions * 4U));
 	if_fail_fe(::llc::grid_scale(editor.Minimap.View, editor.MinimapSource.View));
-	cnst ::llc::cid_t target = app.Viewports[::gme::GND_EDITOR_VIEWPORT_MINIMAP].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t target = ::llc::viewportControl(*app.Framework.GUI, app.Viewports[::gme::GND_EDITOR_VIEWPORT_MINIMAP], ::llc::VIEWPORT_CONTROL_TARGET);
 	app.Framework.GUI->Controls.Views[target] = editor.Minimap.View;
 	app.Framework.GUI->Controls.Images[target].ImageAlign = ::llc::ALIGN_CENTER_RIGHT;
 	rtrn 0;
@@ -264,20 +264,20 @@ sttc ::llc::err_t editorControlsUpdate(::gme::SApplication & app) {
 
 sttc ::llc::err_t viewportCreate(::gme::SApplication & app, ::llc::u0_t index, ::llc::vcst_t title, cnst ::llc::rect2s1_t & area) {
 	::llc::SGUI & gui = *app.Framework.GUI;
-	::llc::SViewport & viewport = app.Viewports[index];
+	::llc::cid_t & viewport = app.Viewports[index];
 	if_fail_fe(::llc::guiCreateViewport(gui, viewport, app.Desktop, app.ViewportActions[index]));
-	gui.Controls.Placement[viewport.IdControl].Area = area;
-	gui.Controls.Placement[viewport.IdControl].Border = {3, 3, 3, 3};
-	cnst ::llc::cid_t titleControl = viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE];
+	gui.Controls.Placement[viewport].Area = area;
+	gui.Controls.Placement[viewport].Border = {3, 3, 3, 3};
+	cnst ::llc::cid_t titleControl = ::llc::viewportControl(*app.Framework.GUI, viewport, ::llc::VIEWPORT_CONTROL_TITLE);
 	if_fail_fe(::llc::controlTextSet(gui.Controls, titleControl, title));
-	cnst ::llc::cid_t target = viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t target = ::llc::viewportControl(*app.Framework.GUI, viewport, ::llc::VIEWPORT_CONTROL_TARGET);
 	gui.Controls.Images[target].ImageAlign = ::llc::ALIGN_CENTER;
-	rtrn ::llc::controlMetricsInvalidate(gui.Controls, viewport.IdControl);
+	rtrn ::llc::controlMetricsInvalidate(gui.Controls, viewport);
 }
 
 sttc ::llc::err_t consoleSetup(::gme::SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
-	cnst ::llc::cid_t target = app.Viewports[::gme::GND_EDITOR_VIEWPORT_CONSOLE].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t target = ::llc::viewportControl(*app.Framework.GUI, app.Viewports[::gme::GND_EDITOR_VIEWPORT_CONSOLE], ::llc::VIEWPORT_CONTROL_TARGET);
 	::llc::astatic<::llc::vcst_t, GND_EDITOR_CONSOLE_ROWS> labels = {};
 	::llc::SControlPlacement row = {};
 	row.Area.Size = {0, 20};
@@ -301,7 +301,7 @@ sttc ::llc::err_t consoleSetup(::gme::SApplication & app) {
 
 sttc ::llc::err_t editorSetup(::gme::SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
-	cnst ::llc::cid_t target = app.Viewports[::gme::GND_EDITOR_VIEWPORT_MINIMAP].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t target = ::llc::viewportControl(*app.Framework.GUI, app.Viewports[::gme::GND_EDITOR_VIEWPORT_MINIMAP], ::llc::VIEWPORT_CONTROL_TARGET);
 	stxp ::llc::vcst_t labels[] = {"PREVIOUS TILE", "NEXT TILE", "PREVIOUS CORNER", "NEXT CORNER", "LOWER 0.5", "RAISE 0.5"};
 	::llc::SControlPlacement row = {};
 	row.Area = {{4, 4}, {176, 26}};
@@ -331,7 +331,7 @@ sttc ::llc::err_t networkSetup(::gme::SApplication & app) {
 	}
 	if_fail_fe(::llc::setupGUI(app.Client.UI, gui));
 	if_fail_fe(::llc::setupGUI(app.Server.UI, gui));
-	cnst ::llc::cid_t target = app.Viewports[::gme::GND_EDITOR_VIEWPORT_NETWORK].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t target = ::llc::viewportControl(*app.Framework.GUI, app.Viewports[::gme::GND_EDITOR_VIEWPORT_NETWORK], ::llc::VIEWPORT_CONTROL_TARGET);
 	if_fail_fe(::llc::controlSetParent(gui.Controls, app.Client.UI.Root, target));
 	if_fail_fe(::llc::controlSetParent(gui.Controls, app.Server.UI.Root, target));
 	gui.Controls.Constraints[app.Client.UI.Root] = {};
@@ -367,14 +367,14 @@ sttc ::llc::err_t guiSetup(::gme::SApplication & app) {
 	gui.Controls.Text[app.Help].Align = ::llc::ALIGN_CENTER_LEFT;
 	if_fail_fe(::llc::controlTextSet(gui.Controls, app.Help, "GND: ENTER PATH IN CONSOLE | EDIT: SELECT TILE/CORNER THEN RAISE/LOWER | VIEWPORTS: DRAG TITLE, RESIZE ANY EDGE, '_' FOLDS"));
 	if_fail_fe(::viewportCreate(app, ::gme::GND_EDITOR_VIEWPORT_TERRAIN, "GND TERRAIN", {{24, 50}, {860, 600}}));
-	gui.Controls.Draw[app.Viewports[::gme::GND_EDITOR_VIEWPORT_TERRAIN].IdControls[::llc::VIEWPORT_CONTROL_TARGET]].ColorTheme = (::llc::s1_t)(terrainClientThemeIndex + 1);
+	gui.Controls.Draw[::llc::viewportControl(*app.Framework.GUI, app.Viewports[::gme::GND_EDITOR_VIEWPORT_TERRAIN], ::llc::VIEWPORT_CONTROL_TARGET)].ColorTheme = (::llc::s1_t)(terrainClientThemeIndex + 1);
 	if_fail_fe(::viewportCreate(app, ::gme::GND_EDITOR_VIEWPORT_MINIMAP, "MINIMAP / TILE HEIGHT", {{910, 50}, {480, 360}}));
 	if_fail_fe(::viewportCreate(app, ::gme::GND_EDITOR_VIEWPORT_CONSOLE, "GND CONSOLE", {{24, 680}, {860, 190}}));
 	if_fail_fe(::viewportCreate(app, ::gme::GND_EDITOR_VIEWPORT_NETWORK, "REMOTE CLIENT / SERVER", {{910, 440}, {480, 430}}));
 	if_fail_fe(::editorSetup(app));
 	if_fail_fe(::consoleSetup(app));
 	if_fail_fe(::networkSetup(app));
-	if_fail_fe(::llc::controlToFront(gui.Controls, app.Viewports[::gme::GND_EDITOR_VIEWPORT_TERRAIN].IdControl));
+	if_fail_fe(::llc::controlToFront(gui.Controls, app.Viewports[::gme::GND_EDITOR_VIEWPORT_TERRAIN]));
 	rtrn ::llc::guiUpdateMetrics(gui, app.Framework.RootWindow.Size, true);
 }
 
@@ -392,11 +392,11 @@ sttc ::llc::err_t processNetworkEvent(::gme::SApplication & app, cnst ::llc::SEv
 
 sttc ::llc::err_t viewportsUpdate(::gme::SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
-	rtrn (::llc::view<::llc::SViewport>{app.Viewports.begin(), app.Viewports.size()}).for_each([&](::llc::SViewport & viewport) -> ::llc::err_t {
-		if(::llc::controlHidden(gui.Controls, viewport.IdControl))
+	rtrn (::llc::view<::llc::cid_t>{app.Viewports.begin(), app.Viewports.size()}).for_each([&](::llc::cid_t & viewport) -> ::llc::err_t {
+		if(::llc::controlHidden(gui.Controls, viewport))
 			rtrn 0;
-		if(gui.Controls.IsAction(viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE])) {
-			gui.Controls.SetHidden(viewport.IdControl, true);
+		if(gui.Controls.IsAction(::llc::viewportControl(*app.Framework.GUI, viewport, ::llc::VIEWPORT_CONTROL_CLOSE))) {
+			gui.Controls.SetHidden(viewport, true);
 			rtrn 0;
 		}
 		rtrn 0;
@@ -519,7 +519,7 @@ sttc ::llc::err_t sceneEditorDrawD3D(::gme::SApplication & app) {
 	context->OMSetRenderTargets(1, &renderTarget, resources.GetDepthStencilView());
 	cnst ::llc::rgbaf clear = GND_EDITOR_BACKGROUND;
 	context->ClearRenderTargetView(renderTarget, &clear.r);
-	cnst ::llc::cid_t target = app.Viewports[::gme::GND_EDITOR_VIEWPORT_TERRAIN].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t target = ::llc::viewportControl(*app.Framework.GUI, app.Viewports[::gme::GND_EDITOR_VIEWPORT_TERRAIN], ::llc::VIEWPORT_CONTROL_TARGET);
 	gui.Controls.Views[target] = {};
 	if(scene.GND.Tiles.size() && false == ::llc::controlHidden(gui.Controls, target)) {
 		cnst ::llc::rect2s1_t area = gui.Controls.Area[target].Client.Global;
