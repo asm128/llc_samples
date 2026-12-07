@@ -21,11 +21,11 @@ LLC_USING_ASTATIC();
 stxp ::llc::u2_t DESKTOP_VISIBLE_ROWS = 20;
 stxp ::llc::u2_t DESKTOP_FILE_MAX_BYTES = 4 * 1024 * 1024; // Below the 100 MiB read limit.
 
-stacxpr ::llc::u0_t SAMPLE_GUI_THEME_COUNT = 3;
-stacxpr ::llc::u0_t PALETTE_SHADE_COUNT = 16;
+stxp ::llc::u0_t SAMPLE_GUI_THEME_COUNT = 3;
+stxp ::llc::u0_t PALETTE_SHADE_COUNT = 16;
 
 sttc ::llc::SColorBGRA sampleGUIThemeColor(::llc::u0_t theme) nxpt {
-	stacxpr ::llc::SColorBGRA colors[SAMPLE_GUI_THEME_COUNT] =
+	stxp ::llc::SColorBGRA colors[SAMPLE_GUI_THEME_COUNT] =
 		{ {248, 208,  72}
 		, { 32, 176, 248}
 		, {232, 232, 232}
@@ -512,7 +512,7 @@ sttc ::llc::err_t desktopFileWindowCheck(SBlitterDashboard & app) {
 	if(0 <= ::llc::fileSize("./blitter.json"))
 		if_fail_fe(::desktopFileOpen(app, "./blitter.json"));
 	if_fail_fe(::desktopScrollsLayout(app));
-	if_fail_fe(::blitterDashboardActivate(app, 2));
+	if_fail_fe(::llc::controlToFront(app.GUI.Controls, app.Viewports[2].IdControl));
 	app.Performance = ::llc::controlCreate(app.GUI);
 	if_true_fe(app.Performance < 0);
 	app.GUI.Controls.Placement[app.Performance].Area = {{0, 14}, {360, 36}};
@@ -622,7 +622,7 @@ sttc ::llc::err_t desktopFileWindowCheck(SBlitterDashboard & app) {
 				}
 				else {
 					if_fail_fe(::desktopFileOpen(app, path));
-					if_fail_fe(::blitterDashboardActivate(app, 1));
+					if_fail_fe(::llc::controlToFront(app.GUI.Controls, app.Viewports[1].IdControl));
 				}
 			}
 			break;
