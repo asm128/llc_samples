@@ -86,8 +86,8 @@ static	::llc::err_t			uiPlayerSetupHome		(::ghg::SUIPlayer & uiPlayer, ::llc::po
 	playerGUI.Controls.Placement[uiPlayer.InputBox.IdRoot].Align			= playerAlign;
 	playerGUI.Controls.Placement[uiPlayer.InputBox.IdRoot].Area.Offset.x	= 240;
 
-	if_fail_fe(::llc::controlFontSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, 10));
-	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, playerName));
+	if_fail_fe(::llc::controlFontSet(playerGUI.Controls, uiPlayer.ControlsDialogHome[::ghg::UI_PROFILE_Name], 10));
+	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, uiPlayer.ControlsDialogHome[::ghg::UI_PROFILE_Name], playerName));
 	return 0;
 }
 
@@ -478,9 +478,9 @@ static	::llc::err_t	uiPlayerUpdateHome	(::ghg::SUIPlayer & uiPlayer, ::llc::u1_t
 	::llc::SDialog				& playerDialog		= uiPlayer.DialogHome;
 	::llc::SGUI					& playerGUI			= *playerDialog.GUI;
 	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Score, uiPlayer.TextScore.Storage));
-	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, playerName));
+	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, uiPlayer.ControlsDialogHome[::ghg::UI_PROFILE_Name], playerName));
 	{
-		::llc::SControlDraw			& controlDraw		= playerGUI.Controls.Draw[playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name];
+		::llc::SControlDraw			& controlDraw		= playerGUI.Controls.Draw[uiPlayer.ControlsDialogHome[::ghg::UI_PROFILE_Name]];
 		controlDraw.ColorTheme		= int16_t(3 + iPlayer);
 		const ::llc::SControlTheme	& theme				= (*playerGUI.Colors->ControlThemes)[(0 == controlDraw.ColorTheme) ? playerGUI.ThemeDefault : controlDraw.ColorTheme - 1];
 		const ::llc::astu2_t<::llc::UI_CONTROL_AREA_COUNT>	& colorCombo	= theme.ColorCombos[::llc::GUI_CONTROL_PALETTE_NORMAL];
@@ -684,10 +684,8 @@ static	::llc::err_t	guiUpdateHome				(::ghg::SGalaxyHellApp & app, ::llc::vpobj<
 		}
 		else {
 			::llc::controlHandle(gui.Controls, controlsToProcess, [&](::llc::u2_t iControl) {
-				::llc::u2_t					offsetControl				= dialog.Root + 1;
-				switch(iControl - (offsetControl)) {
-				case ::ghg::UI_PROFILE_Name:
-					uiPlayer.InputBox.SetText(gui, gui.Controls.Text[offsetControl + ::ghg::UI_PROFILE_Name].Text);
+				if(iControl == (::llc::u2_t)uiPlayer.ControlsDialogHome[::ghg::UI_PROFILE_Name]) {
+					uiPlayer.InputBox.SetText(gui, gui.Controls.Text[uiPlayer.ControlsDialogHome[::ghg::UI_PROFILE_Name]].Text);
 					uiPlayer.InputBox.Edit(gui, true);
 				}
 				return 0;
