@@ -39,10 +39,6 @@ stct SSampleGUIViewport {
 						Viewports		= {};
 	::llc::astatic<::llc::astcid<::llc::GUI_VIEWPORT_ACTION_COUNT>, SAMPLE_GUI_VIEWPORT_COUNT>
 						ViewportActions = {};
-	::llc::astatic<::llc::n2s1_t, SAMPLE_GUI_VIEWPORT_COUNT>
-						UnfoldedSize		= {};
-	::llc::astatic<bool, SAMPLE_GUI_VIEWPORT_COUNT>
-						Folded			= {};
 };
 
 ::llc::err_t	sampleGUIViewportSetup				(SSampleGUIViewport & app);

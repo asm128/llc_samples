@@ -21,7 +21,7 @@ sttc ::llc::err_t				updateIcon				(::llc::SGUI & gui, _tScreen & screen, ::llc:
 	cnst ::llc::cid_t						controlIndex			= screen.ControlIds[idControl];
 	::dry::SControlImages					& icons					= screen.ControlIcons[idControl];
 	if(-1 != controlIndex)
-		gui.Controls.Images[controlIndex].Image = isOn ? icons.On.View : icons.Off.View;
+		gui.Controls.Views[controlIndex] = isOn ? icons.On.View : icons.Off.View;
 	return 0;
 }
 
@@ -31,7 +31,7 @@ llc::err_t dry::updateScreenHUD	(::dry::SApplication & app) {
 	::timeFormat(bufferTime);
 	if(::llc::vcst_t{bufferTime} != ::llc::vcst_t{app.TimeString.Storage}) {
 		::llc::memcpy_s(app.TimeString.Storage, bufferTime);
-		if_fail_e(::llc::failed(::llc::controlTextSet(gui, app.Screens.HUD.ControlIds[::dry::SCREEN_CONTROL_HUD_CALENDAR], app.TimeString.Storage)));
+		if_fail_e(::llc::failed(::llc::controlTextSet(gui.Controls, app.Screens.HUD.ControlIds[::dry::SCREEN_CONTROL_HUD_CALENDAR], app.TimeString.Storage)));
 	}
 	if_fail_e(::llc::failed(::updateIcon(gui, app.Screens.HUD , ::dry::SCREEN_CONTROL_HUD_DOOR		, app.Dryer.State.DoorClosed)));
 	if_fail_e(::llc::failed(::updateIcon(gui, app.Screens.HUD , ::dry::SCREEN_CONTROL_HUD_ETHERNET	, app.Comms.Ethernet		)));

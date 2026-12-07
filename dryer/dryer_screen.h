@@ -69,21 +69,21 @@ namespace dry
 			controlDraw.FrameOut							= controlSetup.FrameOut;
 			if(controlSetup.NoHoverEffect)
 				controlState.Mask							= ::llc::bit_clear(controlState.Mask, ::llc::GUI_CONTROL_FLAG_Hovered);
-			::llc::controlSetParent(gui, controlIndex, (controlSetup.IdParent == -1) ? rootControlIndex : screen.ControlIds[controlSetup.IdParent]);
+			::llc::controlSetParent(gui.Controls, controlIndex, (controlSetup.IdParent == -1) ? rootControlIndex : screen.ControlIds[controlSetup.IdParent]);
 
 			if((controlSetup.IconPathOff == controlSetup.IconPathOn) && controlSetup.IconPathOn.size()) {
 				if_fail_cef(::llc::pngFileLoad(pngCache, controlSetup.IconPathOff, screen.ControlIcons[controlSetup.Id].Off), "Failed to load icon: '%.*s'", controlSetup.IconPathOff.begin());
-				controlImage.Image							= screen.ControlIcons[controlSetup.Id].Off.View;
+				gui.Controls.Views[controlIndex]				= screen.ControlIcons[controlSetup.Id].Off.View;
 				screen.ControlIcons[controlSetup.Id].On.View	= screen.ControlIcons[controlSetup.Id].Off.View;
 			}
 			else {
 				if(controlSetup.IconPathOn.size()) {
 					if_fail_cef(::llc::pngFileLoad(pngCache, controlSetup.IconPathOn , screen.ControlIcons[controlSetup.Id].On), "Failed to load icon: '%.*s'", controlSetup.IconPathOn.begin());
-					controlImage.Image							= screen.ControlIcons[controlSetup.Id].On.View;
+					gui.Controls.Views[controlIndex]				= screen.ControlIcons[controlSetup.Id].On.View;
 				}
 				if(controlSetup.IconPathOff.size()) {
 					if_fail_cef(::llc::pngFileLoad(pngCache, controlSetup.IconPathOff, screen.ControlIcons[controlSetup.Id].Off), "Failed to load icon: '%.*s'", controlSetup.IconPathOff.begin());
-					controlImage.Image							= screen.ControlIcons[controlSetup.Id].Off.View;
+					gui.Controls.Views[controlIndex]				= screen.ControlIcons[controlSetup.Id].Off.View;
 				}
 			}
 		}

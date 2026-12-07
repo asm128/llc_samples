@@ -5,7 +5,7 @@
 
 namespace dry
 {
-	::llc::err_t					setupPalettes	(::llc::SGUIColors & gui);
+	::llc::err_t					setupPalettes	(::llc::SControlColors & gui);
 } // namespace
 
 #endif // DRYER_PALETTE_H_928347982374

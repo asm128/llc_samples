@@ -123,7 +123,7 @@ sttc ::llc::err_t selectBodyType(SSampleSolarSystem & app, ::llc::CELESTIAL_BODY
 }
 
 ::llc::err_t sampleSolarSystemDraw(SSampleSolarSystem & app, ::llc::SWindow::TOffscreen & backBuffer) {
-	if_fail_fe(::llc::guiUpdateMetrics(app.GUI, backBuffer.Color.metrics().u1(), app.GUI.LastSize != backBuffer.Color.metrics().u1() || app.GUI.LastZoom != app.GUI.Zoom));
+	if_fail_fe(::llc::guiUpdateMetrics(app.GUI, backBuffer.Color.metrics().u1(), app.GUI.Controls.LastSize != backBuffer.Color.metrics().u1() || app.GUI.LastZoom != app.GUI.Zoom));
 	backBuffer.Color.View.fill(SAMPLE_CLEAR_COLOR);
 	backBuffer.DepthStencil.View.fill((::llc::u2_t)-1);
 	if_fail_fe(::sampleSolarSystemCamera(app));
@@ -242,7 +242,7 @@ sttc ::llc::err_t sampleSolarSystemDrawD3D(SApplication & app) {
 	SSampleSolarSystem & sample = app.Sample;
 	::llc::SGUI & gui = sample.GUI;
 	if_fail_fe(::sampleSolarSystemCamera(sample));
-	if_fail_fe(::llc::guiUpdateMetrics(gui, sample.Window.Size, gui.LastSize != sample.Window.Size || gui.LastZoom != gui.Zoom));
+	if_fail_fe(::llc::guiUpdateMetrics(gui, sample.Window.Size, gui.Controls.LastSize != sample.Window.Size || gui.LastZoom != gui.Zoom));
 	auto & resources = *d3d.DeviceResources;
 	auto context = resources.GetD3DDeviceContext();
 	ID3D11RenderTargetView * target = resources.GetBackBufferRenderTargetView();

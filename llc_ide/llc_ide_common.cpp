@@ -7,7 +7,7 @@
 
 sttc llc::err_t fileViewerTextViewsClear(SGUI & gui, SFileEditor & editor) {
 	for(u2_t iControl = 0; iControl < editor.Lines.IdControls.size(); ++iControl)
-		if_fail_fe(controlTextSet(gui, editor.Lines.IdControls[iControl], {}));
+		if_fail_fe(controlTextSet(gui.Controls, editor.Lines.IdControls[iControl], {}));
 	editor.FileLines.clear();
 	editor.FileLineWidthMax = 0;
 	rtrn 0;
@@ -369,34 +369,60 @@ llc::err_t fileViewerEditorHandle(SGUI & gui, SVirtualKeyboard & keyboard, SFile
 }
 
 llc::err_t fileViewerEditorInput(SGUI & gui, SVirtualKeyboard & keyboard, SFileEditor & editor, TQueueSystemEvent frameEvents, cnst SInput & input) {
-	TQueueSystemEvent systemEvents = frameEvents;
-	cnst u2_t physicalEventCount = systemEvents.size();
-	if_fail_fe(guiProcessControls(gui, [&keyboard, &systemEvents](cid_t iControl) {
-		rtrn virtualKeyboardHandleEvent(keyboard, iControl, systemEvents);
+	apod<SVirtualKeyboardEvent> virtualEvents = {};
+	if_fail_fe(controlHandle(gui.Controls, [&keyboard, &virtualEvents](cid_t iControl) {
+		rtrn virtualKeyboardHandleEvent(keyboard, iControl, virtualEvents);
 	}));
+	for(u2_t iEvent = 0; iEvent < virtualEvents.size(); ++iEvent) {
+		cnst SVirtualKeyboardEvent & virtualEvent = virtualEvents[iEvent];
+		if(VK_EVENT_Release == virtualEvent.Type) {
+			if(virtualEvent.ScanCode)
+				if_fail_fe(::fileViewerTextInsert(gui, editor, (sc_t)virtualEvent.ScanCode));
+			continue;
+		}
+		if(VK_EVENT_Edit != virtualEvent.Type)
+			continue;
+		SYSTEM_KEY systemKey = {};
+		switch(virtualEvent.ScanCode) {
+		default: continue;
+		case VK_SCANCODE_Escape		: systemKey = SYSTEM_KEY_Escape	; break;
+		case VK_SCANCODE_Enter		: systemKey = SYSTEM_KEY_Enter		; break;
+		case VK_SCANCODE_Backspace	: systemKey = SYSTEM_KEY_Backspace	; break;
+		case VK_SCANCODE_Clear		: systemKey = SYSTEM_KEY_Clear		; break;
+		case VK_SCANCODE_Delete		: systemKey = SYSTEM_KEY_Delete	; break;
+		case VK_SCANCODE_Left		: systemKey = SYSTEM_KEY_Left		; break;
+		case VK_SCANCODE_Right		: systemKey = SYSTEM_KEY_Right		; break;
+		case VK_SCANCODE_Up			: systemKey = SYSTEM_KEY_Up		; break;
+		case VK_SCANCODE_Down		: systemKey = SYSTEM_KEY_Down		; break;
+		case VK_SCANCODE_Home		: systemKey = SYSTEM_KEY_Home		; break;
+		case VK_SCANCODE_End			: systemKey = SYSTEM_KEY_End		; break;
+		case VK_SCANCODE_Page_Up		: systemKey = SYSTEM_KEY_Prior		; break;
+		case VK_SCANCODE_Page_Down	: systemKey = SYSTEM_KEY_Next		; break;
+		}
+		if_fail_fe(::fileViewerEditorHandle(gui, keyboard, editor, systemKey, false, false));
+	}
 	bool shiftDown = input.KeyboardPrevious.KeyState[SYSTEM_KEY_Shift] != 0;
 	bool controlDown = input.KeyboardPrevious.KeyState[SYSTEM_KEY_Control] != 0;
 	bool capsDown = input.KeyboardPrevious.KeyState[SYSTEM_KEY_Capital] != 0;
-	for(u2_t iEvent = 0; iEvent < systemEvents.size(); ++iEvent) {
-		if_zero_fe(systemEvents[iEvent].get_ref());
-		cnst bool virtualEvent = iEvent >= physicalEventCount;
-		switch(systemEvents[iEvent]->Type) {
+	for(u2_t iEvent = 0; iEvent < frameEvents.size(); ++iEvent) {
+		if_zero_fe(frameEvents[iEvent].get_ref());
+		switch(frameEvents[iEvent]->Type) {
 		case EVENT_SYSTEM_Text:
-			if_fail_fe(eventExtractAndHandle<EVENT_TEXT>(*systemEvents[iEvent], [&gui, &editor, &controlDown, virtualEvent](cnst SEView<EVENT_TEXT> & eventText) {
+			if_fail_fe(eventExtractAndHandle<EVENT_TEXT>(*frameEvents[iEvent], [&gui, &editor, &controlDown](cnst SEView<EVENT_TEXT> & eventText) {
 				if(eventText.Type != EVENT_TEXT_Char)
 					rtrn 0;
-				if(false == virtualEvent && (editor.CapsSelectionMode || controlDown))
+				if(editor.CapsSelectionMode || controlDown)
 					rtrn 0;
 				vcu0_t payload = eventText.Data;
 				u2_t character = {};
 				if_fail_fe(loadPOD(payload, character));
-				if(virtualEvent ? character > 0 && character <= 0xFF : character >= 0x20 && character <= 0xFF)
+				if(character >= 0x20 && character <= 0xFF)
 					rtrn ::fileViewerTextInsert(gui, editor, (sc_t)character);
 				rtrn 0;
 			}));
 			break;
 		case EVENT_SYSTEM_Keyboard:
-			if_fail_fe(eventExtractAndHandle<EVENT_KEYBOARD>(*systemEvents[iEvent], [&gui, &keyboard, &editor, &shiftDown, &controlDown, &capsDown](cnst SEView<EVENT_KEYBOARD> & eventKeyboard) {
+			if_fail_fe(eventExtractAndHandle<EVENT_KEYBOARD>(*frameEvents[iEvent], [&gui, &keyboard, &editor, &shiftDown, &controlDown, &capsDown](cnst SEView<EVENT_KEYBOARD> & eventKeyboard) {
 				if(eventKeyboard.Type != EVENT_KEYBOARD_Down && eventKeyboard.Type != EVENT_KEYBOARD_Up)
 					rtrn 0;
 				vcu0_t payload = eventKeyboard.Data;

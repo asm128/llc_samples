@@ -2,7 +2,7 @@
 
 usns llc;
 
-llc::err_t	dry::setupPalettes		(::llc::SGUIColors	& colors) {
+llc::err_t	dry::setupPalettes		(::llc::SControlColors	& colors) {
 	auto				& paletteNormal			= colors.Palettes[colors.DefaultColors[::llc::GUI_CONTROL_PALETTE_NORMAL	]];
 	auto				& paletteDisabled		= colors.Palettes[colors.DefaultColors[::llc::GUI_CONTROL_PALETTE_DISABLED]];
 	auto				& palettePressed		= colors.Palettes[colors.DefaultColors[::llc::GUI_CONTROL_PALETTE_PRESSED	]];

@@ -84,7 +84,7 @@ sttc llc::err_t						setupScreenSpoolInfo		(::dry::SApplication & app)	{
 	::llc::SGUI								& gui						= *app.Framework.GUI;
 	::dry::SScreenSpoolInfo					& screen					= app.Screens.SpoolInfo;
 	::dry::setupScreenFromControlParams(*app.Framework.GUI, app.Screens.RootControlIndex, screen, ::control_list_spool_info);
-	::llc::controlSetParent(*app.Framework.GUI, screen.ControlIds[::dry::SCREEN_CONTROL_SPOOL_INFO_DIALOG], app.Screens.Modal.ControlIds[::dry::SCREEN_CONTROL_MODAL_DIALOG]);
+	::llc::controlSetParent(app.Framework.GUI->Controls, screen.ControlIds[::dry::SCREEN_CONTROL_SPOOL_INFO_DIALOG], app.Screens.Modal.ControlIds[::dry::SCREEN_CONTROL_MODAL_DIALOG]);
 	gui.Controls.SetHidden(screen.ControlIds[::dry::SCREEN_CONTROL_SPOOL_INFO_DIALOG], true);
 	return ::dry::handleResizeScreenSpoolInfo(app, app.Framework.RootWindow.Size.s1());
 }
@@ -192,7 +192,7 @@ sttc llc::err_t						setupGaugeControl			(::dry::SApplication & app, ::dry::SGau
 	::llc::SControlPlacement						& control					= gui.Controls.Placement[indexControlFeeder];
 	cnst ::llc::n2s1_t								feederControlSize			= control.Area.Size;
 	::setupGauge(feeder, feederControlSize);
-	gui.Controls.Images[indexControlFeeder].Image		= feeder.Image;
+	gui.Controls.Views[indexControlFeeder]		= feeder.Image;
 	return 0;
 }
 

@@ -88,155 +88,12 @@ sttc ::llc::err_t sampleGUIResourcesCreate(::llc::SGUI & gui) {
 }
 
 sttc void sampleGUIControlThemeApply(::llc::SGUI & gui, ::llc::cid_t idControl, ::llc::u0_t theme) nxpt {
-	if(::llc::controlInvalid(gui, idControl))
+	if(::llc::controlInvalid(gui.Controls, idControl))
 		rtrn;
 	::llc::SControlDraw & draw = gui.Controls.Draw[idControl];
 	draw.UseNewPalettes = true;
 	for(::llc::u0_t iState = 0; iState < ::llc::GUI_CONTROL_PALETTE_COUNT; ++iState)
 		draw.Palettes[iState] = (::llc::s1_t)((theme % SAMPLE_GUI_THEME_COUNT) * ::llc::GUI_CONTROL_PALETTE_COUNT + iState);
-}
-
-sttc ::llc::err_t sampleCheckBoxSetChecked(SSampleCheckBox & checkBox, ::llc::SGUI & gui, bool checked) {
-	if_true_fe(::llc::controlInvalid(gui, checkBox.IdControl));
-	if(checkBox.Checked == checked)
-		rtrn 0;
-	if_fail_fe(::llc::controlTextSet(gui, checkBox.IdControl, checked ? ::llc::vcst_t{"X"} : ::llc::vcst_t{}));
-	checkBox.Checked = checked;
-	gui.Controls.SetSelected(checkBox.IdControl, checked);
-	rtrn 1;
-}
-
-sttc ::llc::err_t sampleCheckBoxCreate(SSampleCheckBox & checkBox, ::llc::SGUI & gui, ::llc::cid_t idParent, cnst ::llc::rect2s1_t & area) {
-	if_true_fe(checkBox.IdControl != ::llc::CID_INVALID);
-	checkBox.IdControl = ::llc::controlCreateChild(gui, idParent);
-	if_true_fe(checkBox.IdControl < 0);
-	::llc::SControlPlacement & placement = gui.Controls.Placement[checkBox.IdControl];
-	placement.Area = area;
-	placement.Margin = {1, 1, 1, 1};
-	placement.Border = {2, 2, 2, 2};
-	gui.Controls.Text[checkBox.IdControl].Align = ::llc::ALIGN_CENTER;
-	rtrn 0;
-}
-
-sttc ::llc::err_t sampleCheckBoxUpdate(SSampleCheckBox & checkBox, ::llc::SGUI & gui) {
-	if_true_fe(::llc::controlInvalid(gui, checkBox.IdControl));
-	if(false == gui.Controls.IsAction(checkBox.IdControl))
-		rtrn 0;
-	rtrn ::sampleCheckBoxSetChecked(checkBox, gui, false == checkBox.Checked);
-}
-
-sttc ::llc::s3_t sampleSliderValueOffset(cnst SSampleSlider & slider, bool increase, ::llc::s3_t amount) nxpt {
-	if(increase) {
-		cnst ::llc::u3_t available = (::llc::u3_t)slider.ValueLimits.Max - (::llc::u3_t)slider.ValueCurrent;
-		rtrn (::llc::u3_t)amount < available ? slider.ValueCurrent + amount : slider.ValueLimits.Max;
-	}
-	cnst ::llc::u3_t available = (::llc::u3_t)slider.ValueCurrent - (::llc::u3_t)slider.ValueLimits.Min;
-	rtrn (::llc::u3_t)amount < available ? slider.ValueCurrent - amount : slider.ValueLimits.Min;
-}
-
-sttc ::llc::err_t sampleSliderTextUpdate(SSampleSlider & slider, ::llc::SGUI & gui) {
-	cnst ::llc::err_t length = ::llc::sprintf_s(slider.ValueText.Storage, "%" LLC_FMT_S3, slider.ValueCurrent);
-	if_fail_fe(length);
-	if_true_fe((::llc::u2_t)length >= slider.ValueText.size());
-	rtrn ::llc::controlTextSet(gui, slider.IdThumb, {slider.ValueText.Storage, (::llc::u2_t)length});
-}
-
-sttc ::llc::err_t sampleSliderSetValue(SSampleSlider & slider, ::llc::SGUI & gui, ::llc::s3_t value) {
-	if_true_fe(::llc::controlInvalid(gui, slider.IdRoot));
-	if_true_fe(::llc::controlInvalid(gui, slider.IdThumb));
-	cnst ::llc::s3_t valueNext = ::llc::max(slider.ValueLimits.Min, ::llc::min(slider.ValueLimits.Max, value));
-	slider.ValueCurrent = valueNext;
-
-	cnst ::llc::SControlPlacement & rootPlacement = gui.Controls.Placement[slider.IdRoot];
-	::llc::SControlPlacement & thumbPlacement = gui.Controls.Placement[slider.IdThumb];
-	cnst ::llc::n2u1_t ncSpacing = ::llc::controlNCSpacing(rootPlacement);
-	cnst ::llc::s2_t rootLength = slider.Vertical ? rootPlacement.Area.Size.y : rootPlacement.Area.Size.x;
-	cnst ::llc::s2_t nonClientLength = slider.Vertical ? ncSpacing.y : ncSpacing.x;
-	cnst ::llc::s2_t thumbLength = slider.Vertical ? thumbPlacement.Area.Size.y : thumbPlacement.Area.Size.x;
-	cnst ::llc::s2_t trackLength = ::llc::max((::llc::s2_t)0, rootLength - nonClientLength - thumbLength);
-	cnst long double range = (long double)slider.ValueLimits.Max - (long double)slider.ValueLimits.Min;
-	cnst long double proportion = range ? ((long double)slider.ValueCurrent - (long double)slider.ValueLimits.Min) / range : 0;
-	cnst ::llc::s1_t offsetNext = (::llc::s1_t)(trackLength * (slider.Vertical ? 1.0L - proportion : proportion));
-	if(slider.Vertical)
-		thumbPlacement.Area.Offset.y = offsetNext;
-	else
-		thumbPlacement.Area.Offset.x = offsetNext;
-	if_fail_fe(::sampleSliderTextUpdate(slider, gui));
-	rtrn ::llc::controlMetricsInvalidate(gui, slider.IdRoot);
-}
-
-sttc ::llc::err_t sampleSliderCreate(SSampleSlider & slider, ::llc::SGUI & gui, ::llc::cid_t idParent, cnst ::llc::rect2s1_t & area, bool vertical, ::llc::s3_t value) {
-	if_true_fe(slider.IdRoot != ::llc::CID_INVALID || slider.IdThumb != ::llc::CID_INVALID);
-	slider.IdRoot = ::llc::controlCreateChild(gui, idParent);
-	if_true_fe(slider.IdRoot < 0);
-	slider.IdThumb = ::llc::controlCreateChild(gui, slider.IdRoot);
-	if_true_fe(slider.IdThumb < 0);
-	slider.Vertical = vertical;
-	::llc::SControlPlacement & rootPlacement = gui.Controls.Placement[slider.IdRoot];
-	rootPlacement.Area = area;
-	rootPlacement.Margin = {1, 1, 1, 1};
-	rootPlacement.Border = {2, 2, 2, 2};
-	gui.Controls.Text[slider.IdRoot].Align = ::llc::ALIGN_CENTER;
-	::llc::SControlPlacement & thumbPlacement = gui.Controls.Placement[slider.IdThumb];
-	thumbPlacement.Margin = {};
-	thumbPlacement.Border = {1, 1, 1, 1};
-	thumbPlacement.Area.Size = {16, 16};
-	::llc::SControlConstraints & thumbConstraints = gui.Controls.Constraints[slider.IdThumb];
-	if(vertical)
-		thumbConstraints.AttachSizeToControl.x = slider.IdThumb;
-	else
-		thumbConstraints.AttachSizeToControl.y = slider.IdThumb;
-	rtrn ::sampleSliderSetValue(slider, gui, value);
-}
-
-sttc ::llc::err_t sampleSliderUpdate(SSampleSlider & slider, ::llc::SGUI & gui, cnst ::llc::SInput & input) {
-	::llc::s3_t valueNext = slider.ValueCurrent;
-	cnst bool focused = gui.Controls.IsFocused(slider.IdRoot) || gui.Controls.IsFocused(slider.IdThumb);
-	cnst bool hovered = gui.Controls.IsHovered(slider.IdRoot) || gui.Controls.IsHovered(slider.IdThumb);
-	if(focused) {
-		if(input.KeyDown(::llc::SYSTEM_KEY_Home))
-			valueNext = slider.ValueLimits.Min;
-		else if(input.KeyDown(::llc::SYSTEM_KEY_End))
-			valueNext = slider.ValueLimits.Max;
-		else if(input.KeyDown(::llc::SYSTEM_KEY_Prior))
-			valueNext = ::sampleSliderValueOffset(slider, true, slider.ValuePage);
-		else if(input.KeyDown(::llc::SYSTEM_KEY_Next))
-			valueNext = ::sampleSliderValueOffset(slider, false, slider.ValuePage);
-		else if(input.KeyDown(slider.Vertical ? ::llc::SYSTEM_KEY_Up : ::llc::SYSTEM_KEY_Right))
-			valueNext = ::sampleSliderValueOffset(slider, true, slider.ValueStep);
-		else if(input.KeyDown(slider.Vertical ? ::llc::SYSTEM_KEY_Down : ::llc::SYSTEM_KEY_Left))
-			valueNext = ::sampleSliderValueOffset(slider, false, slider.ValueStep);
-	}
-	if((focused || hovered) && input.MouseCurrent.Deltas.z)
-		valueNext = ::sampleSliderValueOffset(slider, 0 < input.MouseCurrent.Deltas.z, slider.ValueStep);
-
-	cnst ::llc::SControlState & thumbState = gui.Controls.States[slider.IdThumb];
-	if(thumbState.IsPressed() && input.MouseCurrent.Position != input.MousePrevious.Position) {
-		cnst ::llc::SControlArea & rootArea = gui.Controls.Area[slider.IdRoot];
-		cnst ::llc::SControlArea & thumbArea = gui.Controls.Area[slider.IdThumb];
-		cnst ::llc::s2_t rootLength = slider.Vertical ? rootArea.Client.Global.Size.y : rootArea.Client.Global.Size.x;
-		cnst ::llc::s2_t thumbSize = slider.Vertical ? thumbArea.Total.Global.Size.y : thumbArea.Total.Global.Size.x;
-		cnst ::llc::s2_t trackLength = ::llc::max((::llc::s2_t)0, rootLength - thumbSize);
-		if(trackLength) {
-			cnst ::llc::s2_t cursorPosition = slider.Vertical ? input.MouseCurrent.Position.y : input.MouseCurrent.Position.x;
-			cnst ::llc::s2_t rootOffset = slider.Vertical ? rootArea.Client.Global.Offset.y : rootArea.Client.Global.Offset.x;
-			cnst ::llc::s2_t cursor = cursorPosition - rootOffset - thumbSize / 2;
-			long double proportion = (long double)::llc::max<::llc::s2_t>(0, ::llc::min(trackLength, cursor)) / trackLength;
-			if(slider.Vertical)
-				proportion = 1.0L - proportion;
-			cnst long double range = (long double)slider.ValueLimits.Max - (long double)slider.ValueLimits.Min;
-			valueNext = (::llc::s3_t)((long double)slider.ValueLimits.Min + range * proportion);
-		}
-	}
-	else if(input.ButtonDown(0) && gui.Controls.IsPressed(slider.IdRoot)) {
-		cnst ::llc::SControlArea & thumbArea = gui.Controls.Area[slider.IdThumb];
-		cnst ::llc::s2_t thumbOffset = slider.Vertical ? thumbArea.Total.Global.Offset.y : thumbArea.Total.Global.Offset.x;
-		cnst ::llc::s2_t thumbSize = slider.Vertical ? thumbArea.Total.Global.Size.y : thumbArea.Total.Global.Size.x;
-		cnst ::llc::s2_t cursorPosition = slider.Vertical ? input.MouseCurrent.Position.y : input.MouseCurrent.Position.x;
-		cnst bool increase = slider.Vertical ? cursorPosition < thumbOffset + thumbSize / 2 : cursorPosition > thumbOffset + thumbSize / 2;
-		valueNext = ::sampleSliderValueOffset(slider, increase, slider.ValuePage);
-	}
-	rtrn valueNext != slider.ValueCurrent ? ::sampleSliderSetValue(slider, gui, valueNext) : 0;
 }
 
 stxp ::llc::n2s1_t sampleDragDelta(::llc::ALIGN align, ::llc::n2s1_t delta) {
@@ -266,7 +123,7 @@ sttc ::llc::err_t sampleVirtualKeyboardUpdate(SApplication & app, ::llc::SGUI & 
 		app.InputBoxDragging = false;
 		app.InputBoxDragCanceled = true;
 		dragCanceled = true;
-		rtrn ::llc::controlMetricsInvalidate(gui, idInputBox);
+		rtrn ::llc::controlMetricsInvalidate(gui.Controls, idInputBox);
 	}
 	if(false == app.InputBoxDragging && false == app.InputBoxDragCanceled && input.MouseCurrent.ButtonState[0] && gui.Controls.IsPressed(idKeyboard)) {
 		app.InputBoxDragOrigin = placement.Area.Offset;
@@ -278,52 +135,7 @@ sttc ::llc::err_t sampleVirtualKeyboardUpdate(SApplication & app, ::llc::SGUI & 
 	if_zero_fef(scale.x && scale.y, "Invalid GUI scale:{%f, %f}.", scale.x, scale.y);
 	cnst ::llc::n2s1_t delta = ::sampleDragDelta(placement.Align, ::llc::n2s2_t{input.MouseCurrent.Deltas.x, input.MouseCurrent.Deltas.y}.f3().GetScaled(1.0 / scale.x, 1.0 / scale.y).s1());
 	placement.Area.Offset += delta;
-	rtrn ::llc::controlMetricsInvalidate(gui, idInputBox);
-}
-
-sttc ::llc::err_t sampleGUIComponentsDoubleClick(cnst ::llc::TQueueSystemEvent & events, bool & doubleClick) {
-	doubleClick = false;
-	for(::llc::u2_t iEvent = 0; iEvent < events.size(); ++iEvent) {
-		cnst ::llc::pobj<::llc::SEventSystem> & eventSystem = events[iEvent];
-		if(0 == eventSystem.get_ref() || eventSystem->Type != ::llc::EVENT_SYSTEM_Mouse)
-			continue;
-		::llc::SEView<::llc::EVENT_MOUSE> eventMouse = {};
-		if_fail_fe(eventSystem->ExtractChild(eventMouse));
-		if(eventMouse.Type != ::llc::EVENT_MOUSE_DoubleClick)
-			continue;
-		::llc::vcu0_t input = eventMouse.Data;
-		::llc::u0_t button = 0;
-		if_fail_fe(::llc::loadPOD(input, button));
-		if_true_fef(input.size(), "Unexpected mouse double-click payload tail:%u.", input.size());
-		if(0 == button)
-			doubleClick = true;
-	}
-	rtrn 0;
-}
-
-sttc bool sampleGUIComponentsPressed(cnst ::llc::SGUI & gui, cnst ::llc::SViewport & viewport) nxpt {
-	rtrn gui.Controls.IsPressed(viewport.IdControl)
-		|| gui.Controls.IsPressed(viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE])
-		|| gui.Controls.IsPressed(viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET])
-		;
-}
-
-sttc ::llc::err_t sampleGUIComponentsActivate(SApplication & app, ::llc::SGUI & gui, ::llc::u0_t iViewport) {
-	if_true_fe(iViewport >= app.Viewports.size());
-	cnst ::llc::cid_t idRoot = app.Viewports[iViewport].IdControl;
-	::llc::acid & desktopChildren = gui.Controls.Children[app.Desktop];
-	if(0 == desktopChildren.size() || desktopChildren[desktopChildren.size() - 1] != idRoot) {
-		cnst ::llc::err_t iChild = desktopChildren.find(idRoot);
-		if(iChild >= 0)
-			if_fail_fe(desktopChildren.remove((::llc::u2_t)iChild));
-		if_fail_fe(desktopChildren.push_back(idRoot));
-	}
-	for(::llc::u0_t iOther = 0; iOther < app.Viewports.size(); ++iOther) {
-		cnst bool active = iOther == iViewport;
-		gui.Controls.SetSelected(app.Viewports[iOther].IdControl, active);
-		gui.Controls.SetSelected(app.Viewports[iOther].IdControls[::llc::VIEWPORT_CONTROL_TITLE], active);
-	}
-	rtrn 0;
+	rtrn ::llc::controlMetricsInvalidate(gui.Controls, idInputBox);
 }
 
 sttc void sampleGUIComponentsImageUpdate(::llc::img8bgra & image, ::llc::u0_t theme, ::llc::u2_t frameIndex) nxpt {
@@ -343,42 +155,20 @@ sttc ::llc::err_t sampleGUIComponentsCreate(SApplication & app, ::llc::SGUI & gu
 	if_true_fe(iViewport >= app.Viewports.size());
 	::llc::SViewport & viewport = app.Viewports[iViewport];
 	if_fail_fe(::llc::viewportInitialize(gui, viewport));
-	if_fail_fe(::llc::controlSetParent(gui, viewport.IdControl, app.Desktop));
+	if_fail_fe(::llc::controlSetParent(gui.Controls, viewport.IdControl, app.Desktop));
 	::llc::SControlPlacement & root = gui.Controls.Placement[viewport.IdControl];
 	root.Area = area;
 	root.Border = {3, 3, 3, 3};
-	root.Margin = {1, 1, 1, 1};
 	cnst ::llc::cid_t idTitle = viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE];
 	cnst ::llc::cid_t idClient = viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
 	gui.Controls.Text[idTitle].Text = title;
 	gui.Controls.Text[idTitle].FontSelected = 2;
 	gui.Controls.Placement[idTitle].Border = {2, 2, 2, 2};
-	gui.Controls.Placement[idClient].Area.Size = {(::llc::s1_t)(area.Size.x - 8), (::llc::s1_t)(area.Size.y - 32)};
 	gui.Controls.Placement[idClient].Border = {1, 1, 1, 1};
 	::sampleGUIControlThemeApply(gui, viewport.IdControl, iViewport);
 	for(::llc::u0_t iControl = 0; iControl < viewport.IdControls.size(); ++iControl)
 		::sampleGUIControlThemeApply(gui, viewport.IdControls[iControl], iViewport);
-	app.UnfoldedSize[iViewport] = area.Size;
-	viewport.UnfoldedSize = area.Size;
-	rtrn ::llc::controlMetricsInvalidate(gui, viewport.IdControl);
-}
-
-sttc ::llc::err_t sampleGUIComponentsFold(SApplication & app, ::llc::SGUI & gui, ::llc::u0_t iViewport) {
-	if_true_fe(iViewport >= app.Viewports.size());
-	::llc::SViewport & viewport = app.Viewports[iViewport];
-	::llc::SControlPlacement & root = gui.Controls.Placement[viewport.IdControl];
-	cnst ::llc::cid_t idClient = viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	if(app.Folded[iViewport]) {
-		root.Area.Size = app.UnfoldedSize[iViewport];
-		gui.Controls.SetHidden(idClient, false);
-	}
-	else {
-		app.UnfoldedSize[iViewport] = root.Area.Size;
-		root.Area.Size.y = 30;
-		gui.Controls.SetHidden(idClient, true);
-	}
-	app.Folded[iViewport] = false == app.Folded[iViewport];
-	rtrn ::llc::controlMetricsInvalidate(gui, viewport.IdControl);
+	rtrn ::llc::controlMetricsInvalidate(gui.Controls, viewport.IdControl);
 }
 
 sttc ::llc::err_t sampleGUIComponentsPerformanceUpdate(SApplication & app, ::llc::SGUI & gui, double secondsLastFrame) {
@@ -401,8 +191,8 @@ sttc ::llc::cid_t sampleGUIComponentsControlCreate(SApplication & app, ::llc::SG
 	placement.Border = {2, 2, 2, 2};
 	gui.Controls.Text[idControl].Align = ::llc::ALIGN_CENTER;
 	gui.Controls.Text[idControl].FontSelected = 2;
-	if(::llc::failed(::llc::controlTextSet(gui, idControl, text))) {
-		::llc::controlDelete(gui, idControl);
+	if(::llc::failed(::llc::controlTextSet(gui.Controls, idControl, text))) {
+		::llc::controlDelete(gui.Controls, idControl);
 		rtrn -1;
 	}
 	rtrn idControl;
@@ -413,10 +203,7 @@ sttc ::llc::err_t sampleGUIComponentsKeyboardAppend(SApplication & app) {
 	if_fail_fe(app.ControlsKeyboard.push_back(app.SliderHorizontal.IdRoot));
 	if_fail_fe(app.ControlsKeyboard.push_back(app.SliderVertical.IdRoot));
 	if_fail_fe(app.ControlsKeyboard.push_back(app.ControlEdit));
-	for(::llc::u2_t iCharacter = 0; iCharacter < app.InputBox.VirtualKeyboard.Characters.size(); ++iCharacter)
-		if_fail_fe(app.ControlsKeyboard.push_back(app.InputBox.VirtualKeyboard.Characters[iCharacter].IdControl));
-	for(::llc::u2_t iCommand = 0; iCommand < app.InputBox.VirtualKeyboard.Commands.size(); ++iCommand)
-		if_fail_fe(app.ControlsKeyboard.push_back(app.InputBox.VirtualKeyboard.Commands[iCommand].IdControl));
+	if_fail_fe(app.ControlsKeyboard.append(app.Framework.GUI->Controls.Children[app.InputBox.VirtualKeyboard.IdRoot]));
 	rtrn app.ControlsKeyboard.push_back(app.ControlExit);
 }
 
@@ -431,10 +218,7 @@ sttc void sampleGUIComponentsThemeApply(SApplication & app, ::llc::SGUI & gui) n
 	::sampleGUIControlThemeApply(gui, app.InputBox.IdRoot, 2);
 	::sampleGUIControlThemeApply(gui, app.InputBox.IdText, 2);
 	::sampleGUIControlThemeApply(gui, app.InputBox.VirtualKeyboard.IdRoot, 2);
-	for(::llc::u2_t iCharacter = 0; iCharacter < app.InputBox.VirtualKeyboard.Characters.size(); ++iCharacter)
-		::sampleGUIControlThemeApply(gui, app.InputBox.VirtualKeyboard.Characters[iCharacter].IdControl, 2);
-	for(::llc::u2_t iCommand = 0; iCommand < app.InputBox.VirtualKeyboard.Commands.size(); ++iCommand)
-		::sampleGUIControlThemeApply(gui, app.InputBox.VirtualKeyboard.Commands[iCommand].IdControl, 2);
+	gui.Controls.Children[app.InputBox.VirtualKeyboard.IdRoot].for_each([&gui](cnst ::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(gui, idControl, 2); rtrn 0; });
 }
 
 sttc ::llc::err_t sampleGUIComponentsControlsSetup(SApplication & app, ::llc::SGUI & gui) {
@@ -449,7 +233,7 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SApplication & app, ::llc::SG
 	gui.Controls.Draw[app.ComponentsPanel].NoClient = true;
 	::sampleGUIControlThemeApply(gui, app.ComponentsPanel, 2);
 
-	if_fail_fe(::sampleCheckBoxCreate(app.CheckBox, gui, app.ComponentsPanel, {{0, 0}, {32, 32}}));
+	if_fail_fe(::llc::checkBoxCreate(app.CheckBox, gui, app.ComponentsPanel, {{0, 0}, {32, 32}}));
 	cnst ::llc::cid_t idCheckBoxLabel = ::sampleGUIComponentsControlCreate(app, gui, "CHECK BOX | ENTER / SPACE", {{38, 0}, {212, 32}});
 	if_true_fe(idCheckBoxLabel < 0);
 	gui.Controls.Draw[idCheckBoxLabel].NoBorder = true;
@@ -457,8 +241,8 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SApplication & app, ::llc::SG
 	gui.Controls.Text[idCheckBoxLabel].Align = ::llc::ALIGN_CENTER_LEFT;
 	::sampleGUIControlThemeApply(gui, idCheckBoxLabel, 0);
 
-	if_fail_fe(::sampleSliderCreate(app.SliderHorizontal, gui, app.ComponentsPanel, {{0, 40}, {250, 30}}, false, 35));
-	if_fail_fe(::sampleSliderCreate(app.SliderVertical, gui, app.ComponentsPanel, {{260, 0}, {40, 108}}, true, 65));
+	if_fail_fe(::llc::sliderCreate(app.SliderHorizontal, gui, app.ComponentsPanel, {{0, 40}, {250, 30}}, false, 35));
+	if_fail_fe(::llc::sliderCreate(app.SliderVertical, gui, app.ComponentsPanel, {{260, 0}, {40, 108}}, true, 65));
 
 	app.ControlEdit = ::sampleGUIComponentsControlCreate(app, gui, "EDIT TEXT / CP437 KEYBOARD", {{310, 0}, {190, 32}});
 	if_true_fe(app.ControlEdit < 0);
@@ -490,14 +274,14 @@ sttc ::llc::err_t sampleGUIComponentsSetup(SApplication & app) {
 	gui.Controls.Placement[app.Help].Area = {{18, 18}, {1040, 42}};
 	gui.Controls.Placement[app.Help].Border = {2, 2, 2, 2};
 	gui.Controls.Placement[app.Help].Margin = {1, 1, 1, 1};
-	gui.Controls.Text[app.Help].Text = "DRAG / FOLD VIEWPORTS | TAB / SHIFT+TAB FOCUS | ENTER / SPACE ACTIVATE | ARROWS / PAGE / HOME / END SLIDE | ESC CLOSES / EXITS";
+	gui.Controls.Text[app.Help].Text = "DRAG / CLICK TITLE TO FOLD VIEWPORTS | TAB / SHIFT+TAB FOCUS | ENTER / SPACE ACTIVATE | ARROWS / PAGE / HOME / END SLIDE | ESC CLOSES / EXITS";
 	gui.Controls.Text[app.Help].Align = ::llc::ALIGN_CENTER_LEFT;
 	gui.Controls.Text[app.Help].FontSelected = 1;
 	::sampleGUIControlThemeApply(gui, app.Help, 2);
 	if_fail_fe(::sampleGUIComponentsCreate(app, gui, 0, "AZURE CPU SURFACE", {{80, 92}, {420, 250}}));
 	if_fail_fe(::sampleGUIComponentsCreate(app, gui, 1, "AMBER CPU SURFACE", {{408, 184}, {430, 280}}));
 	if_fail_fe(::sampleGUIComponentsCreate(app, gui, 2, "MONO CPU SURFACE", {{754, 104}, {360, 230}}));
-	if_fail_fe(::sampleGUIComponentsActivate(app, gui, 2));
+	if_fail_fe(::llc::controlToFront(gui.Controls, app.Viewports[2].IdControl));
 	if_fail_fe(::sampleGUIComponentsControlsSetup(app, gui));
 	app.Performance = ::llc::controlCreate(gui);
 	if_true_fe(app.Performance < 0);
@@ -516,9 +300,9 @@ sttc ::llc::err_t sampleGUIComponentsUpdate(SApplication & app, double secondsLa
 	::llc::SInput & input = *app.Framework.RootWindow.Input;
 	::llc::TQueueSystemEvent & eventQueue = app.Framework.RootWindow.EventQueue;
 	cnst bool editingAtFrameStart = app.InputBox.Editing;
-	if_fail_fe(::sampleCheckBoxUpdate(app.CheckBox, gui));
-	if_fail_fe(::sampleSliderUpdate(app.SliderHorizontal, gui, input));
-	if_fail_fe(::sampleSliderUpdate(app.SliderVertical, gui, input));
+	if_fail_fe(::llc::checkBoxUpdate(app.CheckBox, gui));
+	if_fail_fe(::llc::sliderUpdate(app.SliderHorizontal, gui, input));
+	if_fail_fe(::llc::sliderUpdate(app.SliderVertical, gui, input));
 	if(gui.Controls.IsAction(app.ControlEdit))
 		app.InputBox.Edit(gui, true);
 	if(editingAtFrameStart) {
@@ -536,27 +320,12 @@ sttc ::llc::err_t sampleGUIComponentsUpdate(SApplication & app, double secondsLa
 	if(gui.Controls.IsAction(app.ControlExit))
 		rtrn ::llc::APPLICATION_STATE_EXIT;
 	if_fail_fe(::sampleGUIComponentsPerformanceUpdate(app, gui, secondsLastFrame));
-	bool doubleClick = false;
-	if_fail_fe(::sampleGUIComponentsDoubleClick(eventQueue, doubleClick));
-	::llc::u2_t hoveredViewport = app.Viewports.size();
 	for(::llc::u0_t iViewport = 0; iViewport < app.Viewports.size(); ++iViewport) {
 		::llc::SViewport & viewport = app.Viewports[iViewport];
-		cnst ::llc::cid_t idTitle = viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE];
 		cnst ::llc::cid_t idClose = viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE];
-		cnst ::llc::cid_t idResize = viewport.IdControls[::llc::VIEWPORT_CONTROL_RESIZE_BOTTOM_RIGHT];
-		if(::sampleGUIComponentsPressed(gui, viewport))
-			if_fail_fe(::sampleGUIComponentsActivate(app, gui, iViewport));
 		if(gui.Controls.IsAction(idClose))
 			gui.Controls.SetHidden(viewport.IdControl, true);
-		if(gui.Controls.IsDragging(idResize)) {
-			app.UnfoldedSize[iViewport] = gui.Controls.Placement[viewport.IdControl].Area.Size;
-		}
-		if_fail_fe(::llc::viewportUpdate(gui, input, viewport));
-		if(gui.Controls.IsHovered(idTitle))
-			hoveredViewport = iViewport;
 	}
-	if(doubleClick && hoveredViewport < app.Viewports.size())
-		if_fail_fe(::sampleGUIComponentsFold(app, gui, (::llc::u0_t)hoveredViewport));
 	rtrn 0;
 }
 
@@ -569,7 +338,7 @@ sttc ::llc::err_t sampleGUIComponentsDraw(SApplication & app, ::llc::g8bgra targ
 		if(app.ClientImages[iViewport].metrics() != imageSize)
 			if_fail_fe(app.ClientImages[iViewport].resize(imageSize));
 		::sampleGUIComponentsImageUpdate(app.ClientImages[iViewport], iViewport, app.FrameIndex);
-		gui.Controls.Images[idClient].Image = app.ClientImages[iViewport].View;
+		gui.Controls.Views[idClient] = app.ClientImages[iViewport].View;
 		gui.Controls.Images[idClient].ImageAlign = ::llc::ALIGN_CENTER;
 	}
 	rtrn ::llc::guiDraw(gui, target);
