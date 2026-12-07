@@ -25,7 +25,7 @@ llc::err_t		ssg::ssiegeClientUpdate		(::ssg::SSiegeClient & app, double lastTime
 		CASE_SSG_EVENT(result, app, WORLD_SETUP, outputEvents); 
 		CASE_SSG_EVENT(result, app, WORLD_VALUE, outputEvents); 
 		default: 
-			llc_warning_unhandled_event(eventToProcess); 
+			llc_warning_unhandled_value(eventToProcess.Type);
 			break;
 		}
 		return bool(result == 1);
@@ -38,23 +38,23 @@ llc::err_t	ssg::handleACTION_CHAR		(::ssg::SSiegeClient & app, const ::ssg::EVie
 	const ::ssg::SArgsEvent	& eventArgs				= *(const ::ssg::SArgsEvent*)gameEvent.Data.begin();
 	::ssg::printArgsEvent(eventArgs);
 	switch(gameEvent.Type) { 
-	default: llc_warning_unhandled_event(gameEvent); break; 
-	case ::ssg::ACTION_CHAR_Walk	: llc_warning_not_implemented(gameEvent); break;
-	case ::ssg::ACTION_CHAR_Turn	: llc_warning_not_implemented(gameEvent); break;
-	case ::ssg::ACTION_CHAR_Rush	: llc_warning_not_implemented(gameEvent); break;
-	case ::ssg::ACTION_CHAR_Hide	: llc_warning_not_implemented(gameEvent); break;
-	case ::ssg::ACTION_CHAR_Dash	: llc_warning_not_implemented(gameEvent); break;
-	case ::ssg::ACTION_CHAR_Jump	: llc_warning_not_implemented(gameEvent); break;
-	case ::ssg::ACTION_CHAR_Duck	: llc_warning_not_implemented(gameEvent); break;
-	case ::ssg::ACTION_CHAR_Warp	: llc_warning_not_implemented(gameEvent); break;
-	case ::ssg::ACTION_CHAR_Pick	: llc_warning_not_implemented(gameEvent); break;
-	case ::ssg::ACTION_CHAR_Grab	: llc_warning_not_implemented(gameEvent); break;
-	case ::ssg::ACTION_CHAR_Wear	: llc_warning_not_implemented(gameEvent); break;
-	case ::ssg::ACTION_CHAR_Use		: llc_warning_not_implemented(gameEvent); break;
-	case ::ssg::ACTION_CHAR_Spawn	: llc_warning_not_implemented(gameEvent); break;
-	case ::ssg::ACTION_CHAR_Shoot	: llc_warning_not_implemented(gameEvent); break;
-	case ::ssg::ACTION_CHAR_Throw	: llc_warning_not_implemented(gameEvent); break;
-	case ::ssg::ACTION_CHAR_Sleep	: llc_warning_not_implemented(gameEvent); break;
+	default: llc_warning_unhandled_value(gameEvent.Type); break;
+	case ::ssg::ACTION_CHAR_Walk	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::ACTION_CHAR_Turn	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::ACTION_CHAR_Rush	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::ACTION_CHAR_Hide	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::ACTION_CHAR_Dash	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::ACTION_CHAR_Jump	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::ACTION_CHAR_Duck	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::ACTION_CHAR_Warp	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::ACTION_CHAR_Pick	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::ACTION_CHAR_Grab	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::ACTION_CHAR_Wear	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::ACTION_CHAR_Use		: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::ACTION_CHAR_Spawn	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::ACTION_CHAR_Shoot	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::ACTION_CHAR_Throw	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::ACTION_CHAR_Sleep	: llc_enum_valued_warning(gameEvent.Type); break;
 	} 
 	return 0; 
 }
@@ -64,16 +64,16 @@ llc::err_t	ssg::handleWORLD_ADMIN		(::ssg::SSiegeClient & app, const ::ssg::EVie
 	const ::ssg::SArgsEvent	& eventArgs				= *(const ::ssg::SArgsEvent*)gameEvent.Data.begin();
 	::ssg::printArgsEvent(eventArgs);
 	switch(gameEvent.Type) { 
-	default: llc_warning_unhandled_event(gameEvent); break; 
-	case ::ssg::WORLD_ADMIN_Create	: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_ADMIN_Rename	: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_ADMIN_Delete	: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_ADMIN_Locate	: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_ADMIN_Rotate	: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_ADMIN_Resize	: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_ADMIN_Reskin	: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_ADMIN_Relocate	: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_ADMIN_Generate	: llc_warning_not_implemented(gameEvent); break; 
+	default: llc_warning_unhandled_value(gameEvent.Type); break;
+	case ::ssg::WORLD_ADMIN_Create	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_ADMIN_Rename	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_ADMIN_Delete	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_ADMIN_Locate	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_ADMIN_Rotate	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_ADMIN_Resize	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_ADMIN_Reskin	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_ADMIN_Relocate	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_ADMIN_Generate	: llc_enum_valued_warning(gameEvent.Type); break;
 	} 
 	return 0; 
 }
@@ -83,15 +83,15 @@ llc::err_t	ssg::handleWORLD_EVENT		(::ssg::SSiegeClient & app, const ::ssg::EVie
 	const ::ssg::SArgsEvent	& eventArgs				= *(const ::ssg::SArgsEvent*)gameEvent.Data.begin();
 	::ssg::printArgsEvent(eventArgs);
 	switch(gameEvent.Type) { 
-	default: llc_warning_unhandled_event(gameEvent); break; 
-	case ::ssg::WORLD_EVENT_Rain			: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_EVENT_Thunderstorm	: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_EVENT_Earthquake	: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_EVENT_Tornado		: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_EVENT_Wave			: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_EVENT_Lightning		: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_EVENT_Wildfire		: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_EVENT_Flood			: llc_warning_not_implemented(gameEvent); break; 
+	default: llc_warning_unhandled_value(gameEvent.Type); break;
+	case ::ssg::WORLD_EVENT_Rain			: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_EVENT_Thunderstorm	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_EVENT_Earthquake	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_EVENT_Tornado		: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_EVENT_Wave			: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_EVENT_Lightning		: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_EVENT_Wildfire		: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_EVENT_Flood			: llc_enum_valued_warning(gameEvent.Type); break;
 	} 
 	return 0; 
 }
@@ -99,7 +99,7 @@ llc::err_t	ssg::handleWORLD_EVENT		(::ssg::SSiegeClient & app, const ::ssg::EVie
 llc::err_t	ssg::handleCLIENT_ASKS		(::ssg::SSiegeClient & app, const ::ssg::EViewClient & gameEvent, ::llc::apobj<::ssg::EventSSiege> & outputEvents) { 
 	(void)outputEvents; (void)app; 
 	switch(gameEvent.Type) { 
-	default: llc_warning_unhandled_event(gameEvent); break; 
+	default: llc_warning_unhandled_value(gameEvent.Type); break;
 	case ::ssg::CLIENT_ASKS_Join: 
 	case ::ssg::CLIENT_ASKS_Quit: 
 		if_fail_fe(::llc::eventEnqueueChild(app.EventsToSend, ::ssg::SSG_EVENT_CLIENT_ASKS, gameEvent.Type, gameEvent.Data));
@@ -111,10 +111,10 @@ llc::err_t	ssg::handleCLIENT_ASKS		(::ssg::SSiegeClient & app, const ::ssg::EVie
 llc::err_t	ssg::handleWORLD_SETUP		(::ssg::SSiegeClient & world, const ::ssg::EViewWorldSetup & gameEvent, ::llc::apobj<::ssg::EventSSiege> & outputEvents) { 
 	(void)outputEvents; (void)world; 
 	switch(gameEvent.Type) { 
-	default: llc_warning_unhandled_event(gameEvent); break; 
-	case ::ssg::WORLD_SETUP_Seed		: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_SETUP_MaxPlayers: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_SETUP_BlockSize	: llc_warning_not_implemented(gameEvent); break; 
+	default: llc_warning_unhandled_value(gameEvent.Type); break;
+	case ::ssg::WORLD_SETUP_Seed		: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_SETUP_MaxPlayers: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_SETUP_BlockSize	: llc_enum_valued_warning(gameEvent.Type); break;
 	}
 	return 0;
 }
@@ -122,14 +122,14 @@ llc::err_t	ssg::handleWORLD_SETUP		(::ssg::SSiegeClient & world, const ::ssg::EV
 llc::err_t	ssg::handleWORLD_VALUE		(::ssg::SSiegeClient & world, const ::ssg::EViewWorldValue & gameEvent, ::llc::apobj<::ssg::EventSSiege> & outputEvents) { 
 	(void)outputEvents; (void)world; 
 	switch(gameEvent.Type) { 
-	default: llc_warning_unhandled_event(gameEvent); break; 
-	case ::ssg::WORLD_VALUE_TimeCreated			: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_VALUE_TimeOffset			: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_VALUE_DaylightOffsetMinutes	: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_VALUE_DaylightRatioExtra	: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_VALUE_TimeLastSaved			: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_VALUE_WorldSize				: llc_warning_not_implemented(gameEvent); break; 
-	case ::ssg::WORLD_VALUE_TimeScale				: llc_warning_not_implemented(gameEvent); break; 
+	default: llc_warning_unhandled_value(gameEvent.Type); break;
+	case ::ssg::WORLD_VALUE_TimeCreated			: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_VALUE_TimeOffset			: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_VALUE_DaylightOffsetMinutes	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_VALUE_DaylightRatioExtra	: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_VALUE_TimeLastSaved			: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_VALUE_WorldSize				: llc_enum_valued_warning(gameEvent.Type); break;
+	case ::ssg::WORLD_VALUE_TimeScale				: llc_enum_valued_warning(gameEvent.Type); break;
 	}
 	return 0;
 }

@@ -187,7 +187,7 @@ static	llc::err_t	handleSSiegeEvent		(::ssg::SSiegeApp & app, ::llc::pobj<::ssg:
 	CASE_SSG_EVENT(result, app, WORLD_SETUP, appOutputEvents); 
 	CASE_SSG_EVENT(result, app, WORLD_VALUE, appOutputEvents); 
 	default: 
-		llc_warning_unhandled_event(eventToProcess); 
+		llc_warning_unhandled_value(eventToProcess.Type);
 		break;
 	}
 	return bool(result == 1);

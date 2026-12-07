@@ -246,7 +246,7 @@ llc::err_t			ssg::ssiegeGameUpdate	(::ssg::SSiegeGame & world, ::llc::vpobj<::ss
 			CASE_SSG_EVENT(result, world, WORLD_SETUP, worldOutputEvents); 
 			CASE_SSG_EVENT(result, world, WORLD_VALUE, worldOutputEvents); 
 			default: 
-				llc_warning_unhandled_event(eventToProcess); 
+				llc_warning_unhandled_value(eventToProcess.Type);
 				break;
 			}
 			return bool(result == 1);
