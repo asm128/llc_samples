@@ -93,49 +93,6 @@ sttc void sampleGUIControlThemeApply(::llc::SGUI & gui, ::llc::cid_t idControl, 
 		draw.Palettes[iState] = (::llc::s1_t)((theme % SAMPLE_GUI_THEME_COUNT) * ::llc::GUI_CONTROL_PALETTE_COUNT + iState);
 }
 
-stxp ::llc::n2s1_t sampleDragDelta(::llc::ALIGN align, ::llc::n2s1_t delta) {
-	if(::llc::bit_false(align, ::llc::ALIGN_HCENTER) && ::llc::bit_true(align, ::llc::ALIGN_RIGHT))
-		delta.x = -delta.x;
-	if(::llc::bit_false(align, ::llc::ALIGN_VCENTER) && ::llc::bit_true(align, ::llc::ALIGN_BOTTOM))
-		delta.y = -delta.y;
-	rtrn delta;
-}
-
-static_assert(::sampleDragDelta(::llc::ALIGN_CENTER_BOTTOM, {3, 5}) == ::llc::n2s1_t{ 3, -5});
-static_assert(::sampleDragDelta(::llc::ALIGN_TOP_RIGHT   , {3, 5}) == ::llc::n2s1_t{-3,  5});
-static_assert(::sampleDragDelta(::llc::ALIGN_CENTER      , {3, 5}) == ::llc::n2s1_t{ 3,  5});
-static_assert(::sampleDragDelta(::llc::ALIGN_BOTTOM_LEFT , {3, 5}) == ::llc::n2s1_t{ 3, -5});
-
-sttc ::llc::err_t sampleVirtualKeyboardUpdate(SSampleGUIComponents & app, bool & dragCanceled) {
-	dragCanceled = false;
-	cnst ::llc::SInput & input = *app.Window.Input;
-	cnst ::llc::cid_t idKeyboard = app.InputBox.VirtualKeyboard.IdRoot;
-	cnst ::llc::cid_t idInputBox = app.InputBox.IdRoot;
-	::llc::SControlPlacement & placement = app.GUI.Controls.Placement[idInputBox];
-	if(input.ButtonUp(0)) {
-		app.InputBoxDragging = false;
-		app.InputBoxDragCanceled = false;
-	}
-	if(app.InputBoxDragging && (input.KeyDown(::llc::SYSTEM_KEY_Escape) || input.ButtonDown(1))) {
-		placement.Area.Offset = app.InputBoxDragOrigin;
-		app.InputBoxDragging = false;
-		app.InputBoxDragCanceled = true;
-		dragCanceled = true;
-		rtrn ::llc::controlMetricsInvalidate(app.GUI.Controls, idInputBox);
-	}
-	if(false == app.InputBoxDragging && false == app.InputBoxDragCanceled && input.MouseCurrent.ButtonState[0] && app.GUI.Controls.IsPressed(idKeyboard)) {
-		app.InputBoxDragOrigin = placement.Area.Offset;
-		app.InputBoxDragging = true;
-	}
-	if(false == app.InputBoxDragging || (0 == input.MouseCurrent.Deltas.x && 0 == input.MouseCurrent.Deltas.y))
-		rtrn 0;
-	cnst ::llc::n2f3_t scale = app.GUI.Zoom.DPI * app.GUI.Zoom.ZoomLevel;
-	if_zero_fef(scale.x && scale.y, "Invalid GUI scale:{%f, %f}.", scale.x, scale.y);
-	cnst ::llc::n2s1_t delta = ::sampleDragDelta(placement.Align, ::llc::n2s2_t{input.MouseCurrent.Deltas.x, input.MouseCurrent.Deltas.y}.f3().GetScaled(1.0 / scale.x, 1.0 / scale.y).s1());
-	placement.Area.Offset += delta;
-	rtrn ::llc::controlMetricsInvalidate(app.GUI.Controls, idInputBox);
-}
-
 sttc void sampleGUIComponentsImageUpdate(::llc::img8bgra & image, ::llc::u0_t theme, ::llc::u2_t frameIndex) nxpt {
 	cnst ::llc::SColorBGRA tone = ::sampleGUIThemeColor(theme);
 	cnst ::llc::bgra background = ::sampleGUIShade(tone, 14);
@@ -302,14 +259,10 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
 	if(app.GUI.Controls.IsAction(app.ControlEdit))
 		app.InputBox.Edit(app.GUI, true);
 	if(editingAtFrameStart) {
-		bool dragCanceled = false;
-		if_fail_fe(::sampleVirtualKeyboardUpdate(app, dragCanceled));
-		if(false == dragCanceled) {
-			cnst ::llc::err_t inputResult = app.InputBox.Update(app.GUI, app.InputBox.VirtualKeyboard, app.Window.EventQueue, app.ControlsKeyboard);
-			if_fail_fe(inputResult);
-			if(INT_MAX == inputResult)
-				app.InputBox.Edit(app.GUI, false);
-		}
+		cnst ::llc::err_t inputResult = app.InputBox.Update(app.GUI, app.InputBox.VirtualKeyboard, app.Window.EventQueue, app.ControlsKeyboard);
+		if_fail_fe(inputResult);
+		if(INT_MAX == inputResult)
+			app.InputBox.Edit(app.GUI, false);
 	}
 	else if(app.Window.Input->KeyDown(::llc::SYSTEM_KEY_Escape))
 		rtrn ::llc::APPLICATION_STATE_EXIT;

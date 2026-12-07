@@ -27,9 +27,6 @@ stct SSampleGUIComponents {
 	::llc::SSlider		SliderHorizontal	= {};
 	::llc::SSlider		SliderVertical		= {};
 	::llc::SInputBox		InputBox			= {};
-	::llc::n2s1_t			InputBoxDragOrigin	= {};
-	bool					InputBoxDragging	= false;
-	bool					InputBoxDragCanceled	= false;
 	::llc::acid			ControlsKeyboard	= {};
 	::llc::astatic<::llc::SViewport, SAMPLE_GUI_COMPONENTS_COUNT>
 						Viewports		= {};
