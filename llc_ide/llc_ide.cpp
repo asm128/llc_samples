@@ -142,7 +142,7 @@ sttc ::llc::err_t desktopFileRowsRefresh(SSampleGUIViewport & app) {
 			if(!app.WordWrap && app.FileColumnOffset >= text.size())
 				text = {};
 			if_fail_fe(text.slice(text, 0, ::llc::min(text.size(), ::llc::guiViewportTextColumns(app.GUI, id))));
-			app.GUI.Controls.Text[id].Text = text;
+			if_fail_fe(::llc::controlTextSet(app.GUI.Controls, id, text));
 		}
 		::llc::u2_t lineBegin = 0;
 		if(editorText && visible && line < app.TextRows.size()) {
@@ -191,7 +191,8 @@ sttc ::llc::err_t desktopTextRowsRebuild(SSampleGUIViewport & app) {
 	app.TextBytesSize = app.Editor.FileText.size();
 	app.TextLineCount = app.Editor.FileLines.size();
 	app.FileOffset = ::llc::min(app.FileOffset, app.TextRows.size() > DESKTOP_VISIBLE_ROWS ? app.TextRows.size() - DESKTOP_VISIBLE_ROWS : 0);
-	rtrn ::desktopFileRowsRefresh(app);
+	if_fail_fe(::desktopFileRowsRefresh(app));
+	rtrn ::llc::controlMetricsInvalidate(app.GUI.Controls, app.Editor.Lines.IdRoot);
 }
 
 sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path) {
@@ -392,7 +393,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	app.GUI.Controls.SetHidden(app.Editor.IdCursor, true);
 	if_fail_fe(::llc::virtualKeyboardSetup437(app.GUI, app.Keyboard));
 	::sampleGUIControlThemeApply(app.GUI, app.Keyboard.IdRoot, 2);
-	app.GUI.Controls.Children[app.Keyboard.IdRoot].for_each([&app](cnst ::llc::cid_t & idControl) { ::sampleGUIControlThemeApply(app.GUI, idControl, 2); rtrn 0; });
+	app.Keyboard.IdKeys.for_each([&app](::llc::cid_t idControl) { ::sampleGUIControlThemeApply(app.GUI, idControl, 2); rtrn 0; });
 	app.Editor.IdKeyboard = ::llc::controlCreateChild(app.GUI, app.Viewports[1].IdControl);
 	if_true_fe(app.Editor.IdKeyboard < 0);
 	app.GUI.Controls.Placement[app.Editor.IdKeyboard].Area = {{18, 18}, {100, 24}};
