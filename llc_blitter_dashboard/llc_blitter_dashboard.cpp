@@ -225,34 +225,24 @@ sttc ::llc::err_t desktopTextRowsRebuild(SBlitterDashboard & app) {
 	rtrn ::desktopFileRowsRefresh(app);
 }
 
-sttc ::llc::err_t desktopScrollCreate(SBlitterDashboard & app, SBlitterScroll & scroll, ::llc::u0_t iViewport, bool vertical) {
+sttc ::llc::err_t desktopScrollLayout(SBlitterDashboard & app, ::llc::SSlider & scroll, ::llc::u0_t iViewport, ::llc::u2_t visible, ::llc::u2_t total, ::llc::u2_t & value, bool corner) {
 	cnst ::llc::cid_t parent = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	if_fail_fe(scroll.IdTrack = ::llc::controlCreateChild(app.GUI, parent));
-	if_fail_fe(scroll.IdThumb = ::llc::controlCreateChild(app.GUI, scroll.IdTrack));
-	scroll.Vertical = vertical;
-	app.GUI.Controls.Placement[scroll.IdTrack].Border = {1, 1, 1, 1};
-	app.GUI.Controls.Placement[scroll.IdThumb].Border = {1, 1, 1, 1};
-	::sampleGUIControlThemeApply(app.GUI, scroll.IdTrack, iViewport);
-	::sampleGUIControlThemeApply(app.GUI, scroll.IdThumb, iViewport);
-	rtrn 0;
-}
-
-sttc ::llc::err_t desktopScrollLayout(SBlitterDashboard & app, SBlitterScroll & scroll, ::llc::u0_t iViewport, ::llc::u2_t visible, ::llc::u2_t total, ::llc::u2_t & value, bool corner) {
-	cnst ::llc::cid_t parent = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	cnst ::llc::n2s1_t clientSize = app.GUI.Controls.Placement[parent].Area.Size;
+	::llc::n2s1_t clientSize = app.GUI.Controls.Area[parent].Client.Global.Size;
+	if(0 == clientSize.x || 0 == clientSize.y)
+		clientSize = app.GUI.Controls.Placement[parent].Area.Size;
 	cnst ::llc::u2_t maximum = total > visible ? total - visible : 0;
 	value = ::llc::min(value, maximum);
-	::llc::SControlPlacement & track = app.GUI.Controls.Placement[scroll.IdTrack];
+	scroll.ValueLimits = {0, (::llc::s3_t)maximum};
+	scroll.ValueStep = 1;
+	scroll.ValuePage = visible;
+	::llc::SControlPlacement & track = app.GUI.Controls.Placement[scroll.IdRoot];
 	::llc::SControlPlacement & thumb = app.GUI.Controls.Placement[scroll.IdThumb];
 	cnst ::llc::s1_t trackLength = ::llc::max((::llc::s1_t)0, (::llc::s1_t)((scroll.Vertical ? clientSize.y : clientSize.x) - (corner ? 14 : 0)));
 	track.Area.Offset = scroll.Vertical ? ::llc::n2s1_t{(::llc::s1_t)::llc::max(0, (int)clientSize.x - 14), 0} : ::llc::n2s1_t{0, (::llc::s1_t)::llc::max(0, (int)clientSize.y - 14)};
 	track.Area.Size = scroll.Vertical ? ::llc::n2s1_t{14, trackLength} : ::llc::n2s1_t{trackLength, 14};
 	cnst ::llc::s1_t thumbLength = maximum && total ? (::llc::s1_t)::llc::min((::llc::u2_t)trackLength, ::llc::max((::llc::u2_t)16, (::llc::u2_t)((::llc::u3_t)trackLength * visible / total))) : trackLength;
-	cnst ::llc::s1_t travel = trackLength - thumbLength;
-	cnst ::llc::s1_t position = maximum && travel ? (::llc::s1_t)((::llc::u3_t)travel * value / maximum) : 0;
-	thumb.Area.Offset = scroll.Vertical ? ::llc::n2s1_t{0, position} : ::llc::n2s1_t{position, 0};
 	thumb.Area.Size = scroll.Vertical ? ::llc::n2s1_t{14, thumbLength} : ::llc::n2s1_t{thumbLength, 14};
-	rtrn ::llc::controlMetricsInvalidate(app.GUI.Controls, scroll.IdTrack);
+	rtrn ::llc::sliderSetValue(scroll, app.GUI, scroll.Vertical ? maximum - value : value);
 }
 
 sttc ::llc::err_t desktopScrollsLayout(SBlitterDashboard & app) {
@@ -272,23 +262,10 @@ sttc ::llc::err_t desktopScrollsLayout(SBlitterDashboard & app) {
 	rtrn ::desktopScrollLayout(app, app.FileScrollX, 1, app.VisibleColumns, app.WordWrap ? app.VisibleColumns : app.FileLineWidthMax, app.FileColumnOffset, true);
 }
 
-sttc bool desktopScrollInput(SBlitterDashboard & app, cnst SBlitterScroll & scroll, ::llc::u2_t maximum, ::llc::u2_t page, ::llc::u2_t & value) {
-	cnst ::llc::SInput & input = *app.Window.Input;
+sttc ::llc::err_t desktopScrollInput(SBlitterDashboard & app, ::llc::SSlider & scroll, ::llc::u2_t & value) {
 	cnst ::llc::u2_t before = value;
-	cnst ::llc::SControlArea & track = app.GUI.Controls.Area[scroll.IdTrack];
-	cnst ::llc::SControlArea & thumb = app.GUI.Controls.Area[scroll.IdThumb];
-	cnst ::llc::s2_t cursor = scroll.Vertical ? input.MouseCurrent.Position.y : input.MouseCurrent.Position.x;
-	cnst ::llc::s2_t thumbStart = scroll.Vertical ? thumb.Total.Global.Offset.y : thumb.Total.Global.Offset.x;
-	cnst ::llc::s2_t thumbLength = scroll.Vertical ? thumb.Total.Global.Size.y : thumb.Total.Global.Size.x;
-	if(input.MouseCurrent.ButtonState[0] && app.GUI.Controls.IsPressed(scroll.IdThumb)) {
-		cnst ::llc::s2_t trackStart = scroll.Vertical ? track.Client.Global.Offset.y : track.Client.Global.Offset.x;
-		cnst ::llc::s2_t trackLength = scroll.Vertical ? track.Client.Global.Size.y : track.Client.Global.Size.x;
-		cnst ::llc::s2_t travel = ::llc::max((::llc::s2_t)0, trackLength - thumbLength);
-		if(travel)
-			value = (::llc::u2_t)((::llc::u3_t)::llc::max((::llc::s2_t)0, ::llc::min(travel, cursor - trackStart - thumbLength / 2)) * maximum / travel);
-	}
-	else if(input.ButtonDown(0) && app.GUI.Controls.IsPressed(scroll.IdTrack))
-		value = cursor < thumbStart ? (value > page ? value - page : 0) : ::llc::min(maximum, value + page);
+	if_fail_fe(::llc::sliderUpdate(scroll, app.GUI, *app.Window.Input, false));
+	value = (::llc::u2_t)(scroll.Vertical ? scroll.ValueLimits.Max - scroll.ValueCurrent : scroll.ValueCurrent);
 	rtrn value != before;
 }
 
@@ -574,9 +551,17 @@ sttc ::llc::err_t desktopFileWindowCheck(SBlitterDashboard & app) {
 	if_fail_fe(::blitterDashboardCreate(app, 3, "BLITTER JSON", {{890, 346}, {360, 246}}));
 	if_fail_fe(::desktopListCreate(app, 0, app.FolderControls));
 	if_fail_fe(::desktopListCreate(app, 1, app.FileControls));
-	if_fail_fe(::desktopScrollCreate(app, app.FolderScrollY, 0, true));
-	if_fail_fe(::desktopScrollCreate(app, app.FileScrollY, 1, true));
-	if_fail_fe(::desktopScrollCreate(app, app.FileScrollX, 1, false));
+	cnst ::llc::cid_t folderTarget = app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t fileTarget = app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	if_fail_fe(::llc::sliderCreate(app.FolderScrollY, app.GUI, folderTarget, {{}, {14, 14}}, true, 0));
+	if_fail_fe(::llc::sliderCreate(app.FileScrollY, app.GUI, fileTarget, {{}, {14, 14}}, true, 0));
+	if_fail_fe(::llc::sliderCreate(app.FileScrollX, app.GUI, fileTarget, {{}, {14, 14}}, false, 0));
+	::sampleGUIControlThemeApply(app.GUI, app.FolderScrollY.IdRoot , 0);
+	::sampleGUIControlThemeApply(app.GUI, app.FolderScrollY.IdThumb, 0);
+	::sampleGUIControlThemeApply(app.GUI, app.FileScrollY.IdRoot   , 1);
+	::sampleGUIControlThemeApply(app.GUI, app.FileScrollY.IdThumb  , 1);
+	::sampleGUIControlThemeApply(app.GUI, app.FileScrollX.IdRoot   , 1);
+	::sampleGUIControlThemeApply(app.GUI, app.FileScrollX.IdThumb  , 1);
 	::llc::string initialFolder = {};
 	if_fail_fe(::llc::pathAbsolute(".", initialFolder));
 	if_fail_fe(::desktopFolderOpen(app, initialFolder));
@@ -659,16 +644,19 @@ sttc ::llc::err_t desktopFileWindowCheck(SBlitterDashboard & app) {
 			if_fail_fe(::desktopFileWindowCheck(app));
 		}
 	}
-	cnst ::llc::u2_t folderMaximum = app.FolderEntries.Name.size() > DESKTOP_VISIBLE_ROWS - 1 ? app.FolderEntries.Name.size() - (DESKTOP_VISIBLE_ROWS - 1) : 0;
-	if(::desktopScrollInput(app, app.FolderScrollY, folderMaximum, DESKTOP_VISIBLE_ROWS - 1, app.FolderOffset))
+	cnst ::llc::err_t folderScrolled = ::desktopScrollInput(app, app.FolderScrollY, app.FolderOffset);
+	if_fail_fe(folderScrolled);
+	if(folderScrolled)
 		if_fail_fe(::desktopFolderRowsRefresh(app));
-	cnst ::llc::u2_t fileMaximum = app.TextRows.size() > DESKTOP_VISIBLE_ROWS ? app.TextRows.size() - DESKTOP_VISIBLE_ROWS : 0;
-	if(::desktopScrollInput(app, app.FileScrollY, fileMaximum, DESKTOP_VISIBLE_ROWS, app.FileOffset)) {
+	cnst ::llc::err_t fileScrolled = ::desktopScrollInput(app, app.FileScrollY, app.FileOffset);
+	if_fail_fe(fileScrolled);
+	if(fileScrolled) {
 		if_fail_fe(::desktopFileRowsRefresh(app));
 		if_fail_fe(::desktopFileWindowCheck(app));
 	}
-	cnst ::llc::u2_t columnMaximum = !app.WordWrap && app.FileLineWidthMax > app.VisibleColumns ? app.FileLineWidthMax - app.VisibleColumns : 0;
-	if(::desktopScrollInput(app, app.FileScrollX, columnMaximum, app.VisibleColumns, app.FileColumnOffset))
+	cnst ::llc::err_t columnScrolled = ::desktopScrollInput(app, app.FileScrollX, app.FileColumnOffset);
+	if_fail_fe(columnScrolled);
+	if(columnScrolled)
 		if_fail_fe(::desktopFileRowsRefresh(app));
 	if_fail_fe(::desktopFileSelectionUpdate(app));
 	for(::llc::u2_t i = 0; i < app.FolderControls.size(); ++i)
