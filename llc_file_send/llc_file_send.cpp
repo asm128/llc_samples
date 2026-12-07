@@ -24,7 +24,7 @@ int main(int argc, char ** argv) {
 		return 1;
 	}
 	::llc::SClient client = {};
-	if(::llc::tcpipAddress({host, (::llc::u2_t)strlen(host)}, {port, (::llc::u2_t)strlen(port)}, client.SocketClient.AddressConnect) || ::llc::clientConnect(client.SocketClient)) {
+	if(::llc::failed(::llc::tcpipAddress({host, (::llc::u2_t)strlen(host)}, {port, (::llc::u2_t)strlen(port)}, client.SocketClient.AddressConnect)) || ::llc::failed(::llc::clientConnect(client.SocketClient))) {
 		fclose(source);
 		::llc::tcpipShutdown();
 		return 1;
