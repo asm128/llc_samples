@@ -374,10 +374,11 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	if_fail_fe(::llc::inputBoxCreate(app.RenameInput, app.GUI));
 	app.RenameInput.MaxLength = 255;
 	app.GUI.Controls.Placement[app.RenameInput.IdRoot].Align = ::llc::ALIGN_CENTER_BOTTOM;
-	if_fail_fe(app.GUI.Controls.Draw.enumerate([&app](::llc::u2_t i, ::llc::SControlDraw & draw) {
-		if(!draw.UseNewPalettes) ::sampleGUIControlThemeApply(app.GUI, (::llc::cid_t)i, 2);
-		rtrn 0;
-	}));
+	if_fail_fe(app.RenameInput.Edit(app.GUI, false));
+	app.GUI.Controls.SetHidden(app.RenameInput.VirtualKeyboard.IdRoot, true);
+	app.GUI.Controls.Placement[app.RenameInput.IdRoot].Area.Size.y = 24;
+	::sampleGUIControlThemeApply(app.GUI, app.RenameInput.IdRoot, 2);
+	::sampleGUIControlThemeApply(app.GUI, app.RenameInput.IdText, 2);
 	if_fail_fe(::desktopListCreate(app, 1, app.FileControls));
 	app.Editor.Lines.IdControls = app.FileControls;
 	app.Editor.Lines.IdRoot = app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
@@ -661,7 +662,6 @@ stct SApplication {
 	if_fail_fe(::sampleGUIViewportSetup(app.Sample));
 	::llc::SGUI & gui = *app.Framework.GUI;
 	if_fail_fe(::llc::tcpipInitialize());
-	cnst ::llc::u2_t firstNetworkControl = gui.Controls.Draw.size();
 	if_fail_fe(::llc::setupGUI(app.Client.UI, gui));
 	if_fail_fe(::llc::setupGUI(app.Server.UI, gui));
 	gui.Controls.SetHidden(app.Client.UI.Root, true);
@@ -708,11 +708,11 @@ stct SApplication {
 	}));
 	if_fail_fe(::llc::inputBoxCreate(app.EndpointInput, gui));
 	gui.Controls.Placement[app.EndpointInput.IdRoot].Align = ::llc::ALIGN_CENTER_BOTTOM;
-	if_fail_fe(gui.Controls.Draw.enumerate([&gui, firstNetworkControl](::llc::u2_t i, ::llc::SControlDraw & draw) {
-		if(i >= firstNetworkControl && !draw.UseNewPalettes)
-			::sampleGUIControlThemeApply(gui, (::llc::cid_t)i, 2);
-		rtrn 0;
-	}));
+	if_fail_fe(app.EndpointInput.Edit(gui, false));
+	gui.Controls.SetHidden(app.EndpointInput.VirtualKeyboard.IdRoot, true);
+	gui.Controls.Placement[app.EndpointInput.IdRoot].Area.Size.y = 24;
+	::sampleGUIControlThemeApply(gui, app.EndpointInput.IdRoot, 2);
+	::sampleGUIControlThemeApply(gui, app.EndpointInput.IdText, 2);
 	if_fail_fe(::ideEndpointSettings(app, gui));
 	rtrn ::llc::guiUpdateMetrics(gui, window.Size, false);
 
