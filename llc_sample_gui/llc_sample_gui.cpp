@@ -146,20 +146,6 @@ sttc ::llc::GUI_CONTROL_FLAG sampleGUIStateFlags(::llc::u0_t state) nxpt {
 	rtrn (::llc::GUI_CONTROL_FLAG)::llc::get_enum<SAMPLE_GUI_STATE>().get_value_by_index(state < STATE_COUNT ? state : 0);
 }
 
-sttc ::llc::GUI_CONTROL_PALETTE sampleGUIControlPalette(bool disabled, cnst ::llc::SControlState & state) nxpt {
-	cnst bool highlighted = state.IsHovered() || state.IsFocused();
-	if(state.IsSelected()) {
-		if(disabled)          rtrn ::llc::GUI_CONTROL_PALETTE_SELECTED_DISABLED;
-		if(state.IsPressed()) rtrn ::llc::GUI_CONTROL_PALETTE_SELECTED_PRESSED;
-		if(highlighted)       rtrn ::llc::GUI_CONTROL_PALETTE_SELECTED_HOVER;
-		rtrn ::llc::GUI_CONTROL_PALETTE_SELECTED;
-	}
-	if(disabled)          rtrn ::llc::GUI_CONTROL_PALETTE_DISABLED;
-	if(state.IsPressed()) rtrn ::llc::GUI_CONTROL_PALETTE_PRESSED;
-	if(highlighted)       rtrn ::llc::GUI_CONTROL_PALETTE_HOVER;
-	rtrn ::llc::GUI_CONTROL_PALETTE_NORMAL;
-}
-
 sttc ::llc::err_t sampleGUIControlCreate(SSampleGUI & app, ::llc::cid_t & idControl, ::llc::vcst_t text, cnst ::llc::rect2s1_t & area, ::llc::s1_t font = -1, ::llc::ALIGN align = ::llc::ALIGN_TOP_LEFT) {
 	if_fail_fe(idControl = ::llc::controlCreate(app.GUI));
 	::llc::SControlPlacement & placement = app.GUI.Controls.Placement[idControl];
@@ -243,7 +229,7 @@ sttc ::llc::err_t sampleGUILiveTextUpdate(SSampleGUI & app) {
 	cnst bool disabled = 0 != ::llc::controlDisabled(app.GUI.Controls, app.ControlLive);
 	::llc::string stateText = {};
 	if_fail_fe(::sampleGUIStateDescribe(state, disabled, stateText));
-	cnst ::llc::GUI_CONTROL_PALETTE palette = ::sampleGUIControlPalette(disabled, state);
+	cnst ::llc::GUI_CONTROL_PALETTE palette = ::llc::paletteIndexFromState(disabled, state);
 	cnst ::llc::vcst_t paletteName = ::llc::get_value_name(palette);
 	cnst ::llc::s1_t paletteSlot = app.GUI.Controls.Draw[app.ControlLive].Palettes[palette];
 	::llc::astsc_t<512> text = {};
@@ -264,7 +250,7 @@ sttc ::llc::err_t sampleGUIInspectorTextUpdate(SSampleGUI & app, ::llc::cid_t id
 		cnst bool disabled = 0 != ::llc::controlDisabled(app.GUI.Controls, idHovered);
 		::llc::string stateText = {};
 		if_fail_fe(::sampleGUIStateDescribe(state, disabled, stateText));
-		cnst ::llc::GUI_CONTROL_PALETTE palette = ::sampleGUIControlPalette(disabled, state);
+		cnst ::llc::GUI_CONTROL_PALETTE palette = ::llc::paletteIndexFromState(disabled, state);
 		cnst ::llc::vcst_t paletteName = ::llc::get_value_name(palette);
 		cnst ::llc::vcst_t controlName = ::sampleGUIControlName(app, idHovered);
 		cnst ::llc::vcst_t controlAlignName = ::llc::get_value_name(app.GUI.Controls.Placement[idHovered].Align);
