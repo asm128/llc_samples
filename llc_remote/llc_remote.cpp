@@ -12,7 +12,6 @@
 #include "llc_parse.h"
 #include "llc_path.h"
 #include "llc_runtime.h"
-#include "llc_string_compose.h"
 #include "llc_system_key.h"
 
 #include <limits.h>
