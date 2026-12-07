@@ -86,7 +86,7 @@ static	::llc::err_t			uiPlayerSetupHome		(::ghg::SUIPlayer & uiPlayer, ::llc::po
 	playerGUI.Controls.Placement[uiPlayer.InputBox.IdRoot].Align			= playerAlign;
 	playerGUI.Controls.Placement[uiPlayer.InputBox.IdRoot].Area.Offset.x	= 240;
 
-	if_fail_fe(::llc::controlFontSet(playerGUI, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, 10));
+	if_fail_fe(::llc::controlFontSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, 10));
 	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, playerName));
 	return 0;
 }
@@ -131,7 +131,7 @@ static	::llc::err_t	uiPlayerSetupPlay	(::ghg::SUIPlayer & uiPlayer, ::llc::pobj<
 		//playerGUI.Controls.Constraints[iOffset + iButton].AttachSizeToText.x	= true;
 	}
 
-	if_fail_fe(::llc::controlFontSet(playerGUI, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, 10));
+	if_fail_fe(::llc::controlFontSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, 10));
 	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Name, pilotName));
 	if_fail_fe(::llc::controlTextSet(playerGUI.Controls, playerDialog.Root + 1 + ::ghg::UI_PROFILE_Score, ""));
 
