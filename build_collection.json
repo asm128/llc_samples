@@ -7,6 +7,7 @@
     "llc_blitter_search",
     "llc_desktop",
     "llc_ide",
+    "llc_file_send",
     "llc_sample_geometry",
     "llc_sample_gui",
     "tactical_gui",
@@ -21,3 +22,4 @@
     "tiled_terrain_editor",
     "llc_sample_scene"
 ]
+

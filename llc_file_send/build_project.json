@@ -1,0 +1,11 @@
+{
+  "project_type": "Application",
+  "depends": ["llc"],
+  "sources": ["llc_samples/llc_file_send/llc_file_send.cpp"],
+  "headers": ["llc_samples/llc_file_event.h"],
+  "inputs": [],
+  "defines": [],
+  "include_dirs": ["llc/llc"],
+  "libraries": ["ws2_32"],
+  "interface": "console"
+}
