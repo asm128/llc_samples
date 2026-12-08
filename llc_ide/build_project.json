@@ -1,9 +1,7 @@
 {
     "project_type":  "Application",
     "depends":  [
-                    "llc",
-                    "llc_engine",
-                    "lrt"
+                    "llc"
                 ],
     "sources":  [
                     "llc_samples/llc_ide/llc_ide.cpp",
@@ -20,8 +18,7 @@
 
                 ],
     "include_dirs":  [
-                         "llc/llc",
-                         "llc/llc_engine"
+                         "llc/llc"
                      ],
     "libraries":  [
                       "d2d1",

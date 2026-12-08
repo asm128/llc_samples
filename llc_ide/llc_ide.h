@@ -1,10 +1,8 @@
-#include "llc_engine.h"
 #include "llc_window.h"
 #include "llc_gui_composite.h"
 #include "llc_path.h"
 #include "llc_ide_common.h"
 #include "llc_gui_inputbox.h"
-#include "llc_json.h"
 
 #ifndef LLC_IDE_H_23627
 #define LLC_IDE_H_23627
@@ -12,7 +10,6 @@
 stxp ::llc::u0_t SAMPLE_GUI_VIEWPORT_COUNT = 3;
 
 stct SSampleGUIViewport {
-	::llc::SEngine		Engine			= {};
 	::llc::SWindow		& Window;
 	::llc::SGUI			& GUI;
 
@@ -31,20 +28,17 @@ stct SSampleGUIViewport {
 	::llc::SInputBox RenameInput = {};
 	::llc::string RenamePath = {};
 	::llc::u2_t			FolderOffset		= 0;
-	::llc::string			OpenFile			= {};
-	::llc::string			FileBytes			= {};
-	::llc::string			FileDisplay		= {};
+	::llc::string			BinaryDisplay		= {};
 	SFileEditor				Editor			= {};
 	::llc::SVirtualKeyboard	Keyboard		= {};
-	::llc::SJSONFile		JSONDocument	= {};
-	::llc::err_t			JSONParseResult = 0;
-	::llc::aobj<::llc::vcst_t> FileLines		= {};
+	::llc::aobj<::llc::vcst_t> BinaryLines		= {};
 	::llc::aobj<::llc::SGUIViewportTextRow> TextRows = {};
 	::llc::acid			FileControls		= {};
 	::llc::u2_t			FileOffset			= 0;
 	::llc::u2_t			FileColumnOffset	= 0;
 	::llc::u2_t			VisibleColumns		= 0;
 	bool					WordWrap		= false;
+	bool					FileIsText		= false;
 	cnst ::llc::sc_t *	TextBytesBegin	= nullptr;
 	::llc::u2_t			TextBytesSize	= 0;
 	::llc::u2_t			TextLineCount	= 0;
