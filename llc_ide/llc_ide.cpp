@@ -574,6 +574,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 }
 
 #define LLC_SAMPLE_GUI_VIEWPORT_TITLE "LLC IDE"
+#include "../llc_file_event.h"
 
 stxp ::llc::vcst_t IDE_REMOTE_HOSTS[] = {"192.168.1.4", "192.168.1.8"};
 stxp ::llc::vcst_t IDE_ENDPOINT_LABELS[] = {"REMOTE HOST: ", "REMOTE PORT: ", "LISTEN PORT: ", "CLIENT ADAPTER: ", "SERVER ADAPTER: ", "CLIENT LOCAL IP: ", "SERVER LOCAL IP: "};
@@ -690,7 +691,12 @@ stct SApplication {
 		rtrn 0;
 	}));
 	if_fail_fe(::ideEndpointSettings(app, gui));
-	rtrn ::llc::guiUpdateMetrics(gui, window.Size, false);
+	if_fail_fe(::llc::guiUpdateMetrics(gui, window.Size, false));
+#if defined(LLC_FRAMEBUFFER)
+	rtrn ::llc::serverStart(app.Server, gui);
+#else
+	rtrn 0;
+#endif
 
 }
 
@@ -734,6 +740,16 @@ stct SApplication {
 	}));
 	if_fail_w(::llc::clientUpdate(app.Client, gui));
 	if_fail_w(::llc::serverUpdate(app.Server, gui));
+	if_fail_fe(app.Server.QueueReceived.for_each([](::llc::TPacketQueue & messages) {
+		return messages.for_each([](cnst ::llc::pobj<::llc::SMessage> & message) {
+			if(!message || !message->Payload.size())
+				return 0;
+			::llc::SEvent<::llc::FILE_EVENT> event;
+			::llc::vcu0_t input = message->Payload;
+			if_fail_fe(event.Load(input));
+			return ::llc::fileEventApply(event);
+		});
+	}));
 	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE)
 		if_fail_fe(::llc::controlTextSet(gui.Controls, app.Client.UI.Info[::llc::UI_CLIENT_INFO_Connected], app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_HANDSHAKE ? ::llc::vcst_t{"Connecting"} : ::llc::vcst_t{"Disconnected"}));
 	if_fail_fe(::llc::controlTextSet(gui.Controls, app.Server.UI.Input[::llc::UI_SERVER_INPUT_Stop], app.Server.SocketServer.Listen ? ::llc::vcst_t{"Stop server"} : ::llc::vcst_t{"Start server"}));
