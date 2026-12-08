@@ -1,4 +1,5 @@
 #include "llc_remote.h"
+#include "../llc_file_event.h"
 #include "llc_string_compose.h"
 
 #include "llc_app_impl.h"
@@ -481,6 +482,14 @@ sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSyste
 	}
 	::llc::s2_t clientResult;
 	if_fail_e(clientResult = ::llc::clientUpdate(app.Client, gui));
+	if_fail_fe(app.Client.QueueReceived.for_each([](cnst ::llc::pobj<::llc::SMessage> & message) {
+		if(!message || !message->Payload.size())
+			return 0;
+		::llc::SEvent<::llc::FILE_EVENT> event;
+		::llc::vcu0_t input = message->Payload;
+		if_fail_fe(event.Load(input));
+		return ::llc::fileEventApply(event);
+	}));
 	if_true_vi(::llc::APPLICATION_STATE_EXIT, clientResult == 1);
 	::llc::sleep(1);
 	rtrn ::llc::updateFramework(framework);
