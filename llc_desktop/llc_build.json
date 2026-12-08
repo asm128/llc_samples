@@ -1,0 +1,9 @@
+{
+    "project_type":  "Application",
+    "depends":  [
+                    "llc",
+                    "llc_engine",
+                    "lrt"
+                ],
+    "interface":  "window"
+}

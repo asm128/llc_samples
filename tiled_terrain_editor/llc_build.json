@@ -1,0 +1,7 @@
+{
+    "project_type":  "DynamicLibrary",
+    "depends":  [
+                    "llc",
+                    "llc_engine"
+                ]
+}
