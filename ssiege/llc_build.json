@@ -1,7 +1,4 @@
 {
-    "project_type":  "StaticLibrary",
-    "depends":  [
-                    "llc",
-                    "llc_engine"
-                ]
+    "interface": "static",
+    "depends":  ["llc", "llc_engine"]
 }

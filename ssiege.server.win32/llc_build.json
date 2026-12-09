@@ -1,9 +1,4 @@
 {
-    "project_type":  "Application",
-    "depends":  [
-                    "llc",
-                    "llc_engine",
-                    "ssiege"
-                ],
+    "depends":  ["llc", "llc_engine", "ssiege"],
     "interface":  "console"
 }
