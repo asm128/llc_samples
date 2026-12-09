@@ -453,7 +453,7 @@ template<typename TCallback> sttc ::llc::err_t processList(TCallback && callback
 		if_fail_fef(::llc::pathNameCompose(folder, "comm", commPath), "PID:%u.", pid);
 		if(::llc::failed(::llc::fileToMemory(commPath, comm, 256))) rtrn 0;
 		::llc::vcst_t processName = comm;
-		::llc::trim(processName, processName);
+		if_fail_fe(::llc::trim(processName));
 		if(!processName.size()) rtrn 0;
 		rtrn callback(processName, pid);
 	});
