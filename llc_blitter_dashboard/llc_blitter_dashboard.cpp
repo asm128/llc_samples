@@ -422,7 +422,7 @@ sttc ::llc::err_t jsonFileShow(SBlitterDashboard & app) {
 		app.GUI.Controls.SetHidden(app.JSONEntries[i]->Root, true);
 	}
 	app.GUI.Controls.Text[app.Viewports[3].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = "BLITTER JSON";
-	if(0 == app.FileBytes.size() || 0 > ::llc::jsonParse(app.JSONReader, app.FileBytes, ::llc::JSON_PARSE_STRICT))
+	if(0 == app.FileBytes.size() || 0 > ::llc::readerRead(app.JSONReader.Reader, app.FileBytes, ::llc::jsonReaderRulesSet(app.JSONReader.Reader), (::llc::u1_t)::llc::JSON_PARSE_STRICT))
 		rtrn 0;
 	cnst ::llc::s2_t root = app.JSONEntries.size();
 	if_fail_fe(::jsonEntryAdd(app, 0, -1, "JSON"));
