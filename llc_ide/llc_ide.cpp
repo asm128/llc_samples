@@ -1,5 +1,6 @@
 #include "llc_ide.h"
 #include "llc_client_app.h"
+#include "llc_file_event.h"
 #include "llc_server_app.h"
 #include "../llc_file_selection.h"
 
@@ -818,7 +819,8 @@ stct SApplication {
 		rtrn 0;
 	}));
 	if_fail_fe(::ideEndpointSettings(app, gui));
-	rtrn ::llc::guiUpdateMetrics(gui, window.Size, false);
+	if_fail_fe(::llc::guiUpdateMetrics(gui, window.Size, false));
+	rtrn ::llc::serverStart(app.Server, gui);
 
 }
 
@@ -862,6 +864,16 @@ stct SApplication {
 	}));
 	if_fail_w(::llc::clientUpdate(app.Client, gui));
 	if_fail_w(::llc::serverUpdate(app.Server, gui));
+	if_fail_fe(app.Server.QueueReceived.for_each([](::llc::TPacketQueue & messages) {
+		return messages.for_each([](cnst ::llc::pobj<::llc::SMessage> & message) {
+			if(!message || !message->Payload.size())
+				return 0;
+			::llc::SEvent<::llc::FILE_EVENT> event;
+			::llc::vcu0_t input = message->Payload;
+			if_fail_fe(event.Load(input));
+			return ::llc::fileEventApply(event);
+		});
+	}));
 	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE)
 		if_fail_fe(::llc::controlTextSet(gui, app.Client.UI.Info[::llc::UI_CLIENT_INFO_Connected], app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_HANDSHAKE ? ::llc::vcst_t{"Connecting"} : ::llc::vcst_t{"Disconnected"}));
 	if_fail_fe(::llc::controlTextSet(gui, app.Server.UI.Input[::llc::UI_SERVER_INPUT_Stop], app.Server.SocketServer.Listen ? ::llc::vcst_t{"Stop server"} : ::llc::vcst_t{"Start server"}));
