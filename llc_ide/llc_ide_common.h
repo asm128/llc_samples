@@ -44,6 +44,7 @@ stct SFileEditor {
 	SFileControlList	Lines				= {};
 	string				FilePath			= {};
 	string				FileText			= {};
+	bool				SyntaxDirty		= false;
 	apod<vcst_t>		FileLines			= {};
 	apod<rangeu2_t>	TextSelections		= {};
 	u2_t				SelectionAnchor		= (u2_t)-1;

@@ -14,6 +14,7 @@ sttc llc::err_t fileViewerTextViewsClear(SGUI & gui, SFileEditor & editor) {
 }
 
 llc::err_t fileViewerTextViewsRebuild(SFileEditor & editor) {
+	editor.SyntaxDirty = true;
 	editor.FileLines.clear();
 	editor.FileLineWidthMax = 0;
 	vcst_t remaining = editor.FileText;
