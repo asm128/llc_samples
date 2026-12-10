@@ -34,6 +34,7 @@ stct SSampleGUIViewport {
 	::llc::string			OpenFile			= {};
 	::llc::string			FileBytes			= {};
 	::llc::string			FileDisplay		= {};
+	::llc::apod<::llc::bgra> FileColors	= {};
 	SFileEditor				Editor			= {};
 	::llc::SVirtualKeyboard	Keyboard		= {};
 	::llc::SJSONFile		JSONDocument	= {};

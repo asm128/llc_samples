@@ -11,6 +11,10 @@
 #include "llc_framework.h"
 #include "llc_gui_control_list.h"
 #include "llc_json_expression.h"
+#include "llc_cpp_reader.h"
+#include "llc_xml_reader.h"
+#include "llc_math_reader.h"
+#include "llc_args.h"
 #include "llc_path.h"
 #include "llc_runtime.h"
 #include "llc_system_key.h"
@@ -20,14 +24,21 @@ stxp ::llc::u2_t DESKTOP_ROW_CAPACITY = 100;
 stxp ::llc::vcst_c SCREENSHOT_PATH_DEFAULT = "d:/enterprise/logs/screenshots";
 stxp ::llc::u2_t DESKTOP_FILE_MAX_BYTES = 1024 * 1024;
 
-stxp ::llc::u0_t SAMPLE_GUI_THEME_COUNT = 3;
+stxp ::llc::u0_t SAMPLE_GUI_THEME_COUNT = 4;
 stxp ::llc::u0_t PALETTE_SHADE_COUNT = 16;
+
+stxp ::llc::s1_t SYNTAX_AMBER = ::llc::GUI_CONTROL_PALETTE_COUNT + ::llc::GUI_CONTROL_PALETTE_ACTION;
+stxp ::llc::s1_t SYNTAX_BLUE = ::llc::GUI_CONTROL_PALETTE_ACTION;
+stxp ::llc::s1_t SYNTAX_CYAN = ::llc::GUI_CONTROL_PALETTE_HOVER;
+stxp ::llc::s1_t SYNTAX_GRAY = 2 * ::llc::GUI_CONTROL_PALETTE_COUNT + ::llc::GUI_CONTROL_PALETTE_HOVER;
+stxp ::llc::s1_t SYNTAX_GREEN = 3 * ::llc::GUI_CONTROL_PALETTE_COUNT + ::llc::GUI_CONTROL_PALETTE_ACTION;
 
 sttc ::llc::SColorBGRA sampleGUIThemeColor(::llc::u0_t theme) nxpt {
 	stxp ::llc::SColorBGRA colors[SAMPLE_GUI_THEME_COUNT] =
 		{ {248, 208,  72}
 		, { 32, 176, 248}
 		, {232, 232, 232}
+		, { 72, 208,  80}
 		};
 	rtrn colors[theme % SAMPLE_GUI_THEME_COUNT];
 }
@@ -218,6 +229,72 @@ sttc ::llc::err_t desktopFolderRowsRefresh(SSampleGUIViewport & app) {
 	rtrn 0;
 }
 
+sttc ::llc::err_t desktopSyntaxColorsRebuild(SSampleGUIViewport & app) {
+	if_fail_fe(app.FileColors.clear());
+	if(0 == app.Editor.FileText.size()) rtrn 0;
+	::llc::vcst_t fileName = {}, extension = {};
+	if_fail_fe(::llc::pathFilename(app.OpenFile, fileName));
+	cnst ::llc::err_t dot = fileName.rfind((sc_t)'.');
+	if(dot < 0) rtrn 0;
+	if_fail_fe(fileName.slice(extension, (::llc::u2_t)dot));
+	cnst bool json = extension == ".json" || extension == ".jsonc";
+	cnst bool xml = extension == ".xml" || extension == ".svg" || extension == ".xaml" || extension == ".vcxproj" || extension == ".slnx";
+	cnst bool cpp = extension == ".cpp" || extension == ".c" || extension == ".cc" || extension == ".h" || extension == ".hpp" || extension == ".inl" || extension == ".ixx";
+	cnst bool math = extension == ".math" || extension == ".expr";
+	cnst bool args = extension == ".args";
+	if(!(json || xml || cpp || math || args)) rtrn 0;
+	cnst ::llc::SControlDraw & draw = app.GUI.Controls.Draw[app.FileControls[0]];
+	cnst ::llc::bgra defaultColor = app.GUI.Colors->Palettes[draw.Palettes[::llc::GUI_CONTROL_PALETTE_NORMAL]][::llc::UI_CONTROL_AREA_TEXT_FACE];
+	if_fail_fe(app.FileColors.resize(app.Editor.FileText.size()));
+	if_fail_fe(app.FileColors.fill(defaultColor));
+	cnst auto apply = [&app](cnst auto & reader, cnst auto & paletteByType) -> ::llc::err_t {
+		rtrn reader.Token.for_each([&](cnst auto & token) -> ::llc::err_t {
+			cnst ::llc::s2_t type = (::llc::s2_t)token.Type;
+			if(type < 0 || (::llc::u2_t)type >= ::llc::size(paletteByType) || paletteByType[type] < 0) rtrn 0;
+			rtrn app.FileColors.fill(app.GUI.Colors->Palettes[paletteByType[type]][::llc::UI_CONTROL_AREA_CLIENT], token.Span.Begin, token.Span.End);
+		});
+	};
+	if(json) {
+		stxp ::llc::s1_t colors[] = {SYNTAX_BLUE, SYNTAX_CYAN, SYNTAX_CYAN, SYNTAX_BLUE, SYNTAX_AMBER, SYNTAX_BLUE, -1, -1, -1, SYNTAX_AMBER, -1};
+		if(app.JSONParseResult >= 0 && app.Editor.FileText == app.JSONDocument.Bytes)
+			rtrn apply(app.JSONDocument.Reader.Reader, colors);
+		::llc::SReader<::llc::JSON_TYPE> reader = {};
+		if(::llc::failed(::llc::readerRead(reader, app.Editor.FileText, ::llc::jsonReaderRulesSet(reader), (::llc::u1_t)::llc::JSON_PARSE_LLC))) rtrn app.FileColors.clear();
+		rtrn apply(reader, colors);
+	}
+	if(xml) {
+		stxp ::llc::s1_t colors[] = {-1, SYNTAX_AMBER, SYNTAX_AMBER, SYNTAX_AMBER, SYNTAX_GRAY, SYNTAX_GREEN, -1, -1, SYNTAX_GRAY, SYNTAX_GRAY, SYNTAX_GRAY, SYNTAX_BLUE, -1, -1, SYNTAX_CYAN, SYNTAX_AMBER};
+		::llc::SXMLReader reader = {};
+		if(::llc::failed(::llc::readerRead(reader, app.Editor.FileText, ::llc::xmlReaderRulesSet(reader), 0))) rtrn app.FileColors.clear();
+		rtrn apply(reader, colors);
+	}
+	if(cpp) {
+		stxp ::llc::s1_t colors[] = {-1, -1, SYNTAX_BLUE, SYNTAX_CYAN, SYNTAX_AMBER, SYNTAX_AMBER, SYNTAX_AMBER, SYNTAX_AMBER, SYNTAX_AMBER, SYNTAX_GREEN, SYNTAX_GREEN, SYNTAX_GRAY, SYNTAX_GRAY, SYNTAX_GRAY, SYNTAX_GRAY, SYNTAX_GRAY, SYNTAX_GRAY};
+		::llc::SReader<::llc::CPP_READER_TYPE> reader = {};
+		if(::llc::succeeded(::llc::readerRead(reader, app.Editor.FileText, ::llc::cppReaderRulesSet(reader), 0)))
+			if_fail_fe(apply(reader, colors));
+		rtrn app.Editor.FileLines.for_each([&app](cnst ::llc::vcst_t & line) -> ::llc::err_t {
+			::llc::vcst_t content = line;
+			if_fail_fe(::llc::trim(content));
+			if(content.size() && content[0] == '#') {
+				cnst ::llc::u2_t begin = (::llc::u2_t)(line.begin() - app.Editor.FileText.begin());
+				rtrn app.FileColors.fill(app.GUI.Colors->Palettes[SYNTAX_AMBER][::llc::UI_CONTROL_AREA_CLIENT], begin, begin + line.size());
+			}
+			rtrn 0;
+		});
+	}
+	if(math) {
+		stxp ::llc::s1_t colors[] = {-1, SYNTAX_BLUE, SYNTAX_CYAN, SYNTAX_CYAN, SYNTAX_AMBER};
+		::llc::SReader<::llc::MATH_READER_TYPE> reader = {};
+		if(::llc::failed(::llc::readerRead(reader, app.Editor.FileText, ::llc::mathReaderRulesSet(reader), 0))) rtrn app.FileColors.clear();
+		rtrn apply(reader, colors);
+	}
+	stxp ::llc::s1_t colors[] = {SYNTAX_GRAY, SYNTAX_BLUE, SYNTAX_AMBER};
+	::llc::SReader<::llc::ARGS_READER_TYPE> reader = {};
+	if(::llc::failed(::llc::readerRead(reader, app.Editor.FileText, ::llc::argsReaderRulesSet(reader), 0))) rtrn app.FileColors.clear();
+	rtrn apply(reader, colors);
+}
+
 sttc ::llc::err_t desktopFileRowsRefresh(SSampleGUIViewport & app) {
 	cnst bool editorText = app.OpenFile.size() && app.FileBytes.find((sc_t)'\0') < 0;
 	for(::llc::u2_t i = 0; i < app.FileControls.size(); ++i) {
@@ -239,6 +316,15 @@ sttc ::llc::err_t desktopFileRowsRefresh(SSampleGUIViewport & app) {
 			cnst ::llc::SGUIViewportTextRow & row = app.TextRows[line];
 			lineBegin = ::fileViewerLineOffset(app.Editor, row.SourceLine) + row.SourceColumn + (app.WordWrap ? 0 : app.FileColumnOffset);
 		}
+		::llc::pobj<::llc::apod<::llc::bgra>> & characterColors = app.GUI.Controls.Text[id].CharacterColors;
+		if(editorText && lineBegin + app.GUI.Controls.Text[id].Text.size() <= app.FileColors.size()) {
+			::llc::view<::llc::bgra> colors = {};
+			if_fail_fe(app.FileColors.slice(colors, lineBegin, app.GUI.Controls.Text[id].Text.size()));
+			if(!characterColors)
+				if_true_fe(0 == characterColors.create());
+			*characterColors = colors;
+		}
+		else characterColors = {};
 		::llc::apod<::llc::STextState> & textStates = app.GUI.Controls.TextState[id];
 		if_fail_fe(textStates.resize(app.GUI.Controls.Text[id].Text.size(), ::llc::STextState{}));
 		for(::llc::u2_t iCharacter = 0; iCharacter < textStates.size(); ++iCharacter) {
@@ -273,6 +359,10 @@ sttc ::llc::err_t desktopFileRowsRefresh(SSampleGUIViewport & app) {
 sttc ::llc::err_t desktopTextRowsRebuild(SSampleGUIViewport & app) {
 	app.VisibleColumns = ::llc::guiViewportTextColumns(app.GUI, app.FileControls[0]);
 	cnst bool editorText = app.OpenFile.size() && app.FileBytes.find((sc_t)'\0') < 0;
+	if(editorText && app.Editor.SyntaxDirty) {
+		if_fail_fe(::desktopSyntaxColorsRebuild(app));
+		app.Editor.SyntaxDirty = false;
+	}
 	if(editorText)
 		if_fail_fe(::llc::guiViewportTextRowsBuild(app.Editor.FileLines, app.VisibleColumns, app.WordWrap, app.TextRows));
 	if(!editorText)
@@ -304,6 +394,8 @@ sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path
 	if_fail_fe(app.FileLines.clear());
 	if_fail_fe(app.FileBytes.clear());
 	if_fail_fe(app.FileDisplay.clear());
+	if_fail_fe(app.FileColors.clear());
+	app.Editor.SyntaxDirty = false;
 	if_fail_fe(app.OpenFile.clear());
 	app.Editor.TextSelections.clear();
 	app.Editor.SelectionAnchor = app.Editor.SelectionActive = (::llc::u2_t)-1;
@@ -350,6 +442,8 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	if_fail_fe(app.FileLines.clear());
 	if_fail_fe(app.FileBytes.clear());
 	if_fail_fe(app.FileDisplay.clear());
+	if_fail_fe(app.FileColors.clear());
+	app.Editor.SyntaxDirty = false;
 	app.OpenFile = path;
 	cnst ::llc::s3_t fileLength = ::llc::fileSize(app.OpenFile);
 	if_true_fe(fileLength < 0);
@@ -663,7 +757,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		if_fail_fe(::desktopEditorSelectionUpdate(app));
 		if(app.GUI.Controls.IsSelected(app.Viewports[1].IdControl))
 			if_fail_fe(::fileViewerEditorInput(app.GUI, app.Keyboard, app.Editor, app.Window.EventQueue, *app.Window.Input));
-		if(app.TextBytesBegin != app.Editor.FileText.begin() || app.TextBytesSize != app.Editor.FileText.size() || app.TextLineCount != app.Editor.FileLines.size())
+		if(app.Editor.SyntaxDirty || app.TextBytesBegin != app.Editor.FileText.begin() || app.TextBytesSize != app.Editor.FileText.size() || app.TextLineCount != app.Editor.FileLines.size())
 			if_fail_fe(::desktopTextRowsRebuild(app));
 		if(!app.WordWrap && cursorBefore != app.Editor.Cursor) {
 			if(app.Editor.Cursor.x < app.FileColumnOffset)
