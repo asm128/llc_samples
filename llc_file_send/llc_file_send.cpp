@@ -1,6 +1,7 @@
 #include "llc_file_event.h"
 #include "llc_client_app.h"
 #include "llc_chrono.h"
+#include "llc_png.h"
 
 #include <cstdio>
 #include <cstring>
@@ -47,26 +48,65 @@ int main(int argc, char ** argv) {
 		::llc::SEvent<::llc::FILE_EVENT> event;
 		::llc::au0_t serialized;
 		failed = ::llc::fileEventWrite(event, {name.c_str(), (::llc::u2_t)name.size()}, offset, {buffer, (::llc::u2_t)count}) < 0
-			|| event.Save(serialized) < 0
-			|| ::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized) < 0
-			|| ::llc::clientUpdate(client.SocketClient) < 0;
-		offset += count;
+			|| event.Save(serialized) < 0;
+		cnst ::llc::u2_t checksum = ::llc::get_crc(event.Data);
+		bool confirmed = false;
+		unsigned attempt = 0;
+		while(!failed && !confirmed && attempt++ < 3) {
+			failed = client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE
+				|| ::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized) < 0;
+			unsigned ticks = 0;
+			while(!failed && !confirmed && ticks++ < 500) {
+				failed = client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE
+					|| ::llc::clientUpdate(client.SocketClient) < 0;
+				::llc::TPacketQueue received;
+				if(!failed)
+					failed = ::llc::connectionPayloadCollect(client.SocketClient.Connection, received) < 0;
+				if(!failed) {
+					cnst ::llc::err_t processResult = received.for_each([&](cnst ::llc::pobj<::llc::SMessage> & message) {
+						::llc::SEvent<::llc::FILE_EVENT> receipt;
+						::llc::vcu0_t input = message->Payload;
+						if_fail_fe(receipt.Load(input));
+						if(receipt.Type != ::llc::FILE_EVENT_WriteResult)
+							return 0;
+						::llc::vcu0_t resultData = receipt.Data;
+						::llc::u2_t receivedChecksum = {};
+						::llc::err_t writeResult = {};
+						if_fail_fe(::llc::loadPOD(resultData, receivedChecksum));
+						if_fail_fe(::llc::loadPOD(resultData, writeResult));
+						if_true_fe(resultData.size());
+						if(receivedChecksum == checksum) {
+							confirmed = true;
+							failed = ::llc::failed(writeResult);
+							if(failed)
+								fprintf(stderr, "Receiver rejected write at offset %llu with code %d: %s\n", (unsigned long long)offset, (int)writeResult, name.c_str());
+						}
+						return 0;
+					});
+					failed = failed || processResult < 0;
+				}
+				if(!confirmed && !failed)
+					::llc::sleep(10);
+			}
+			if(!confirmed && !failed && attempt < 3)
+				fprintf(stderr, "No write receipt at offset %llu; retry %u/3: %s\n", (unsigned long long)offset, attempt + 1, name.c_str());
+		}
+		if(!confirmed)
+			failed = true;
+		if(!failed)
+			offset += count;
 		if(count < sizeof(buffer))
 			break;
 	}
 	failed = failed || ferror(source);
 	fclose(source);
-	wait = 0;
-	while(!failed && client.SocketClient.Connection.Queue.Sent.size() && wait++ < 500) {
-		failed = ::llc::clientUpdate(client.SocketClient) < 0;
-		::llc::sleep(10);
-	}
-	failed = failed || client.SocketClient.Connection.Queue.Sent.size();
 	if(client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_IDLE)
 		::llc::clientDisconnect(client.SocketClient);
 	::llc::tcpipShutdown();
-	if(failed)
+	if(failed) {
+		fprintf(stderr, "File write was not confirmed at offset %llu: %s\n", (unsigned long long)offset, name.c_str());
 		return 1;
-	printf("Sent %llu bytes: %s\n", (unsigned long long)offset, name.c_str());
+	}
+	printf("Confirmed %llu bytes written: %s\n", (unsigned long long)offset, name.c_str());
 	return 0;
 }
