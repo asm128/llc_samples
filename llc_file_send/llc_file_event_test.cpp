@@ -1,82 +1,142 @@
 #include "llc_file_event.h"
 #include "llc_server_app.h"
 #include "llc_chrono.h"
-#include "llc_png.h"
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
+#include "llc_parse.h"
+#include "llc_runtime.h"
 
-int main(int argc, char ** argv) {
-	if(argc >= 2 && argc <= 4 && !strcmp(argv[1], "-listen")) {
-		if(::llc::tcpipInitialize())
-			return 10;
-		::llc::SServer server;
-		if(::llc::serverStart(server.SocketServer, 9865, 0))
-			return 11;
-		cnst int expectedPackets = argc >= 3 ? atoi(argv[2]) : 1;
-		cnst bool dropFirst = argc == 4 && !strcmp(argv[3], "-drop-first");
-		cnst bool reject = argc == 4 && !strcmp(argv[3], "-reject");
+sttc ::llc::err_t file_event_test_entry_point(::llc::SRuntimeValues & runtimeValues);
+LLC_OS_ENTRY_POINT(::file_event_test_entry_point);
+
+sttc ::llc::err_t fileEventListen(cnst ::llc::SCommandLineArgs & args) {
+	cnst ::llc::err_t listenIndex = ::llc::argsOptionIndex(args, "listen");
+	cnst bool dropFirst = 0 <= ::llc::argsOptionIndex(args, "drop-first");
+	cnst bool reject = 0 <= ::llc::argsOptionIndex(args, "reject");
+	if(0 > listenIndex || args.Positionals.size() || args.Options.size() != 1U + dropFirst + reject || (dropFirst && reject)) {
+		warning_printf("Usage: %.*s -listen [packet-count] [-drop-first|-reject]", LLC_VIEW_ARGS(args.ProgramName));
+		rtrn -1;
+	}
+
+	::llc::u2_t expectedPackets = 1;
+	cnst ::llc::vcst_t expectedText = args.Options[listenIndex].Val;
+	if(expectedText.size()) {
+		::llc::u3_t parsedPackets = {};
+		cnst ::llc::err_t digits = ::llc::parseIntegerDecimal(expectedText, parsedPackets);
+		if(digits != (::llc::err_t)expectedText.size() || !parsedPackets || parsedPackets > (::llc::u2_t)-1) {
+			warning_printf("Invalid packet count: '%.*s'.", LLC_VIEW_ARGS(expectedText));
+			rtrn -1;
+		}
+		expectedPackets = (::llc::u2_t)parsedPackets;
+	}
+
+	if_fail_fe(::llc::tcpipInitialize());
+	::llc::SServer server;
+	::llc::err_t result = ::llc::serverStart(server.SocketServer, 9865, 0);
+	cnst bool serverStarted = false == ::llc::failed(result);
+	::llc::u2_t receivedPackets = 0;
+	if(serverStarted) {
 		bool dropped = false;
-		int receivedPackets = 0;
-		unsigned wait = 0;
-		while(wait++ < 300000 && receivedPackets < expectedPackets) {
+		for(::llc::u2_t wait = 0; wait < 300000 && receivedPackets < expectedPackets; ++wait) {
 			server.QueueReceived.clear();
-			if(::llc::failed(::llc::serverPayloadCollect(server.SocketServer, server.QueueReceived)))
-				return 12;
-			if(::llc::failed(server.QueueReceived.enumerate([&](::llc::u2_t iClient, ::llc::TPacketQueue & messages) {
+			result = ::llc::serverPayloadCollect(server.SocketServer, server.QueueReceived);
+			if(::llc::failed(result))
+				break;
+			result = server.QueueReceived.enumerate([&](::llc::u2_t iClient, ::llc::TPacketQueue & messages) {
 				return messages.for_each([&](cnst ::llc::pobj<::llc::SMessage> & message) {
-					::llc::SEvent<::llc::FILE_EVENT> event;
+					if_true_fe(!message || !message->Payload.size());
+					::llc::SEvent<::llc::FILE_EVENT> request;
 					::llc::vcu0_t input = message->Payload;
-					if_fail_fe(event.Load(input));
+					if_fail_fe(request.Load(input));
+					if(request.Type != ::llc::FILE_EVENT_WriteRange)
+						rtrn 0;
 					if(dropFirst && !dropped) {
 						dropped = true;
-						fprintf(stderr, "Deliberately dropped first write event.\n");
-						return 0;
+						warning_printf("%s", "Deliberately dropped first write event.");
+						rtrn 0;
 					}
-					cnst ::llc::u2_t checksum = ::llc::get_crc(event.Data);
-					cnst ::llc::err_t writeResult = reject ? -1 : ::llc::fileEventApply(event);
-					::llc::SEvent<::llc::FILE_EVENT> receipt{::llc::FILE_EVENT_WriteResult};
-					if_fail_fe(::llc::savePOD(receipt.Data, checksum));
-					if_fail_fe(::llc::savePOD(receipt.Data, writeResult));
+					cnst ::llc::err_t writeResult = reject ? -1 : ::llc::fileEventApply(request);
+					::llc::SEvent<::llc::FILE_EVENT> receipt;
+					if_fail_fe(::llc::fileEventResult(receipt, request, writeResult));
 					::llc::au0_t serialized;
 					if_fail_fe(receipt.Save(serialized));
+					if_true_fe(iClient >= server.SocketServer.Clients.size() || !server.SocketServer.Clients[iClient]);
 					::llc::SConnection & client = *server.SocketServer.Clients[iClient];
 					if_fail_fe(::llc::connectionPushData(client, client.Queue, serialized));
 					++receivedPackets;
-					return 0;
+					rtrn 0;
 				});
-			})))
-				return 13;
+			});
+			if(::llc::failed(result))
+				break;
 			::llc::sleep(10);
 		}
+		if(false == ::llc::failed(result) && receivedPackets != expectedPackets)
+			result = -1;
 		::llc::sleep(250);
-		::llc::serverStop(server.SocketServer);
-		::llc::tcpipShutdown();
-		return receivedPackets == expectedPackets ? 0 : 14;
 	}
+	if(serverStarted) {
+		cnst ::llc::err_t stopResult = ::llc::serverStop(server.SocketServer);
+		if(false == ::llc::failed(result))
+			result = stopResult;
+	}
+	cnst ::llc::err_t shutdownResult = ::llc::tcpipShutdown();
+	if(false == ::llc::failed(result))
+		result = shutdownResult;
+	rtrn result;
+}
+
+sttc ::llc::err_t fileEventTest() {
+	stxp ::llc::vcst_t fileName = "_llc_file_event_test.bin";
 	cnst ::llc::u0_t first[] = {'A', 'B', 'C', 'D'};
 	cnst ::llc::u0_t second[] = {'X', 'Y'};
 	::llc::SEvent<::llc::FILE_EVENT> event;
 	::llc::au0_t wire;
 	::llc::vcu0_t input;
 	::llc::SEvent<::llc::FILE_EVENT> received;
-	if(::llc::fileEventWrite(event, "_llc_file_event_test.bin", 0, first) < 0 || event.Save(wire) < 0)
-		return 1;
+	if_fail_fe(::llc::fileEventWrite(event, fileName, 0, first));
+	if_fail_fe(event.Save(wire));
 	input = wire;
-	if(received.Load(input) < 0 || ::llc::fileEventApply(received) < 0 || ::llc::fileEventApply(received) < 0)
-		return 2;
-	event.Data.clear(); wire.clear();
-	if(::llc::fileEventWrite(event, "_llc_file_event_test.bin", 1, second) < 0 || event.Save(wire) < 0)
-		return 3;
+	if_fail_fe(received.Load(input));
+	if_fail_fe(::llc::fileEventApply(received));
+	if_fail_fe(::llc::fileEventApply(received));
+
+	::llc::u3_t expectedChecksum = {};
+	if_fail_fe(::llc::crcGenerate(received.Data, expectedChecksum));
+	::llc::SEvent<::llc::FILE_EVENT> receipt;
+	if_fail_fe(::llc::fileEventResult(receipt, received, 0));
+	::llc::au0_t receiptWire;
+	if_fail_fe(receipt.Save(receiptWire));
+	input = receiptWire;
+	::llc::SEvent<::llc::FILE_EVENT> receivedReceipt;
+	if_fail_fe(receivedReceipt.Load(input));
+	::llc::u3_t actualChecksum = {};
+	::llc::err_t writeResult = -1;
+	if_fail_fe(::llc::fileEventResult(receivedReceipt, actualChecksum, writeResult));
+	if_true_fe(actualChecksum != expectedChecksum || writeResult);
+
+	event.Data.clear();
+	wire.clear();
+	if_fail_fe(::llc::fileEventWrite(event, fileName, 1, second));
+	if_fail_fe(event.Save(wire));
 	input = wire;
-	if(received.Load(input) < 0 || ::llc::fileEventApply(received) < 0 || ::llc::fileEventApply(received) < 0)
-		return 4;
-	FILE * file = fopen("_llc_file_event_test.bin", "rb");
-	if(!file)
-		return 5;
-	char actual[5] = {};
-	cnst size_t count = fread(actual, 1, 5, file);
-	fclose(file);
-	remove("_llc_file_event_test.bin");
-	return count == 4 && !memcmp(actual, "AXYD", 4) ? 0 : 6;
+	if_fail_fe(received.Load(input));
+	if_fail_fe(::llc::fileEventApply(received));
+	if_fail_fe(::llc::fileEventApply(received));
+
+	::llc::au0_t actual;
+	if_fail_fe(::llc::fileToMemory(fileName, actual));
+	if_fail_fe(::llc::fileDelete(fileName));
+	cnst ::llc::au0_t expected = {'A', 'X', 'Y', 'D'};
+	if_true_fe(actual != expected);
+	rtrn 0;
+}
+
+sttc ::llc::err_t file_event_test_entry_point(::llc::SRuntimeValues & runtimeValues) {
+	cnst ::llc::SCommandLineArgs & args = runtimeValues.EntryPointArgs;
+	if(0 <= ::llc::argsOptionIndex(args, "listen"))
+		rtrn ::fileEventListen(args);
+	if(args.Order.size()) {
+		warning_printf("Usage: %.*s [-listen [packet-count] [-drop-first|-reject]]", LLC_VIEW_ARGS(args.ProgramName));
+		rtrn -1;
+	}
+	rtrn ::fileEventTest();
 }

@@ -1,7 +1,6 @@
 #include "llc_ide.h"
 #include "llc_client_app.h"
 #include "llc_file_event.h"
-#include "llc_png.h"
 #include "llc_server_app.h"
 #include "../llc_file_selection.h"
 
@@ -874,11 +873,9 @@ stct SApplication {
 			if_fail_fe(event.Load(input));
 			if(event.Type != ::llc::FILE_EVENT_WriteRange)
 				return 0;
-			cnst ::llc::u2_t checksum = ::llc::get_crc(event.Data);
 			cnst ::llc::err_t writeResult = ::llc::fileEventApply(event);
-			::llc::SEvent<::llc::FILE_EVENT> receipt{::llc::FILE_EVENT_WriteResult};
-			if_fail_fe(::llc::savePOD(receipt.Data, checksum));
-			if_fail_fe(::llc::savePOD(receipt.Data, writeResult));
+			::llc::SEvent<::llc::FILE_EVENT> receipt;
+			if_fail_fe(::llc::fileEventResult(receipt, event, writeResult));
 			::llc::au0_t serialized;
 			if_fail_fe(receipt.Save(serialized));
 			if_true_fe(iClient >= app.Server.SocketServer.Clients.size() || !app.Server.SocketServer.Clients[iClient]);
