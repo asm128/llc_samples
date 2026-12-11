@@ -610,11 +610,16 @@ sttc ::llc::err_t consoleOutputAppend(SApplication & app, ::llc::vcu0_t output) 
 	rtrn ::consoleRowsRefresh(app);
 }
 sttc ::llc::err_t consoleBrokerSetup(SApplication & app) {
+	#if defined(_WIN32)
 	char systemDirectory[MAX_PATH] = {};
 	cnst UINT directoryLength = ::GetSystemDirectoryA(systemDirectory, ::llc::size(systemDirectory));
 	if_zero_fef(directoryLength && directoryLength < ::llc::size(systemDirectory), "GetSystemDirectoryA size:%u.", directoryLength);
 	if_fail_fe(::llc::pathNameCompose(::llc::vcst_t{systemDirectory, directoryLength}, "cmd.exe", app.ProcessBroker.CommandLineApp));
 	app.ProcessBroker.CommandLine = "cmd.exe /Q /D";
+	#else
+	app.ProcessBroker.CommandLineApp = "/bin/sh";
+	app.ProcessBroker.CommandLine = "sh -s";
+	#endif
 	rtrn 0;
 }
 
@@ -643,7 +648,11 @@ sttc ::llc::err_t consoleBrokerRun(SApplication & app, ::llc::vcst_t command) {
 	::llc::au0_t request;
 	if_fail_fe(request.append(environment.as<::llc::u0_c>()));
 	if_fail_fe(request.append(command.as<::llc::u0_c>()));
+	#if defined(_WIN32)
 	stxp char tail[] = "\r\nexit\r\n";
+	#else
+	stxp char tail[] = "\nexit\n";
+	#endif
 	if_fail_fe(request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)tail, ::llc::size(tail) - 1}));
 	if_fail_fe(app.PendingConsole = ::llc::processBrokerCreate(app.ProcessBroker, request, app.ProcessBroker.CommandLineApp, app.ProcessBroker.CommandLine));
 	::llc::err_t submitted;
