@@ -1,0 +1,258 @@
+#include "llc_file_event.h"
+#include "llc_client_app.h"
+#include "llc_chrono.h"
+#include "llc_file.h"
+#include "llc_path.h"
+#include "llc_png.h"
+#include "llc_runtime.h"
+
+sttc ::llc::err_t file_send_entry_point(::llc::SRuntimeValues & runtimeValues);
+LLC_OS_ENTRY_POINT(::file_send_entry_point);
+
+namespace {
+	stxp ::llc::u2_t FILE_SEND_CHUNK_SIZE = 60000;
+	stxp ::llc::u2_t FILE_SEND_MAX_ROUNDS = 5;
+	stxp ::llc::u2_t FILE_SEND_MAX_WAIT_TICKS = 5000;
+
+	GDEFINE_ENUM_TYPE(FILE_SEND_STAGE, ::llc::u0_t);
+	GDEFINE_ENUM_VALUE(FILE_SEND_STAGE, Write, 0);
+	GDEFINE_ENUM_VALUE(FILE_SEND_STAGE, Query, 1);
+
+	struct SFileSend {
+		::llc::vcst_t	SourcePath		= {};
+		::llc::string	DestinationName	= {};
+		::llc::u3_t	SourceSize		= 0;
+		::llc::u2_t	ChunkCount		= 0;
+		::llc::u2_t	ConfirmedCount	= 0;
+		::llc::u2_t	NextRange		= 0;
+		::llc::u2_t	Round			= 0;
+		::llc::u2_t	PendingCount	= 0;
+		::llc::u2_t	QueriesSent		= 0;
+		::llc::u2_t	ResponsesReceived	= 0;
+		::llc::u2_t	WaitTicks		= 0;
+		FILE_SEND_STAGE Stage = FILE_SEND_STAGE_Write;
+		::llc::au2_t	Hashes			= {};
+		::llc::au0_t	Confirmed		= {};
+		::llc::au0_t	RoundTargets	= {};
+		::llc::au0_t	Queried			= {};
+		::llc::au0_t	Responded		= {};
+		bool			Finished		= false;
+	};
+
+	static bool fileSendQueueIdle(cnst ::llc::SClient & client) {
+		return client.SocketClient.Connection.Queue.Send.size() == 0 && client.SocketClient.Connection.Queue.Sent.size() == 0;
+	}
+
+	static ::llc::u2_t fileSendRangeCount(cnst SFileSend & transfer, ::llc::u2_t iRange) {
+		cnst ::llc::u3_t offset = (::llc::u3_t)iRange * FILE_SEND_CHUNK_SIZE;
+		return (::llc::u2_t)::llc::min((::llc::u3_t)FILE_SEND_CHUNK_SIZE, transfer.SourceSize - offset);
+	}
+
+	static ::llc::vcst_t fileSendName(cnst SFileSend & transfer) {
+		return {transfer.DestinationName.begin(), transfer.DestinationName.size()};
+	}
+
+	static ::llc::err_t fileSendStart(SFileSend & transfer, ::llc::vcst_t sourcePath, ::llc::vcst_t destinationName) {
+	transfer.SourcePath = sourcePath;
+	transfer.DestinationName = destinationName;
+	cnst ::llc::s3_t sourceSize = ::llc::fileSize(sourcePath);
+	if(::llc::failed(sourceSize) || (::llc::u3_t)sourceSize > 0xFFFFFFFFU)
+		rtrn -1;
+	transfer.SourceSize = (::llc::u3_t)sourceSize;
+	cnst ::llc::u3_t chunkCount = transfer.SourceSize ? (transfer.SourceSize + FILE_SEND_CHUNK_SIZE - 1) / FILE_SEND_CHUNK_SIZE : 1;
+	if(chunkCount > (::llc::u2_t)-1)
+		rtrn -1;
+	transfer.ChunkCount = (::llc::u2_t)chunkCount;
+	if_fail_fe(::llc::resize_obj(transfer.ChunkCount, transfer.Hashes));
+	if_fail_fe(::llc::resize_obj(transfer.ChunkCount, transfer.Confirmed));
+	if_fail_fe(::llc::resize_obj(transfer.ChunkCount, transfer.RoundTargets));
+	if_fail_fe(::llc::resize_obj(transfer.ChunkCount, transfer.Queried));
+	if_fail_fe(::llc::resize_obj(transfer.ChunkCount, transfer.Responded));
+	transfer.Stage = FILE_SEND_STAGE_Write;
+	rtrn 0;
+	}
+
+	static ::llc::err_t fileSendQueueWrite(SFileSend & transfer, ::llc::SClient & client) {
+		::llc::u2_t iRange = transfer.NextRange;
+		while(iRange < transfer.ChunkCount && transfer.Confirmed[iRange])
+			++iRange;
+		if(iRange >= transfer.ChunkCount)
+			rtrn 0;
+		cnst ::llc::u3_t offset = (::llc::u3_t)iRange * FILE_SEND_CHUNK_SIZE;
+		cnst ::llc::u2_t count = fileSendRangeCount(transfer, iRange);
+		::llc::au0_t bytes;
+		if(count)
+			if_fail_fe(::llc::fileToMemory(transfer.SourcePath, bytes, count, offset));
+		if(bytes.size() != count)
+			rtrn -1;
+		transfer.Hashes[iRange] = ::llc::get_crc(bytes);
+		::llc::SEvent<::llc::FILE_EVENT> event;
+		if_fail_fe(::llc::fileEventWrite(event, fileSendName(transfer), offset, bytes));
+		::llc::au0_t serialized;
+		if_fail_fe(event.Save(serialized));
+		if_fail_fe(::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, true, true, 3));
+		transfer.NextRange = iRange + 1;
+		rtrn 0;
+	}
+
+	static ::llc::err_t fileSendBeginQueryRound(SFileSend & transfer) {
+		transfer.NextRange = 0;
+		transfer.PendingCount = 0;
+		transfer.QueriesSent = 0;
+		transfer.ResponsesReceived = 0;
+		transfer.WaitTicks = 0;
+		for(::llc::u2_t iRange = 0; iRange < transfer.ChunkCount; ++iRange) {
+			transfer.RoundTargets[iRange] = transfer.Confirmed[iRange] ? 0 : 1;
+			transfer.Queried[iRange] = 0;
+			transfer.Responded[iRange] = 0;
+			transfer.PendingCount += transfer.RoundTargets[iRange];
+		}
+		transfer.Stage = FILE_SEND_STAGE_Query;
+		rtrn 0;
+	}
+
+	static ::llc::err_t fileSendQueueQuery(SFileSend & transfer, ::llc::SClient & client) {
+		::llc::u2_t iRange = transfer.NextRange;
+		while(iRange < transfer.ChunkCount && (!transfer.RoundTargets[iRange] || transfer.Queried[iRange]))
+			++iRange;
+		if(iRange >= transfer.ChunkCount)
+			rtrn 0;
+		cnst ::llc::u3_t offset = (::llc::u3_t)iRange * FILE_SEND_CHUNK_SIZE;
+		cnst ::llc::u2_t count = fileSendRangeCount(transfer, iRange);
+		::llc::SEvent<::llc::FILE_EVENT> event;
+		if_fail_fe(::llc::fileEventHashQuery(event, fileSendName(transfer), offset, count, transfer.Round));
+		::llc::au0_t serialized;
+		if_fail_fe(event.Save(serialized));
+		if_fail_fe(::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, true, true, 3));
+		transfer.Queried[iRange] = 1;
+		++transfer.QueriesSent;
+		transfer.NextRange = iRange + 1;
+		rtrn 0;
+	}
+
+	static ::llc::err_t fileSendProcessReply(SFileSend & transfer, cnst ::llc::SEvent<::llc::FILE_EVENT> & event) {
+		if(event.Type != ::llc::FILE_EVENT_RangeHashResult)
+			rtrn 0;
+		::llc::vcst_t name = {};
+		::llc::u3_t offset = {};
+		::llc::u2_t count = {}, generation = {}, hash = {};
+		::llc::err_t result = {};
+		if_fail_fe(::llc::fileEventHashResultRead(event, name, offset, count, generation, hash, result));
+		if(name != fileSendName(transfer) || generation != transfer.Round || offset % FILE_SEND_CHUNK_SIZE)
+			rtrn 0;
+		cnst ::llc::u3_t index = offset / FILE_SEND_CHUNK_SIZE;
+		if(index >= transfer.ChunkCount)
+			rtrn 0;
+		cnst ::llc::u2_t iRange = (::llc::u2_t)index;
+		if(!transfer.RoundTargets[iRange] || transfer.Responded[iRange] || count != fileSendRangeCount(transfer, iRange))
+			rtrn 0;
+		transfer.Responded[iRange] = 1;
+		++transfer.ResponsesReceived;
+		if(!::llc::failed(result) && hash == transfer.Hashes[iRange] && !transfer.Confirmed[iRange]) {
+			transfer.Confirmed[iRange] = 1;
+			++transfer.ConfirmedCount;
+		}
+		rtrn 0;
+	}
+
+	static ::llc::err_t fileSendCollectReplies(SFileSend & transfer, ::llc::SClient & client) {
+		::llc::TPacketQueue received;
+		if_fail_fe(::llc::connectionPayloadCollect(client.SocketClient.Connection, received));
+		if_fail_fe(received.for_each([&transfer](cnst ::llc::pobj<::llc::SMessage> & message) {
+			if(!message || !message->Payload.size())
+				rtrn 0;
+			::llc::SEvent<::llc::FILE_EVENT> event;
+			::llc::vcu0_t input = message->Payload;
+			if_fail_fe(event.Load(input));
+			rtrn fileSendProcessReply(transfer, event);
+		}));
+		rtrn 0;
+	}
+
+	static ::llc::err_t fileSendUpdate(SFileSend & transfer, ::llc::SClient & client) {
+		if(transfer.Finished)
+			rtrn 0;
+		if_fail_fe(fileSendCollectReplies(transfer, client));
+		if(transfer.Stage == FILE_SEND_STAGE_Write) {
+			if(fileSendQueueIdle(client)) {
+				if(transfer.NextRange < transfer.ChunkCount)
+					if_fail_fe(fileSendQueueWrite(transfer, client));
+				else if(transfer.ConfirmedCount == transfer.ChunkCount) {
+					transfer.Finished = true;
+					rtrn 0;
+				}
+				else
+					if_fail_fe(fileSendBeginQueryRound(transfer));
+			}
+		}
+		else {
+			++transfer.WaitTicks;
+			if(transfer.QueriesSent < transfer.PendingCount && fileSendQueueIdle(client))
+				if_fail_fe(fileSendQueueQuery(transfer, client));
+			if(transfer.QueriesSent == transfer.PendingCount && transfer.ResponsesReceived == transfer.PendingCount && fileSendQueueIdle(client)) {
+				if(transfer.ConfirmedCount == transfer.ChunkCount) {
+					transfer.Finished = true;
+					rtrn 0;
+				}
+				if(transfer.Round + 1 >= FILE_SEND_MAX_ROUNDS)
+					rtrn -1;
+				++transfer.Round;
+				transfer.Stage = FILE_SEND_STAGE_Write;
+				transfer.NextRange = 0;
+			}
+			else if(transfer.WaitTicks >= FILE_SEND_MAX_WAIT_TICKS)
+				rtrn -1;
+		}
+		if_fail_fe(::llc::clientUpdate(client.SocketClient));
+		rtrn 0;
+	}
+}
+
+sttc ::llc::err_t file_send_entry_point(::llc::SRuntimeValues & runtimeValues) {
+	cnst ::llc::SCommandLineArgs & args = runtimeValues.EntryPointArgs;
+	::llc::aobj<::llc::vcst_t> sendValues;
+	if_fail_fe(::llc::argsOptionValues(args, "send", sendValues));
+	if(sendValues.size() < 1 || sendValues.size() > 3 || args.Options.size() != sendValues.size() || args.Positionals.size()) {
+		warning_printf("Usage: %.*s -send <file> [host] [port]", LLC_VIEW_ARGS(args.ProgramName));
+		rtrn -1;
+	}
+
+	cnst ::llc::vcst_t sourcePath = sendValues[0];
+	::llc::vcst_t destinationName = {};
+	if_fail_fe(::llc::pathFilename(sourcePath, destinationName));
+	if(!destinationName.size() || destinationName.size() >= 256) {
+		warning_printf("Invalid destination filename: %.*s.", LLC_VIEW_ARGS(destinationName));
+		rtrn -1;
+	}
+	cnst ::llc::vcst_t host = sendValues.size() > 1 ? sendValues[1] : ::llc::vcst_t{"192.168.1.5"};
+	cnst ::llc::vcst_t port = sendValues.size() > 2 ? sendValues[2] : ::llc::vcst_t{"9865"};
+
+	if_fail_fe(::llc::tcpipInitialize());
+	::llc::SClient client = {};
+	::llc::err_t result = ::llc::tcpipAddress(host, port, client.SocketClient.AddressConnect);
+	if(!::llc::failed(result))
+		result = ::llc::clientConnect(client.SocketClient);
+	if(!::llc::failed(result)) {
+		::llc::u2_t wait = 0;
+		while(client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE && wait++ < 500)
+			::llc::sleep(10);
+		if(client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE)
+			result = -1;
+	}
+	SFileSend transfer = {};
+	if(!::llc::failed(result))
+		result = ::fileSendStart(transfer, sourcePath, destinationName);
+	while(!::llc::failed(result) && !transfer.Finished) {
+		result = ::fileSendUpdate(transfer, client);
+		if(!::llc::failed(result) && !transfer.Finished)
+			::llc::sleep(1);
+	}
+	if(!::llc::failed(result))
+		always_printf("Verified %" LLC_FMT_U3 " bytes by remote range hashes: %.*s.", transfer.SourceSize, LLC_VIEW_ARGS(destinationName));
+	if(client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_IDLE)
+		::llc::clientDisconnect(client.SocketClient);
+	cnst ::llc::err_t shutdownResult = ::llc::tcpipShutdown();
+	if(!::llc::failed(result))
+		result = shutdownResult;
+	rtrn result;
+}
