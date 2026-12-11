@@ -16,6 +16,11 @@
 
 #include <limits.h>
 
+#if defined(LLC_WINDOWS)
+#	include <process.h>
+#else
+#	include <thread>
+#endif
 
 
 
@@ -336,11 +341,16 @@ sttc ::llc::err_t consoleOutputAppend(SApplication & app, ::llc::vcu0_t output) 
 }
 
 sttc ::llc::err_t consoleBrokerSetup(SApplication & app) {
+#if defined(LLC_WINDOWS)
 	char systemDirectory[MAX_PATH] = {};
 	cnst UINT directoryLength = ::GetSystemDirectoryA(systemDirectory, ::llc::size(systemDirectory));
 	if_zero_fef(directoryLength && directoryLength < ::llc::size(systemDirectory), "GetSystemDirectoryA size:%u.", directoryLength);
 	if_fail_fe(::llc::pathNameCompose(::llc::vcst_t{systemDirectory, directoryLength}, "cmd.exe", app.ProcessBroker.CommandLineApp));
 	app.ProcessBroker.CommandLine = "cmd.exe /Q /D";
+#else
+	app.ProcessBroker.CommandLineApp = "/bin/sh";
+	app.ProcessBroker.CommandLine = "sh -s";
+#endif
 	rtrn 0;
 }
 
@@ -378,16 +388,24 @@ sttc ::llc::err_t consoleBrokerRun(SApplication & app, ::llc::vcst_t command) {
 	::llc::au0_t request;
 	if_fail_fe(request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)environment.begin(), environment.size()}));
 	if_fail_fe(request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)command.begin(), command.size()}));
+#if defined(LLC_WINDOWS)
 	stxp char tail[] = "\r\nexit\r\n";
+#else
+	stxp char tail[] = "\nexit\n";
+#endif
 	if_fail_fe(request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)tail, ::llc::size(tail) - 1}));
 	if_fail_fe(app.PendingConsole->Job = ::llc::processBrokerCreate(app.ProcessBroker, request, app.ProcessBroker.CommandLineApp, app.ProcessBroker.CommandLine));
 	::llc::gref<SConsoleWork> * workReference = ::llc::ref_acquire(*&app.PendingConsole);
+#if defined(LLC_WINDOWS)
 	if((::llc::uP_t)-1L == ::_beginthread(::consoleBrokerThread, 0, workReference)) {
 		if_fail_fe(::llc::ref_release(workReference));
 		if_fail_fe(::llc::processBrokerClose(app.ProcessBroker, app.PendingConsole->Job));
 		if_fail_fe(app.PendingConsole.clear());
 		rtrn ::consoleWrite(app, "Process launch failed.");
 	}
+#else
+	::std::thread(::consoleBrokerThread, workReference).detach();
+#endif
 	::llc::string prompt = {};
 	if_fail_fe(::llc::append_strings(prompt, "> ", command));
 	if_fail_fe(::consoleWrite(app, prompt));
