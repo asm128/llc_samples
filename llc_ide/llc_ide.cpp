@@ -864,14 +864,24 @@ stct SApplication {
 	}));
 	if_fail_w(::llc::clientUpdate(app.Client, gui));
 	if_fail_w(::llc::serverUpdate(app.Server, gui));
-	if_fail_fe(app.Server.QueueReceived.for_each([](::llc::TPacketQueue & messages) {
-		return messages.for_each([](cnst ::llc::pobj<::llc::SMessage> & message) {
+	if_fail_fe(app.Server.QueueReceived.enumerate([&app](::llc::u2_t iClient, ::llc::TPacketQueue & messages) {
+		return messages.for_each([&app, iClient](cnst ::llc::pobj<::llc::SMessage> & message) {
 			if(!message || !message->Payload.size())
 				return 0;
 			::llc::SEvent<::llc::FILE_EVENT> event;
 			::llc::vcu0_t input = message->Payload;
 			if_fail_fe(event.Load(input));
-			return ::llc::fileEventApply(event);
+			if(event.Type != ::llc::FILE_EVENT_WriteRange)
+				return 0;
+			cnst ::llc::err_t writeResult = ::llc::fileEventApply(event);
+			::llc::SEvent<::llc::FILE_EVENT> receipt;
+			if_fail_fe(::llc::fileEventResult(receipt, event, writeResult));
+			::llc::au0_t serialized;
+			if_fail_fe(receipt.Save(serialized));
+			if_true_fe(iClient >= app.Server.SocketServer.Clients.size() || !app.Server.SocketServer.Clients[iClient]);
+			::llc::SConnection & client = *app.Server.SocketServer.Clients[iClient];
+			if_fail_fe(::llc::connectionPushData(client, client.Queue, serialized));
+			return 0;
 		});
 	}));
 	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE)

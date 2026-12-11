@@ -1,72 +1,120 @@
 #include "llc_file_event.h"
 #include "llc_client_app.h"
 #include "llc_chrono.h"
+#include "llc_path.h"
+#include "llc_runtime.h"
 
-#include <cstdio>
-#include <cstring>
-#include <filesystem>
+sttc ::llc::err_t file_send_entry_point(::llc::SRuntimeValues & runtimeValues);
+LLC_OS_ENTRY_POINT(::file_send_entry_point);
 
-int main(int argc, char ** argv) {
-	if(argc < 3 || argc > 5 || ::llc::vcst_t{argv[1], (::llc::u2_t)strlen(argv[1])} != "-send") {
-		fprintf(stderr, "Usage: llc_file_send -send <file> [host] [port]\n");
-		return 2;
+sttc ::llc::err_t fileSendChunk(::llc::SClient & client, ::llc::vcst_t name, ::llc::u3_t offset, cnst ::llc::SEvent<::llc::FILE_EVENT> & request, ::llc::vcu0_t serialized) {
+	::llc::u3_t checksum = {};
+	if_fail_fe(::llc::crcGenerate(request.Data, checksum));
+	for(::llc::u2_t attempt = 0; attempt < 3; ++attempt) {
+		if_true_fe(client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE);
+		if_fail_fe(::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized));
+		bool confirmed = false;
+		::llc::err_t writeResult = {};
+		for(::llc::u2_t tick = 0; tick < 500 && !confirmed; ++tick) {
+			if_true_fe(client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE);
+			if_fail_fe(::llc::clientUpdate(client.SocketClient));
+			::llc::TPacketQueue received;
+			if_fail_fe(::llc::connectionPayloadCollect(client.SocketClient.Connection, received));
+			if_fail_fe(received.for_each([&](cnst ::llc::pobj<::llc::SMessage> & message) {
+				if_true_fe(!message || !message->Payload.size());
+				::llc::SEvent<::llc::FILE_EVENT> receipt;
+				::llc::vcu0_t input = message->Payload;
+				if_fail_fe(receipt.Load(input));
+				if(receipt.Type != ::llc::FILE_EVENT_WriteResult)
+					rtrn 0;
+				::llc::u3_t receivedChecksum = {};
+				::llc::err_t receivedResult = {};
+				if_fail_fe(::llc::fileEventResult(receipt, receivedChecksum, receivedResult));
+				if(receivedChecksum == checksum) {
+					confirmed = true;
+					writeResult = receivedResult;
+				}
+				rtrn 0;
+			}));
+			if(!confirmed)
+				::llc::sleep(10);
+		}
+		if(confirmed) {
+			if(::llc::failed(writeResult))
+				warning_printf("Receiver rejected write at offset %" LLC_FMT_U3 " with code %i: %.*s.", offset, writeResult, LLC_VIEW_ARGS(name));
+			rtrn writeResult;
+		}
+		if(attempt + 1 < 3)
+			warning_printf("No write receipt at offset %" LLC_FMT_U3 "; retry %u/3: %.*s.", offset, attempt + 2, LLC_VIEW_ARGS(name));
 	}
-	cnst char * host = argc > 3 ? argv[3] : "192.168.1.5";
-	cnst char * port = argc > 4 ? argv[4] : "9865";
-	cnst ::std::string name = ::std::filesystem::path(argv[2]).filename().string();
-	if(name.empty() || name.size() >= 256)
-		return 2;
-	FILE * source = {};
-	if(::llc::fopen_s(source, {argv[2], (::llc::u2_t)strlen(argv[2])}, "rb"))
-		return 1;
-	if(::llc::tcpipInitialize()) {
-		fclose(source);
-		return 1;
+	warning_printf("File write was not confirmed at offset %" LLC_FMT_U3 ": %.*s.", offset, LLC_VIEW_ARGS(name));
+	rtrn -1;
+}
+
+sttc ::llc::err_t fileSend(::llc::SClient & client, ::llc::vcst_t sourcePath, ::llc::vcst_t name) {
+	cnst ::llc::s3_t sourceSize = ::llc::fileSize(sourcePath);
+	if(::llc::failed(sourceSize))
+		rtrn (::llc::err_t)sourceSize;
+	if((::llc::u3_t)sourceSize > (::llc::u2_t)-1) {
+		warning_printf("File exceeds the current ranged-write capacity: %" LLC_FMT_S3 " bytes: %.*s.", sourceSize, LLC_VIEW_ARGS(sourcePath));
+		rtrn -1;
 	}
-	::llc::SClient client = {};
-	if(::llc::failed(::llc::tcpipAddress({host, (::llc::u2_t)strlen(host)}, {port, (::llc::u2_t)strlen(port)}, client.SocketClient.AddressConnect)) || ::llc::failed(::llc::clientConnect(client.SocketClient))) {
-		fclose(source);
-		::llc::tcpipShutdown();
-		return 1;
-	}
-	unsigned wait = 0;
-	while(client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE && wait++ < 500)
-		::llc::sleep(10);
-	if(client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE) {
-		fclose(source);
-		::llc::tcpipShutdown();
-		return 1;
-	}
-	::llc::u0_t buffer[60000] = {};
+
+	stxp ::llc::u2_t CHUNK_SIZE = 60000;
 	::llc::u3_t offset = 0;
-	bool failed = false;
-	while(!failed) {
-		cnst size_t count = fread(buffer, 1, sizeof(buffer), source);
-		if(!count && offset)
-			break;
-		::llc::SEvent<::llc::FILE_EVENT> event;
+	bool firstChunk = true;
+	while(firstChunk || offset < (::llc::u3_t)sourceSize) {
+		firstChunk = false;
+		cnst ::llc::u2_t count = (::llc::u2_t)::llc::min((::llc::u3_t)CHUNK_SIZE, (::llc::u3_t)sourceSize - offset);
+		::llc::au0_t bytes;
+		if(count)
+			if_fail_fe(::llc::fileToMemory(sourcePath, bytes, count, offset));
+		::llc::SEvent<::llc::FILE_EVENT> request;
+		if_fail_fe(::llc::fileEventWrite(request, name, offset, bytes));
 		::llc::au0_t serialized;
-		failed = ::llc::fileEventWrite(event, {name.c_str(), (::llc::u2_t)name.size()}, offset, {buffer, (::llc::u2_t)count}) < 0
-			|| event.Save(serialized) < 0
-			|| ::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized) < 0
-			|| ::llc::clientUpdate(client.SocketClient) < 0;
+		if_fail_fe(request.Save(serialized));
+		cnst ::llc::err_t sendResult = ::fileSendChunk(client, name, offset, request, serialized);
+		if(::llc::failed(sendResult))
+			rtrn sendResult;
 		offset += count;
-		if(count < sizeof(buffer))
-			break;
 	}
-	failed = failed || ferror(source);
-	fclose(source);
-	wait = 0;
-	while(!failed && client.SocketClient.Connection.Queue.Sent.size() && wait++ < 500) {
-		failed = ::llc::clientUpdate(client.SocketClient) < 0;
-		::llc::sleep(10);
+	always_printf("Confirmed %" LLC_FMT_U3 " bytes written: %.*s.", offset, LLC_VIEW_ARGS(name));
+	rtrn 0;
+}
+
+sttc ::llc::err_t file_send_entry_point(::llc::SRuntimeValues & runtimeValues) {
+	cnst ::llc::SCommandLineArgs & args = runtimeValues.EntryPointArgs;
+	::llc::aobj<::llc::vcst_t> sendValues;
+	if_fail_fe(::llc::argsOptionValues(args, "send", sendValues));
+	if(sendValues.size() < 1 || sendValues.size() > 3 || args.Options.size() != sendValues.size() || args.Positionals.size()) {
+		warning_printf("Usage: %.*s -send <file> [host] [port]", LLC_VIEW_ARGS(args.ProgramName));
+		rtrn -1;
 	}
-	failed = failed || client.SocketClient.Connection.Queue.Sent.size();
-	if(client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_IDLE)
-		::llc::clientDisconnect(client.SocketClient);
-	::llc::tcpipShutdown();
-	if(failed)
-		return 1;
-	printf("Sent %llu bytes: %s\n", (unsigned long long)offset, name.c_str());
-	return 0;
+
+	cnst ::llc::vcst_t sourcePath = sendValues[0];
+	::llc::vcst_t name = {};
+	if_fail_fe(::llc::pathFilename(sourcePath, name));
+	if(!name.size() || name.size() >= 256) {
+		warning_printf("Invalid destination filename: %.*s.", LLC_VIEW_ARGS(name));
+		rtrn -1;
+	}
+	cnst ::llc::vcst_t host = sendValues.size() > 1 ? sendValues[1] : ::llc::vcst_t{"192.168.1.5"};
+	cnst ::llc::vcst_t port = sendValues.size() > 2 ? sendValues[2] : ::llc::vcst_t{"9865"};
+
+	if_fail_fe(::llc::tcpipInitialize());
+	::llc::SClient client = {};
+	::llc::err_t result = ::llc::tcpipAddress(host, port, client.SocketClient.AddressConnect);
+	if(false == ::llc::failed(result))
+		result = ::llc::clientConnect(client.SocketClient);
+	if(false == ::llc::failed(result))
+		result = ::fileSend(client, sourcePath, name);
+	if(client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_IDLE) {
+		cnst ::llc::err_t disconnectResult = ::llc::clientDisconnect(client.SocketClient);
+		if(false == ::llc::failed(result))
+			result = disconnectResult;
+	}
+	cnst ::llc::err_t shutdownResult = ::llc::tcpipShutdown();
+	if(false == ::llc::failed(result))
+		result = shutdownResult;
+	rtrn result;
 }
