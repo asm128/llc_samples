@@ -175,8 +175,9 @@ namespace {
 		if_fail_fe(fileSendCollectReplies(transfer, client));
 		if(transfer.Stage == FILE_SEND_STAGE_Write) {
 			if(fileSendQueueIdle(client)) {
-				if(transfer.NextRange < transfer.ChunkCount)
+				if(transfer.NextRange < transfer.ChunkCount) {
 					if_fail_fe(fileSendQueueWrite(transfer, client));
+				}
 				else if(transfer.ConfirmedCount == transfer.ChunkCount) {
 					transfer.Finished = true;
 					rtrn 0;
