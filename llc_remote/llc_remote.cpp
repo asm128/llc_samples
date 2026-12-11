@@ -595,7 +595,7 @@ sttc ::llc::err_t consoleOutputAppend(SApplication & app, ::llc::vcu0_t output) 
 	while(remaining.size()) {
 		::llc::vcst_t line = {}, next = {};
 		cnst ::llc::err_t found = ::llc::split('\n', remaining, line, next);
-		if(app.ConsoleLineOpen) {
+		if(app.ConsoleLineOpen && app.ConsoleLines.size()) {
 			if_fail_fe(app.ConsoleLines[app.ConsoleLines.size() - 1].append(line));
 		}
 		else {
