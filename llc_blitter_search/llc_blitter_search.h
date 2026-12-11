@@ -132,6 +132,7 @@ stct SSampleGUIViewport {
 	::llc::err_t ServiceJob = -1;
 	::llc::au0_t ServiceOutput;
 	bool ConsoleLineOpen = false;
+	llc::au0_t ConsoleErrorOutput;
 	::llc::u2_t			FileOffset			= 0;
 	::llc::u2_t			FileColumnOffset	= 0;
 	::llc::u2_t			FileLineWidthMax	= 0;
