@@ -573,7 +573,7 @@ sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSyste
 	if_fail_fe(::llc::tcpipInitialize());
 	::llc::err_t appNodeIndex;
 	if_fail_fe(appNodeIndex = ::llc::jsonExpressionResolve("application.test_udp_server", app.Framework.JSONConfig.Reader, 0));
-	if_fail_w(::llc::loadServerConfig(app.Framework.JSONConfig.Reader, appNodeIndex, *app.Server));
+	if_fail_w(::llc::loadServerConfig(app.Framework.JSONConfig.Reader, appNodeIndex, app.Server->Port, app.Server->Adapter));
 	if_fail_e(::llc::serverStart(*app.Server, *app.Framework.GUI));
 	rtrn 0;
 }

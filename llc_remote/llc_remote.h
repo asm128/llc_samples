@@ -28,11 +28,6 @@ stct SSampleSlider {
 	::llc::astsc_t<64>	ValueText	= {};
 };
 
-stct SConsoleWork {
-	::llc::SProcessBrokerJob	Job	= {};
-	::llc::refcount_t		Status	= 0;
-};
-
 stct SSampleGUIComponents {
 	::llc::SEngine		Engine			= {};
 	::llc::SWindow		& Window;
@@ -67,8 +62,8 @@ stct SApplication {
 	::llc::astcid<100>		ConsoleControls	= {};
 	::llc::aobj<::llc::string>
 						ConsoleLines	= {};
-	::llc::pobj<SConsoleWork>
-						PendingConsole	= {};
+	::llc::err_t PendingConsole = -1;
+	bool ConsoleLineOpen = false;
 	::llc::img8bgra		ClientImages[SAMPLE_GUI_COMPONENTS_COUNT] = {};
 	::llc::u2_t			FrameIndex = 0;
 
