@@ -1,13 +1,11 @@
 #include "llc_file_event.h"
+#include "llc_app_impl.h"
 #include "llc_client_app.h"
 #include "llc_chrono.h"
 #include "llc_file.h"
 #include "llc_path.h"
 #include "llc_png.h"
 #include "llc_runtime.h"
-
-sttc ::llc::err_t file_send_entry_point(::llc::SRuntimeValues & runtimeValues);
-LLC_OS_ENTRY_POINT(::file_send_entry_point);
 
 namespace {
 	stxp ::llc::u2_t FILE_SEND_CHUNK_SIZE = 60000;
@@ -209,15 +207,24 @@ namespace {
 	}
 }
 
-sttc ::llc::err_t file_send_entry_point(::llc::SRuntimeValues & runtimeValues) {
-	cnst ::llc::SCommandLineArgs & args = runtimeValues.EntryPointArgs;
+stct SApplication {
+	::llc::SRuntimeValues & RuntimeValues;
+	::llc::SClient Client = {};
+	SFileSend Transfer = {};
+	::llc::vcst_t Host = {};
+	::llc::vcst_t Port = {};
+
+	SApplication(::llc::SRuntimeValues & runtimeValues) : RuntimeValues(runtimeValues) {}
+};
+
+::llc::err_t setup(SApplication & app) {
+	cnst ::llc::SCommandLineArgs & args = app.RuntimeValues.EntryPointArgs;
 	::llc::aobj<::llc::vcst_t> sendValues;
 	if_fail_fe(::llc::argsOptionValues(args, "send", sendValues));
 	if(sendValues.size() < 1 || sendValues.size() > 3 || args.Options.size() != sendValues.size() || args.Positionals.size()) {
 		warning_printf("Usage: %.*s -send <file> [host] [port]", LLC_VIEW_ARGS(args.ProgramName));
 		rtrn -1;
 	}
-
 	cnst ::llc::vcst_t sourcePath = sendValues[0];
 	::llc::vcst_t destinationName = {};
 	if_fail_fe(::llc::pathFilename(sourcePath, destinationName));
@@ -225,35 +232,41 @@ sttc ::llc::err_t file_send_entry_point(::llc::SRuntimeValues & runtimeValues) {
 		warning_printf("Invalid destination filename: %.*s.", LLC_VIEW_ARGS(destinationName));
 		rtrn -1;
 	}
-	cnst ::llc::vcst_t host = sendValues.size() > 1 ? sendValues[1] : ::llc::vcst_t{"192.168.1.5"};
-	cnst ::llc::vcst_t port = sendValues.size() > 2 ? sendValues[2] : ::llc::vcst_t{"9865"};
-
+	app.Host = sendValues.size() > 1 ? sendValues[1] : ::llc::vcst_t{"192.168.1.5"};
+	app.Port = sendValues.size() > 2 ? sendValues[2] : ::llc::vcst_t{"9865"};
 	if_fail_fe(::llc::tcpipInitialize());
-	::llc::SClient client = {};
-	::llc::err_t result = ::llc::tcpipAddress(host, port, client.SocketClient.AddressConnect);
-	if(!::llc::failed(result))
-		result = ::llc::clientConnect(client.SocketClient);
-	if(!::llc::failed(result)) {
-		::llc::u2_t wait = 0;
-		while(client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE && wait++ < 500)
-			::llc::sleep(10);
-		if(client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE)
-			result = -1;
+	if_fail_fe(::llc::tcpipAddress(app.Host, app.Port, app.Client.SocketClient.AddressConnect));
+	if_fail_fe(::llc::clientConnect(app.Client.SocketClient));
+	if_fail_fe(::fileSendStart(app.Transfer, sourcePath, destinationName));
+	rtrn 0;
+}
+
+::llc::err_t update(SApplication & app, bool systemRequestedExit) {
+	if(systemRequestedExit)
+		rtrn ::llc::APPLICATION_STATE_EXIT;
+	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE)
+		rtrn -1;
+	if_fail_fe(::fileSendUpdate(app.Transfer, app.Client));
+	if(app.Transfer.Finished) {
+		always_printf("Verified %" LLC_FMT_U3 " bytes by remote range hashes: %.*s.", app.Transfer.SourceSize, LLC_VIEW_ARGS(app.Transfer.DestinationName));
+		rtrn ::llc::APPLICATION_STATE_EXIT;
 	}
-	SFileSend transfer = {};
-	if(!::llc::failed(result))
-		result = ::fileSendStart(transfer, sourcePath, destinationName);
-	while(!::llc::failed(result) && !transfer.Finished) {
-		result = ::fileSendUpdate(transfer, client);
-		if(!::llc::failed(result) && !transfer.Finished)
-			::llc::sleep(1);
-	}
-	if(!::llc::failed(result))
-		always_printf("Verified %" LLC_FMT_U3 " bytes by remote range hashes: %.*s.", transfer.SourceSize, LLC_VIEW_ARGS(destinationName));
-	if(client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_IDLE)
-		::llc::clientDisconnect(client.SocketClient);
+	::llc::sleep(1);
+	rtrn 0;
+}
+
+::llc::err_t draw(SApplication &) {
+	rtrn 0;
+}
+
+::llc::err_t cleanup(SApplication & app) {
+	::llc::err_t result = 0;
+	if(app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_IDLE)
+		result = ::llc::clientDisconnect(app.Client.SocketClient);
 	cnst ::llc::err_t shutdownResult = ::llc::tcpipShutdown();
 	if(!::llc::failed(result))
 		result = shutdownResult;
 	rtrn result;
 }
+
+LLC_DEFINE_APPLICATION_ENTRY_POINT(SApplication, "LLC File Send")
