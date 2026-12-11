@@ -1,4 +1,5 @@
 #include "llc_file_event.h"
+#include "llc_png.h"
 #include "llc_server_app.h"
 #include "llc_chrono.h"
 #include "llc_parse.h"
@@ -32,10 +33,12 @@ sttc ::llc::err_t fileEventListen(cnst ::llc::SCommandLineArgs & args) {
 	::llc::SServer server;
 	::llc::err_t result = ::llc::serverStart(server.SocketServer, 9865, 0);
 	cnst bool serverStarted = false == ::llc::failed(result);
-	::llc::u2_t receivedPackets = 0;
+	::llc::u2_t verifiedPackets = 0;
+	::llc::au0_t verifiedRanges;
+	if_fail_fe(::llc::resize_obj(expectedPackets, verifiedRanges));
 	if(serverStarted) {
 		bool dropped = false;
-		for(::llc::u2_t wait = 0; wait < 300000 && receivedPackets < expectedPackets; ++wait) {
+		for(::llc::u2_t wait = 0; wait < 30000 && verifiedPackets < expectedPackets; ++wait) {
 			server.QueueReceived.clear();
 			result = ::llc::serverPayloadCollect(server.SocketServer, server.QueueReceived);
 			if(::llc::failed(result))
@@ -46,22 +49,41 @@ sttc ::llc::err_t fileEventListen(cnst ::llc::SCommandLineArgs & args) {
 					::llc::SEvent<::llc::FILE_EVENT> request;
 					::llc::vcu0_t input = message->Payload;
 					if_fail_fe(request.Load(input));
-					if(request.Type != ::llc::FILE_EVENT_WriteRange)
-						rtrn 0;
-					if(dropFirst && !dropped) {
-						dropped = true;
-						warning_printf("%s", "Deliberately dropped first write event.");
+					if(request.Type == ::llc::FILE_EVENT_WriteRange) {
+						if(dropFirst && !dropped) {
+							dropped = true;
+							warning_printf("%s", "Deliberately dropped first write event.");
+							rtrn 0;
+						}
+						if(!reject)
+							if_fail_fe(::llc::fileEventApply(request));
 						rtrn 0;
 					}
-					cnst ::llc::err_t writeResult = reject ? -1 : ::llc::fileEventApply(request);
+					if(request.Type != ::llc::FILE_EVENT_QueryRangeHash)
+						rtrn 0;
+					::llc::vcst_t name = {};
+					::llc::u3_t offset = {};
+					::llc::u2_t count = {}, generation = {};
+					if_fail_fe(::llc::fileEventHashQueryRead(request, name, offset, count, generation));
+					::llc::string filename = name;
+					::llc::au0_t bytes;
+					cnst ::llc::s3_t size = reject ? -1 : ::llc::fileSize(filename);
+					cnst ::llc::err_t readResult = ::llc::failed(size) || (::llc::u3_t)size < offset + count ? -1 : count ? ::llc::fileToMemory(filename, bytes, count, offset) : (size == 0 ? 0 : -1);
+					cnst ::llc::err_t resultHash = ::llc::failed(readResult) || bytes.size() != count ? -1 : 0;
 					::llc::SEvent<::llc::FILE_EVENT> receipt;
-					if_fail_fe(::llc::fileEventResult(receipt, request, writeResult));
+					if_fail_fe(::llc::fileEventHashResult(receipt, name, offset, count, generation, resultHash ? 0 : ::llc::get_crc(bytes), resultHash));
 					::llc::au0_t serialized;
 					if_fail_fe(receipt.Save(serialized));
 					if_true_fe(iClient >= server.SocketServer.Clients.size() || !server.SocketServer.Clients[iClient]);
 					::llc::SConnection & client = *server.SocketServer.Clients[iClient];
-					if_fail_fe(::llc::connectionPushData(client, client.Queue, serialized));
-					++receivedPackets;
+					if_fail_fe(::llc::connectionPushData(client, client.Queue, serialized, true, true, 3));
+					if(!resultHash && offset % 60000 == 0 && offset / 60000 < expectedPackets && !(dropFirst && offset == 0 && generation == 0)) {
+						cnst ::llc::u2_t iRange = (::llc::u2_t)(offset / 60000);
+						if(!verifiedRanges[iRange]) {
+							verifiedRanges[iRange] = 1;
+							++verifiedPackets;
+						}
+					}
 					rtrn 0;
 				});
 			});
@@ -69,7 +91,7 @@ sttc ::llc::err_t fileEventListen(cnst ::llc::SCommandLineArgs & args) {
 				break;
 			::llc::sleep(10);
 		}
-		if(false == ::llc::failed(result) && receivedPackets != expectedPackets)
+		if(false == ::llc::failed(result) && verifiedPackets != expectedPackets)
 			result = -1;
 		::llc::sleep(250);
 	}
@@ -99,19 +121,23 @@ sttc ::llc::err_t fileEventTest() {
 	if_fail_fe(::llc::fileEventApply(received));
 	if_fail_fe(::llc::fileEventApply(received));
 
-	::llc::u3_t expectedChecksum = {};
-	if_fail_fe(::llc::crcGenerate(received.Data, expectedChecksum));
 	::llc::SEvent<::llc::FILE_EVENT> receipt;
-	if_fail_fe(::llc::fileEventResult(receipt, received, 0));
+	if_fail_fe(::llc::fileEventHashQuery(receipt, fileName, 0, 4, 7));
 	::llc::au0_t receiptWire;
 	if_fail_fe(receipt.Save(receiptWire));
 	input = receiptWire;
 	::llc::SEvent<::llc::FILE_EVENT> receivedReceipt;
 	if_fail_fe(receivedReceipt.Load(input));
-	::llc::u3_t actualChecksum = {};
-	::llc::err_t writeResult = -1;
-	if_fail_fe(::llc::fileEventResult(receivedReceipt, actualChecksum, writeResult));
-	if_true_fe(actualChecksum != expectedChecksum || writeResult);
+	::llc::vcst_t queryName = {};
+	::llc::u3_t queryOffset = {};
+	::llc::u2_t queryCount = {}, queryGeneration = {};
+	if_fail_fe(::llc::fileEventHashQueryRead(receivedReceipt, queryName, queryOffset, queryCount, queryGeneration));
+	if_true_fe(queryName != fileName || queryOffset || queryCount != 4 || queryGeneration != 7);
+	if_fail_fe(::llc::fileEventHashResult(receipt, queryName, queryOffset, queryCount, queryGeneration, ::llc::get_crc(first), 0));
+	::llc::u2_t queryHash = {};
+	::llc::err_t queryResult = -1;
+	if_fail_fe(::llc::fileEventHashResultRead(receipt, queryName, queryOffset, queryCount, queryGeneration, queryHash, queryResult));
+	if_true_fe(queryHash != ::llc::get_crc(first) || queryResult);
 
 	event.Data.clear();
 	wire.clear();

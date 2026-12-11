@@ -1,6 +1,7 @@
 #include "llc_ide.h"
 #include "llc_client_app.h"
 #include "llc_file_event.h"
+#include "llc_png.h"
 #include "llc_server_app.h"
 #include "../llc_file_selection.h"
 
@@ -871,16 +872,28 @@ stct SApplication {
 			::llc::SEvent<::llc::FILE_EVENT> event;
 			::llc::vcu0_t input = message->Payload;
 			if_fail_fe(event.Load(input));
-			if(event.Type != ::llc::FILE_EVENT_WriteRange)
+			if(event.Type == ::llc::FILE_EVENT_WriteRange) {
+				if_fail_w(::llc::fileEventApply(event));
 				return 0;
-			cnst ::llc::err_t writeResult = ::llc::fileEventApply(event);
-			::llc::SEvent<::llc::FILE_EVENT> receipt;
-			if_fail_fe(::llc::fileEventResult(receipt, event, writeResult));
+			}
+			if(event.Type != ::llc::FILE_EVENT_QueryRangeHash)
+				return 0;
+			::llc::vcst_t name = {};
+			::llc::u3_t offset = {};
+			::llc::u2_t count = {}, generation = {};
+			if_fail_fe(::llc::fileEventHashQueryRead(event, name, offset, count, generation));
+			::llc::string filename = name;
+			::llc::au0_t bytes;
+			cnst ::llc::s3_t size = ::llc::fileSize(filename);
+			cnst ::llc::err_t readResult = ::llc::failed(size) || (::llc::u3_t)size < offset + count ? -1 : count ? ::llc::fileToMemory(filename, bytes, count, offset) : (size == 0 ? 0 : -1);
+			cnst ::llc::err_t result = ::llc::failed(readResult) || bytes.size() != count ? -1 : 0;
+			::llc::SEvent<::llc::FILE_EVENT> reply;
+			if_fail_fe(::llc::fileEventHashResult(reply, name, offset, count, generation, result ? 0 : ::llc::get_crc(bytes), result));
 			::llc::au0_t serialized;
-			if_fail_fe(receipt.Save(serialized));
+			if_fail_fe(reply.Save(serialized));
 			if_true_fe(iClient >= app.Server.SocketServer.Clients.size() || !app.Server.SocketServer.Clients[iClient]);
 			::llc::SConnection & client = *app.Server.SocketServer.Clients[iClient];
-			if_fail_fe(::llc::connectionPushData(client, client.Queue, serialized));
+			if_fail_fe(::llc::connectionPushData(client, client.Queue, serialized, true, true, 3));
 			return 0;
 		});
 	}));

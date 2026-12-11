@@ -1,4 +1,5 @@
 #include "llc_file_event.h"
+#include "llc_png.h"
 #include "llc_client_app.h"
 #include "llc_chrono.h"
 #include "llc_path.h"
@@ -6,50 +7,6 @@
 
 sttc ::llc::err_t file_send_entry_point(::llc::SRuntimeValues & runtimeValues);
 LLC_OS_ENTRY_POINT(::file_send_entry_point);
-
-sttc ::llc::err_t fileSendChunk(::llc::SClient & client, ::llc::vcst_t name, ::llc::u3_t offset, cnst ::llc::SEvent<::llc::FILE_EVENT> & request, ::llc::vcu0_t serialized) {
-	::llc::u3_t checksum = {};
-	if_fail_fe(::llc::crcGenerate(request.Data, checksum));
-	for(::llc::u2_t attempt = 0; attempt < 3; ++attempt) {
-		if_true_fe(client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE);
-		if_fail_fe(::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized));
-		bool confirmed = false;
-		::llc::err_t writeResult = {};
-		for(::llc::u2_t tick = 0; tick < 500 && !confirmed; ++tick) {
-			if_true_fe(client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE);
-			if_fail_fe(::llc::clientUpdate(client.SocketClient));
-			::llc::TPacketQueue received;
-			if_fail_fe(::llc::connectionPayloadCollect(client.SocketClient.Connection, received));
-			if_fail_fe(received.for_each([&](cnst ::llc::pobj<::llc::SMessage> & message) {
-				if_true_fe(!message || !message->Payload.size());
-				::llc::SEvent<::llc::FILE_EVENT> receipt;
-				::llc::vcu0_t input = message->Payload;
-				if_fail_fe(receipt.Load(input));
-				if(receipt.Type != ::llc::FILE_EVENT_WriteResult)
-					rtrn 0;
-				::llc::u3_t receivedChecksum = {};
-				::llc::err_t receivedResult = {};
-				if_fail_fe(::llc::fileEventResult(receipt, receivedChecksum, receivedResult));
-				if(receivedChecksum == checksum) {
-					confirmed = true;
-					writeResult = receivedResult;
-				}
-				rtrn 0;
-			}));
-			if(!confirmed)
-				::llc::sleep(10);
-		}
-		if(confirmed) {
-			if(::llc::failed(writeResult))
-				warning_printf("Receiver rejected write at offset %" LLC_FMT_U3 " with code %i: %.*s.", offset, writeResult, LLC_VIEW_ARGS(name));
-			rtrn writeResult;
-		}
-		if(attempt + 1 < 3)
-			warning_printf("No write receipt at offset %" LLC_FMT_U3 "; retry %u/3: %.*s.", offset, attempt + 2, LLC_VIEW_ARGS(name));
-	}
-	warning_printf("File write was not confirmed at offset %" LLC_FMT_U3 ": %.*s.", offset, LLC_VIEW_ARGS(name));
-	rtrn -1;
-}
 
 sttc ::llc::err_t fileSend(::llc::SClient & client, ::llc::vcst_t sourcePath, ::llc::vcst_t name) {
 	cnst ::llc::s3_t sourceSize = ::llc::fileSize(sourcePath);
@@ -61,24 +18,91 @@ sttc ::llc::err_t fileSend(::llc::SClient & client, ::llc::vcst_t sourcePath, ::
 	}
 
 	stxp ::llc::u2_t CHUNK_SIZE = 60000;
-	::llc::u3_t offset = 0;
-	bool firstChunk = true;
-	while(firstChunk || offset < (::llc::u3_t)sourceSize) {
-		firstChunk = false;
-		cnst ::llc::u2_t count = (::llc::u2_t)::llc::min((::llc::u3_t)CHUNK_SIZE, (::llc::u3_t)sourceSize - offset);
-		::llc::au0_t bytes;
-		if(count)
-			if_fail_fe(::llc::fileToMemory(sourcePath, bytes, count, offset));
-		::llc::SEvent<::llc::FILE_EVENT> request;
-		if_fail_fe(::llc::fileEventWrite(request, name, offset, bytes));
-		::llc::au0_t serialized;
-		if_fail_fe(request.Save(serialized));
-		cnst ::llc::err_t sendResult = ::fileSendChunk(client, name, offset, request, serialized);
-		if(::llc::failed(sendResult))
-			rtrn sendResult;
-		offset += count;
+	cnst ::llc::u2_t chunkCount = sourceSize ? (::llc::u2_t)(((::llc::u3_t)sourceSize + CHUNK_SIZE - 1) / CHUNK_SIZE) : 1;
+	::llc::au2_t hashes;
+	::llc::au0_t confirmed;
+	if_fail_fe(::llc::resize_obj(chunkCount, hashes, confirmed));
+	::llc::u2_t confirmedCount = 0;
+	::llc::u2_t round = 0;
+	while(round < 5 && confirmedCount < chunkCount) {
+		::llc::au0_t responded;
+		if_fail_fe(::llc::resize_obj(chunkCount, responded));
+		cnst ::llc::u2_t pendingCount = chunkCount - confirmedCount;
+		::llc::u2_t respondedCount = 0;
+		if_fail_fe(confirmed.enumerate([&](::llc::u2_t i, ::llc::u0_t & isConfirmed) {
+			if(isConfirmed)
+				rtrn 0;
+			cnst ::llc::u3_t offset = (::llc::u3_t)i * CHUNK_SIZE;
+			cnst ::llc::u2_t count = (::llc::u2_t)::llc::min((::llc::u3_t)CHUNK_SIZE, (::llc::u3_t)sourceSize - offset);
+			::llc::au0_t bytes;
+			if(count)
+				if_fail_fe(::llc::fileToMemory(sourcePath, bytes, count, offset));
+			hashes[i] = ::llc::get_crc(bytes);
+			::llc::SEvent<::llc::FILE_EVENT> request;
+			if_fail_fe(::llc::fileEventWrite(request, name, offset, bytes));
+			::llc::au0_t serialized;
+			if_fail_fe(request.Save(serialized));
+			if_fail_fe(::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, true, true, 3));
+			if_fail_fe(::llc::clientUpdate(client.SocketClient));
+			rtrn 0;
+		}));
+		if_fail_fe(confirmed.enumerate([&](::llc::u2_t i, ::llc::u0_t & isConfirmed) {
+			if(isConfirmed)
+				rtrn 0;
+			cnst ::llc::u3_t offset = (::llc::u3_t)i * CHUNK_SIZE;
+			cnst ::llc::u2_t count = (::llc::u2_t)::llc::min((::llc::u3_t)CHUNK_SIZE, (::llc::u3_t)sourceSize - offset);
+			::llc::SEvent<::llc::FILE_EVENT> query;
+			if_fail_fe(::llc::fileEventHashQuery(query, name, offset, count, round));
+			::llc::au0_t serialized;
+			if_fail_fe(query.Save(serialized));
+			if_fail_fe(::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, true, true, 3));
+			rtrn 0;
+		}));
+		::llc::u2_t tick = 0;
+		while(tick < 5000 && confirmedCount < chunkCount && respondedCount < pendingCount) {
+			if_true_fe(client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE);
+			if_fail_fe(::llc::clientUpdate(client.SocketClient));
+			::llc::TPacketQueue received;
+			if_fail_fe(::llc::connectionPayloadCollect(client.SocketClient.Connection, received));
+			if_fail_fe(received.for_each([&](cnst ::llc::pobj<::llc::SMessage> & message) {
+				if_true_fe(!message || !message->Payload.size());
+				::llc::SEvent<::llc::FILE_EVENT> reply;
+				::llc::vcu0_t input = message->Payload;
+				if_fail_fe(reply.Load(input));
+				if(reply.Type != ::llc::FILE_EVENT_RangeHashResult)
+					rtrn 0;
+				::llc::vcst_t receivedName = {};
+				::llc::u3_t offset = {};
+				::llc::u2_t count = {}, generation = {}, hash = {};
+				::llc::err_t result = {};
+				if_fail_fe(::llc::fileEventHashResultRead(reply, receivedName, offset, count, generation, hash, result));
+				if(receivedName != name || generation != round || offset % CHUNK_SIZE || offset / CHUNK_SIZE >= chunkCount)
+					rtrn 0;
+				cnst ::llc::u2_t i = (::llc::u2_t)(offset / CHUNK_SIZE);
+				cnst ::llc::u2_t expectedCount = (::llc::u2_t)::llc::min((::llc::u3_t)CHUNK_SIZE, (::llc::u3_t)sourceSize - offset);
+				if(count != expectedCount || confirmed[i])
+					rtrn 0;
+				if(!responded[i]) {
+					responded[i] = 1;
+					++respondedCount;
+				}
+				if(!::llc::failed(result) && hash == hashes[i]) {
+					confirmed[i] = 1;
+					++confirmedCount;
+				}
+				rtrn 0;
+			}));
+			if(confirmedCount < chunkCount)
+				::llc::sleep(10);
+			++tick;
+		}
+		if(confirmedCount < chunkCount)
+			warning_printf("Verified %u of %u ranges; resending unconfirmed ranges.", confirmedCount, chunkCount);
+		++round;
 	}
-	always_printf("Confirmed %" LLC_FMT_U3 " bytes written: %.*s.", offset, LLC_VIEW_ARGS(name));
+	if(confirmedCount != chunkCount)
+		rtrn -1;
+	always_printf("Verified %" LLC_FMT_U3 " bytes by remote range hashes: %.*s.", (::llc::u3_t)sourceSize, LLC_VIEW_ARGS(name));
 	rtrn 0;
 }
 
