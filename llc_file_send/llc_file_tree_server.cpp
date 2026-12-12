@@ -2,17 +2,12 @@
 #include "llc_file.h"
 #include "llc_file_event.h"
 #include "llc_png.h"
-#include "llc_socket_server.h"
+#include "llc_server_app.h"
 #include "llc_tcpip.h"
 #include <cstdio>
 
 namespace {
-    struct STreeServer {
-        ::llc::SSocketServer SocketServer = {};
-        ::llc::aobj<::llc::TPacketQueue> QueueReceived = {};
-    };
-
-    static ::llc::err_t replyToHashQuery(STreeServer & server, ::llc::u2_t iClient, cnst ::llc::SEvent<::llc::FILE_EVENT> & request) {
+    static ::llc::err_t replyToHashQuery(::llc::SServer & server, ::llc::u2_t iClient, cnst ::llc::SEvent<::llc::FILE_EVENT> & request) {
         ::llc::vcst_t name = {};
         ::llc::u3_t offset = {};
         ::llc::u2_t count = {}, generation = {};
@@ -33,19 +28,17 @@ namespace {
 
     static ::llc::err_t treeServerRun() {
         if_fail_fe(::llc::tcpipInitialize());
-        STreeServer server;
-        ::llc::err_t result = ::llc::serverStart(server.SocketServer, 9865, 0);
+        ::llc::SServer server;
+        server.Port = "9865";
+        server.Adapter = "0";
+        ::llc::err_t result = ::llc::serverStart(server);
         if(::llc::failed(result)) {
             ::llc::tcpipShutdown();
             rtrn result;
         }
-        std::printf("Tree receiver listening on UDP port 9865.\n");
-        for(;;) {
-            server.QueueReceived.clear();
-            result = ::llc::serverPayloadCollect(server.SocketServer, server.QueueReceived);
-            if(::llc::failed(result))
-                break;
-            result = server.QueueReceived.enumerate([&server](::llc::u2_t iClient, ::llc::TPacketQueue & messages) {
+        ::printf("Tree receiver listening on UDP port 9865.\n");
+        ::llc::function<::llc::err_t(::llc::SServer &)> processReceived = [](::llc::SServer & server) {
+            return server.QueueReceived.enumerate([&server](::llc::u2_t iClient, ::llc::TPacketQueue & messages) {
                 return messages.for_each([&server, iClient](cnst ::llc::pobj<::llc::SMessage> & message) {
                     if(!message || !message->Payload.size())
                         rtrn 0;
@@ -61,6 +54,9 @@ namespace {
                     rtrn replyToHashQuery(server, iClient, request);
                 });
             });
+        };
+        for(;;) {
+            result = ::llc::serverUpdate(server, processReceived);
             if(::llc::failed(result))
                 break;
             ::llc::sleep(1);

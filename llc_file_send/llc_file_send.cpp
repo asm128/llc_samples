@@ -6,15 +6,22 @@
 #include "llc_path.h"
 #include "llc_png.h"
 #include "llc_runtime.h"
-#include <filesystem>
-#include <vector>
+
+#ifdef LLC_WINDOWS
+#	ifndef WIN32_LEAN_AND_MEAN
+#		define WIN32_LEAN_AND_MEAN
+#	endif
+#	include <Windows.h>
+#elif defined(LLC_LINUX) || defined(LLC_ANDROID)
+#	include <dirent.h>
+#	include <sys/stat.h>
+#endif
 
 namespace {
 	stxp ::llc::u2_t FILE_SEND_CHUNK_SIZE = 60000;
-	// A tick may queue a bounded aggregate batch.  Each range remains its own
-	// idempotent protocol event; 1,118 ranges stay just below 64 MiB at the
-	// 60,000-byte range size while keeping the whole file out of memory.
-	stxp ::llc::u2_t FILE_SEND_RANGES_PER_TICK = 1118;
+	// A tick may queue a bounded aggregate batch. Each range remains its own
+	// idempotent protocol event while the source is read one range at a time.
+	stxp ::llc::u2_t FILE_SEND_RANGES_PER_TICK = 1000;
 	stxp ::llc::u3_t FILE_SEND_BATCH_BYTES = 64U * 1024U * 1024U;
 	stxp ::llc::u3_t FILE_SEND_MAX_BATCH_FILES = 65535;
 	stxp ::llc::u3_t FILE_SEND_MAX_IN_FLIGHT_MESSAGES = 65535;
@@ -38,11 +45,11 @@ namespace {
 		::llc::u3_t	ResponsesReceived	= 0;
 		::llc::u2_t	WaitTicks		= 0;
 		FILE_SEND_STAGE Stage = FILE_SEND_STAGE_Write;
-		::std::vector<::llc::u2_t> Hashes = {};
-		::std::vector<::llc::u1_t> Confirmed = {};
-		::std::vector<::llc::u1_t> RoundTargets = {};
-		::std::vector<::llc::u1_t> Queried = {};
-		::std::vector<::llc::u1_t> Responded = {};
+	::llc::au2_t Hashes = {};
+	::llc::au0_t Confirmed = {};
+	::llc::au0_t RoundTargets = {};
+	::llc::au0_t Queried = {};
+	::llc::au0_t Responded = {};
 		bool			Finished		= false;
 	};
 
@@ -52,20 +59,32 @@ namespace {
 		bool Directory = false;
 	};
 
+	struct SDirectoryFrame {
+		::llc::string SourcePath = {};
+		::llc::string DestinationName = {};
+#ifdef LLC_WINDOWS
+		HANDLE Search = INVALID_HANDLE_VALUE;
+		WIN32_FIND_DATAA Current = {};
+#else
+		::DIR * Search = nullptr;
+		::dirent * Current = nullptr;
+#endif
+		bool CurrentReady = false;
+		bool Finished = false;
+	};
+
 	struct SFileTreeSend {
-		::std::filesystem::path SourceRoot = {};
 		::llc::string RootDestinationName = {};
-		::std::filesystem::recursive_directory_iterator Iterator = {};
+		::llc::aobj<SDirectoryFrame> Directories = {};
 		SFileTreeEntry CurrentEntry = {};
 		SFileSend Current = {};
 		::llc::u3_t FileCount = 0;
 		::llc::u3_t DirectoryCount = 0;
 		::llc::u3_t SourceBytes = 0;
-	::std::vector<SFileSend> PendingFiles = {};
+	::llc::aobj<SFileSend> PendingFiles = {};
 	::llc::u3_t BatchBytes = 0;
 	bool BatchQuerying = false;
 		bool CurrentEntryReady = false;
-		bool IteratorActive = false;
 		bool CurrentStarted = false;
 		bool Finished = false;
 	};
@@ -108,12 +127,15 @@ namespace {
 		rtrn -1;
 	transfer.SourceSize = (::llc::u3_t)sourceSize;
 	cnst ::llc::u3_t chunkCount = transfer.SourceSize ? (transfer.SourceSize + FILE_SEND_CHUNK_SIZE - 1) / FILE_SEND_CHUNK_SIZE : 1;
+	if(chunkCount > 0xFFFFFFFFU)
+		rtrn -1;
 	transfer.ChunkCount = chunkCount;
-	transfer.Hashes.resize(transfer.ChunkCount);
-	transfer.Confirmed.resize(transfer.ChunkCount);
-	transfer.RoundTargets.resize(transfer.ChunkCount);
-	transfer.Queried.resize(transfer.ChunkCount);
-	transfer.Responded.resize(transfer.ChunkCount);
+	cnst ::llc::u2_t rangeCount = (::llc::u2_t)chunkCount;
+	transfer.Hashes.resize(rangeCount);
+	transfer.Confirmed.resize(rangeCount);
+	transfer.RoundTargets.resize(rangeCount);
+	transfer.Queried.resize(rangeCount);
+	transfer.Responded.resize(rangeCount);
 	transfer.Stage = FILE_SEND_STAGE_Write;
 	rtrn 0;
 	}
@@ -215,7 +237,7 @@ namespace {
 		rtrn 0;
 	}
 
-	static ::llc::err_t fileSendCollectReplies(::std::vector<SFileSend> & transfers, ::llc::SClient & client) {
+	static ::llc::err_t fileSendCollectReplies(::llc::aobj<SFileSend> & transfers, ::llc::SClient & client) {
 		::llc::TPacketQueue received;
 		if_fail_fe(::llc::connectionPayloadCollect(client.SocketClient.Connection, received));
 		if_fail_fe(received.for_each([&transfers](cnst ::llc::pobj<::llc::SMessage> & message) {
@@ -269,11 +291,121 @@ namespace {
 		rtrn 0;
 	}
 
+	static ::llc::err_t fileSendPathIsDirectory(::llc::vcst_t path, bool & output) {
+#ifdef LLC_WINDOWS
+		cnst DWORD attributes = ::GetFileAttributesA(path.begin());
+		if(attributes == INVALID_FILE_ATTRIBUTES)
+			rtrn -1;
+		output = 0 != (attributes & FILE_ATTRIBUTE_DIRECTORY);
+#elif defined(LLC_LINUX) || defined(LLC_ANDROID)
+		struct ::stat status = {};
+		if(0 != ::stat(path.begin(), &status))
+			rtrn -1;
+		output = S_ISDIR(status.st_mode);
+#else
+		(void)path;
+		output = false;
+		rtrn -1;
+#endif
+		rtrn 0;
+	}
+
+	static void fileSendDirectoryClose(SDirectoryFrame & frame) {
+#ifdef LLC_WINDOWS
+		if(frame.Search != INVALID_HANDLE_VALUE) {
+			::FindClose(frame.Search);
+			frame.Search = INVALID_HANDLE_VALUE;
+		}
+#elif defined(LLC_LINUX) || defined(LLC_ANDROID)
+		if(frame.Search) {
+			::closedir(frame.Search);
+			frame.Search = nullptr;
+		}
+#endif
+		frame.CurrentReady = false;
+	}
+
+	// Advances one native directory handle. The caller owns the frame and only
+	// keeps the current entry, never a whole directory listing.
+	static ::llc::err_t fileSendDirectoryAdvance(SDirectoryFrame & frame) {
+		if(frame.Finished)
+			rtrn 1;
+#ifdef LLC_WINDOWS
+		for(;;) {
+			bool first = frame.Search == INVALID_HANDLE_VALUE;
+			if(first) {
+				::llc::string pattern = {};
+				if_fail_fe(::llc::pathNameCompose(frame.SourcePath, "*", pattern));
+				frame.Search = ::FindFirstFileA(pattern.begin(), &frame.Current);
+				if(frame.Search == INVALID_HANDLE_VALUE)
+					rtrn -1;
+			}
+			else if(!::FindNextFileA(frame.Search, &frame.Current)) {
+				if(::GetLastError() == ERROR_NO_MORE_FILES) {
+					frame.Finished = true;
+					fileSendDirectoryClose(frame);
+					rtrn 1;
+				}
+				rtrn -1;
+			}
+			if(0 == ::strcmp(frame.Current.cFileName, ".") || 0 == ::strcmp(frame.Current.cFileName, ".."))
+				continue;
+			frame.CurrentReady = true;
+			rtrn 0;
+		}
+#elif defined(LLC_LINUX) || defined(LLC_ANDROID)
+		if(!frame.Search) {
+			frame.Search = ::opendir(frame.SourcePath.begin());
+			if(!frame.Search)
+				rtrn -1;
+		}
+		for(;;) {
+			::dirent * entry = ::readdir(frame.Search);
+			if(!entry) {
+				frame.Finished = true;
+				fileSendDirectoryClose(frame);
+				rtrn 1;
+			}
+			if(0 == ::strcmp(entry->d_name, ".") || 0 == ::strcmp(entry->d_name, ".."))
+				continue;
+			frame.Current = entry;
+			frame.CurrentReady = true;
+			rtrn 0;
+		}
+#else
+		(void)frame;
+		rtrn -1;
+#endif
+	}
+
+	static ::llc::err_t fileSendTreePushDirectory(SFileTreeSend & transfer, ::llc::vcst_t sourcePath, ::llc::vcst_t destinationName) {
+		cnst ::llc::err_t index = transfer.Directories.emplace_back();
+		if(::llc::failed(index))
+			rtrn index;
+		SDirectoryFrame & frame = transfer.Directories[(::llc::u2_t)index];
+		frame.SourcePath = sourcePath;
+		frame.DestinationName = destinationName;
+		cnst ::llc::err_t advanceResult = fileSendDirectoryAdvance(frame);
+		if(::llc::failed(advanceResult)) {
+			fileSendDirectoryClose(frame);
+			transfer.Directories.pop_back();
+			rtrn advanceResult;
+		}
+		rtrn 0;
+	}
+
+	static void fileSendTreeClose(SFileTreeSend & transfer) {
+		for(::llc::u2_t i = transfer.Directories.size(); i > 0; --i)
+			fileSendDirectoryClose(transfer.Directories[i - 1]);
+		transfer.Directories.clear();
+	}
+
 	static ::llc::err_t fileSendTreeStart(SFileTreeSend & transfer, ::llc::vcst_t sourcePath) {
+		fileSendTreeClose(transfer);
 		transfer = {};
-		cnst ::std::filesystem::path nativeSource = ::std::filesystem::path(::std::string{sourcePath.begin(), sourcePath.size()});
-		::std::error_code sourceError = {};
-		if(::std::filesystem::is_regular_file(nativeSource, sourceError)) {
+		bool isDirectory = false;
+		if_fail_fe(fileSendPathIsDirectory(sourcePath, isDirectory));
+		if(!isDirectory) {
 			::llc::vcst_t destinationName = {};
 			if_fail_fe(::llc::pathFilename(sourcePath, destinationName));
 			if(!destinationName.size())
@@ -289,8 +421,6 @@ namespace {
 			transfer.SourceBytes = (::llc::u3_t)sourceSize;
 			rtrn 0;
 		}
-		if(sourceError || !::std::filesystem::is_directory(nativeSource, sourceError) || sourceError)
-			rtrn -1;
 
 		::llc::string normalizedSource = {};
 		if_fail_fe(::llc::pathNormalize(sourcePath, normalizedSource));
@@ -299,54 +429,79 @@ namespace {
 		if(!rootName.size())
 			rtrn -1;
 		if_fail_fe(::llc::fileEventPathValidate(rootName));
-		transfer.SourceRoot = nativeSource;
 		transfer.RootDestinationName = rootName;
 		transfer.CurrentEntry.SourcePath = normalizedSource;
 		transfer.CurrentEntry.DestinationName = rootName;
 		transfer.CurrentEntry.Directory = true;
 		transfer.CurrentEntryReady = true;
 		transfer.DirectoryCount = 1;
-		transfer.Iterator = ::std::filesystem::recursive_directory_iterator(nativeSource, ::std::filesystem::directory_options::skip_permission_denied, sourceError);
-		if(sourceError)
-			rtrn -1;
-		transfer.IteratorActive = true;
+		if_fail_fe(fileSendTreePushDirectory(transfer, normalizedSource, rootName));
 		rtrn 0;
 	}
 
 	static ::llc::err_t fileSendTreePrepareNext(SFileTreeSend & transfer) {
-		if(!transfer.IteratorActive || transfer.CurrentEntryReady)
+		if(transfer.CurrentEntryReady)
 			rtrn 0;
-		if(transfer.Iterator == ::std::filesystem::recursive_directory_iterator{}) {
-			transfer.IteratorActive = false;
+		while(transfer.Directories.size()) {
+			SDirectoryFrame & frame = transfer.Directories[transfer.Directories.size() - 1];
+			if(!frame.CurrentReady) {
+				if(frame.Finished) {
+					fileSendDirectoryClose(frame);
+					transfer.Directories.pop_back();
+					continue;
+				}
+				cnst ::llc::err_t advanceResult = fileSendDirectoryAdvance(frame);
+				if(::llc::failed(advanceResult))
+					rtrn advanceResult;
+				if(!frame.CurrentReady) {
+					fileSendDirectoryClose(frame);
+					transfer.Directories.pop_back();
+					continue;
+				}
+			}
+
+			::llc::string entryName = {};
+
+#ifdef LLC_WINDOWS
+			if_fail_fe(entryName.append_string(frame.Current.cFileName));
+			cnst bool isDirectory = 0 != (frame.Current.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY);
+#elif defined(LLC_LINUX) || defined(LLC_ANDROID)
+			if_fail_fe(entryName.append_string(frame.Current->d_name));
+			bool isDirectory = frame.Current->d_type == DT_DIR;
+#else
+			rtrn -1;
+#endif
+			::llc::string sourceName = {}, destinationName = {};
+			if_fail_fe(::llc::pathNameCompose(frame.SourcePath, entryName, sourceName));
+#if defined(LLC_LINUX) || defined(LLC_ANDROID)
+			if(frame.Current->d_type == DT_UNKNOWN)
+				if_fail_fe(fileSendPathIsDirectory(sourceName, isDirectory));
+#endif
+			if_fail_fe(::llc::append_strings(destinationName, frame.DestinationName, '/', entryName));
+			if_fail_fe(::llc::fileEventPathValidate(destinationName));
+			frame.CurrentReady = false;
+			cnst ::llc::err_t advanceResult = fileSendDirectoryAdvance(frame);
+			if(::llc::failed(advanceResult))
+				rtrn advanceResult;
+
+			transfer.CurrentEntry = {};
+			transfer.CurrentEntry.SourcePath = sourceName;
+			transfer.CurrentEntry.DestinationName = destinationName;
+			transfer.CurrentEntry.Directory = isDirectory;
+			if(isDirectory) {
+				++transfer.DirectoryCount;
+				if_fail_fe(fileSendTreePushDirectory(transfer, sourceName, destinationName));
+			}
+			else {
+				cnst ::llc::s3_t sourceSize = ::llc::fileSize(sourceName);
+				if(::llc::failed(sourceSize) || (::llc::u3_t)sourceSize > 0xFFFFFFFFU || ::llc::u3_t(-1) - transfer.SourceBytes < (::llc::u3_t)sourceSize)
+					rtrn -1;
+				transfer.SourceBytes += (::llc::u3_t)sourceSize;
+				++transfer.FileCount;
+			}
+			transfer.CurrentEntryReady = true;
 			rtrn 0;
 		}
-		cnst ::std::filesystem::path itemPath = transfer.Iterator->path();
-		const ::std::string relativeName = itemPath.lexically_relative(transfer.SourceRoot).generic_string();
-		const ::std::string sourceName = itemPath.generic_string();
-		::llc::string destinationName = {};
-		if_fail_fe(::llc::append_strings(destinationName, transfer.RootDestinationName, '/', ::llc::vcst_t{relativeName.data(), (::llc::u2_t)relativeName.size()}));
-		if_fail_fe(::llc::fileEventPathValidate(destinationName));
-		transfer.CurrentEntry = {};
-		transfer.CurrentEntry.SourcePath = ::llc::vcst_t{sourceName.data(), (::llc::u2_t)sourceName.size()};
-		transfer.CurrentEntry.DestinationName = destinationName;
-		::std::error_code itemError = {};
-		transfer.CurrentEntry.Directory = transfer.Iterator->is_directory(itemError);
-		if(itemError)
-			rtrn -1;
-		if(transfer.CurrentEntry.Directory)
-			++transfer.DirectoryCount;
-		else {
-			cnst ::llc::s3_t sourceSize = ::llc::fileSize(transfer.CurrentEntry.SourcePath);
-			if(::llc::failed(sourceSize) || (::llc::u3_t)sourceSize > 0xFFFFFFFFU || ::llc::u3_t(-1) - transfer.SourceBytes < (::llc::u3_t)sourceSize)
-				rtrn -1;
-			transfer.SourceBytes += (::llc::u3_t)sourceSize;
-			++transfer.FileCount;
-		}
-		transfer.CurrentEntryReady = true;
-		::std::error_code iteratorError = {};
-		transfer.Iterator.increment(iteratorError);
-		if(iteratorError)
-			rtrn -1;
 		rtrn 0;
 	}
 
@@ -359,7 +514,7 @@ namespace {
 	}
 
 	static bool fileSendTreeSourceExhausted(cnst SFileTreeSend & transfer) {
-		return !transfer.CurrentEntryReady && !transfer.CurrentStarted && !transfer.IteratorActive;
+		return !transfer.CurrentEntryReady && !transfer.CurrentStarted && transfer.Directories.size() == 0;
 	}
 
 	static ::llc::err_t fileSendTreeQueueBatch(SFileTreeSend & transfer, ::llc::SClient & client) {
@@ -386,7 +541,8 @@ namespace {
 			if(transfer.Current.NextRange < transfer.Current.ChunkCount)
 				break;
 			transfer.BatchBytes += transfer.Current.SourceSize;
-			transfer.PendingFiles.push_back(::std::move(transfer.Current));
+			if(::llc::failed(transfer.PendingFiles.emplace_back(transfer.Current)))
+				rtrn -1;
 			transfer.Current = {};
 			transfer.CurrentEntryReady = false;
 			transfer.CurrentStarted = false;
