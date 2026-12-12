@@ -10,11 +10,6 @@
 
 namespace {
 	stxp ::llc::u2_t FILE_SEND_CHUNK_SIZE = 60000;
-	// Keep a small bounded number of transport messages in flight.  A new file
-	// piece is still read and queued only once per update() tick, but the app
-	// does not have to wait for a complete network round trip before reading the
-	// next piece.
-	stxp ::llc::u2_t FILE_SEND_IN_FLIGHT_WINDOW = 32;
 	stxp ::llc::u2_t FILE_SEND_MAX_ROUNDS = 5;
 	stxp ::llc::u2_t FILE_SEND_MAX_WAIT_TICKS = 5000;
 
@@ -66,10 +61,6 @@ namespace {
 
 	static bool fileSendQueueIdle(cnst ::llc::SClient & client) {
 		return client.SocketClient.Connection.Queue.Send.size() == 0 && client.SocketClient.Connection.Queue.Sent.size() == 0;
-	}
-
-	static bool fileSendQueueHasRoom(cnst ::llc::SClient & client) {
-		return client.SocketClient.Connection.Queue.Send.size() + client.SocketClient.Connection.Queue.Sent.size() < FILE_SEND_IN_FLIGHT_WINDOW;
 	}
 
 	static ::llc::u2_t fileSendRangeCount(cnst SFileSend & transfer, ::llc::u3_t iRange) {
@@ -202,20 +193,21 @@ namespace {
 			rtrn 0;
 		if_fail_fe(fileSendCollectReplies(transfer, client));
 		if(transfer.Stage == FILE_SEND_STAGE_Write) {
-			if(transfer.NextRange < transfer.ChunkCount) {
-				if(fileSendQueueHasRoom(client))
+			if(fileSendQueueIdle(client)) {
+				if(transfer.NextRange < transfer.ChunkCount) {
 					if_fail_fe(fileSendQueueWrite(transfer, client));
+				}
+				else if(transfer.ConfirmedCount == transfer.ChunkCount) {
+					transfer.Finished = true;
+					rtrn 0;
+				}
+				else
+					if_fail_fe(fileSendBeginQueryRound(transfer));
 			}
-			else if(fileSendQueueIdle(client) && transfer.ConfirmedCount == transfer.ChunkCount) {
-				transfer.Finished = true;
-				rtrn 0;
-			}
-			else if(fileSendQueueIdle(client))
-				if_fail_fe(fileSendBeginQueryRound(transfer));
 		}
 		else {
 			++transfer.WaitTicks;
-			if(transfer.QueriesSent < transfer.PendingCount && fileSendQueueHasRoom(client))
+			if(transfer.QueriesSent < transfer.PendingCount && fileSendQueueIdle(client))
 				if_fail_fe(fileSendQueueQuery(transfer, client));
 			if(transfer.QueriesSent == transfer.PendingCount && transfer.ResponsesReceived == transfer.PendingCount && fileSendQueueIdle(client)) {
 				if(transfer.ConfirmedCount == transfer.ChunkCount) {
@@ -335,7 +327,7 @@ namespace {
 		}
 		SFileTreeEntry & entry = transfer.CurrentEntry;
 		if(entry.Directory) {
-			if(fileSendQueueHasRoom(client)) {
+			if(fileSendQueueIdle(client)) {
 				if_fail_fe(fileSendTreeQueueDirectory(entry, client));
 				transfer.CurrentEntryReady = false;
 			}
