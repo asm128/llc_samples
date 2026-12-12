@@ -4,6 +4,7 @@
 #include "llc_chrono.h"
 #include "llc_parse.h"
 #include "llc_runtime.h"
+#include <filesystem>
 
 sttc ::llc::err_t file_event_test_entry_point(::llc::SRuntimeValues & runtimeValues);
 LLC_OS_ENTRY_POINT(::file_event_test_entry_point);
@@ -108,8 +109,12 @@ sttc ::llc::err_t fileEventListen(cnst ::llc::SCommandLineArgs & args) {
 
 sttc ::llc::err_t fileEventTest() {
 	stxp ::llc::vcst_t fileName = "_llc_file_event_test.bin";
+	stxp ::llc::vcst_t treeName = "_llc_file_event_test_tree";
+	stxp ::llc::vcst_t nestedDirectory = "_llc_file_event_test_tree/sub";
+	stxp ::llc::vcst_t nestedFile = "_llc_file_event_test_tree/sub/file.bin";
 	cnst ::llc::u0_t first[] = {'A', 'B', 'C', 'D'};
 	cnst ::llc::u0_t second[] = {'X', 'Y'};
+	cnst ::llc::u0_t tail[] = {'Q', 'R', 'S'};
 	::llc::SEvent<::llc::FILE_EVENT> event;
 	::llc::au0_t wire;
 	::llc::vcu0_t input;
@@ -139,6 +144,46 @@ sttc ::llc::err_t fileEventTest() {
 	if_fail_fe(::llc::fileEventHashResultRead(receipt, queryName, queryOffset, queryCount, queryGeneration, queryHash, queryResult));
 	if_true_fe(queryHash != ::llc::get_crc(first) || queryResult);
 
+	::llc::SEvent<::llc::FILE_EVENT> directoryEvent;
+	::llc::au0_t directoryWire;
+	if_fail_fe(::llc::fileEventDirectory(directoryEvent, treeName));
+	if_fail_fe(directoryEvent.Save(directoryWire));
+	input = directoryWire;
+	::llc::SEvent<::llc::FILE_EVENT> receivedDirectory;
+	if_fail_fe(receivedDirectory.Load(input));
+	if_fail_fe(::llc::fileEventApply(receivedDirectory));
+	if_fail_fe(::llc::fileEventApply(receivedDirectory));
+	if_fail_fe(::llc::fileEventDirectory(directoryEvent, nestedDirectory));
+	directoryWire.clear();
+	if_fail_fe(directoryEvent.Save(directoryWire));
+	input = directoryWire;
+	if_fail_fe(receivedDirectory.Load(input));
+	if_fail_fe(::llc::fileEventApply(receivedDirectory));
+	if_fail_fe(::llc::fileEventApply(receivedDirectory));
+
+	if_fail_fe(::llc::fileEventWrite(event, nestedFile, 0, first));
+	wire.clear();
+	if_fail_fe(event.Save(wire));
+	input = wire;
+	if_fail_fe(received.Load(input));
+	if_fail_fe(::llc::fileEventApply(received));
+	if_fail_fe(::llc::fileEventApply(received));
+	if_fail_fe(::llc::fileEventWrite(event, nestedFile, 70000, tail));
+	wire.clear();
+	if_fail_fe(event.Save(wire));
+	input = wire;
+	if_fail_fe(received.Load(input));
+	if_fail_fe(::llc::fileEventApply(received));
+	if_fail_fe(::llc::fileEventApply(received));
+	cnst ::llc::s3_t nestedSize = ::llc::fileSize(nestedFile);
+	if_true_fe(nestedSize != 70003);
+	::llc::au0_t nestedTail;
+	if_fail_fe(::llc::fileToMemory(nestedFile, nestedTail, 3, 70000));
+	if_true_fe(nestedTail.size() != 3 || nestedTail[0] != tail[0] || nestedTail[1] != tail[1] || nestedTail[2] != tail[2]);
+	if_fail_fe(::llc::fileEventHashQuery(receipt, nestedFile, 70000, 3, 8));
+	if_fail_fe(::llc::fileEventHashQueryRead(receipt, queryName, queryOffset, queryCount, queryGeneration));
+	if_true_fe(queryName != nestedFile || queryOffset != 70000 || queryCount != 3 || queryGeneration != 8);
+
 	event.Data.clear();
 	wire.clear();
 	if_fail_fe(::llc::fileEventWrite(event, fileName, 1, second));
@@ -153,6 +198,11 @@ sttc ::llc::err_t fileEventTest() {
 	if_fail_fe(::llc::fileDelete(fileName));
 	cnst ::llc::au0_t expected = {'A', 'X', 'Y', 'D'};
 	if_true_fe(actual != expected);
+	if_fail_fe(::llc::fileDelete(nestedFile));
+	::std::error_code cleanupError;
+	::std::filesystem::remove_all(treeName, cleanupError);
+	if(cleanupError)
+		rtrn -1;
 	rtrn 0;
 }
 
