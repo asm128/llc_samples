@@ -200,7 +200,7 @@ sttc ::llc::err_t fileEventTest() {
 	if_true_fe(actual != expected);
 	if_fail_fe(::llc::fileDelete(nestedFile));
 	::std::error_code cleanupError;
-	::std::filesystem::remove_all(treeName, cleanupError);
+	::std::filesystem::remove_all(::std::filesystem::path(::std::string{treeName.begin(), treeName.size()}), cleanupError);
 	if(cleanupError)
 		rtrn -1;
 	rtrn 0;
