@@ -162,7 +162,7 @@ namespace {
 			rtrn -1;
 		transfer.Hashes[iRange] = ::llc::get_crc(bytes);
 		::llc::SEvent<::llc::FILE_EVENT> event;
-		if_fail_fe(::llc::fileEventWrite(event, fileSendName(transfer), range, bytes));
+		if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_WriteRange, fileSendName(transfer), range, bytes));
 		::llc::au0_t serialized;
 		if_fail_fe(event.Save(serialized));
 	if_fail_fe(::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, transfer.Options.Encrypt, transfer.Options.Compress, transfer.Options.RetryCount));
@@ -194,7 +194,7 @@ namespace {
 			rtrn 0;
 		cnst ::llc::rangeu3_t range = { (::llc::u3_t)iRange * transfer.Options.ChunkSize, fileSendRangeCount(transfer, iRange) };
 		::llc::SEvent<::llc::FILE_EVENT> event;
-		if_fail_fe(::llc::fileEventHashQuery(event, fileSendName(transfer), range, transfer.Round));
+		if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_QueryRangeHash, fileSendName(transfer), range, transfer.Round));
 		::llc::au0_t serialized;
 		if_fail_fe(event.Save(serialized));
 	if_fail_fe(::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, transfer.Options.Encrypt, transfer.Options.Compress, transfer.Options.RetryCount));
@@ -211,7 +211,7 @@ namespace {
 		::llc::rangeu3_t range = {};
 		::llc::u2_t generation = {}, hash = {};
 		::llc::err_t result = {};
-		if_fail_fe(::llc::fileEventHashResultRead(event, name, range, generation, hash, result));
+		if_fail_fe(::llc::fileEventLoad(event, ::llc::FILE_EVENT_RangeHashResult, name, range, generation, hash, result));
 	if(name != fileSendName(transfer) || generation != transfer.Round || range.Offset % transfer.Options.ChunkSize)
 			rtrn 0;
 	cnst ::llc::u3_t index = range.Offset / transfer.Options.ChunkSize;
@@ -515,7 +515,7 @@ namespace {
 
 	static ::llc::err_t fileSendTreeQueueDirectory(cnst SFileTreeEntry & entry, cnst SFileSendOptions & options, ::llc::SClient & client) {
 		::llc::SEvent<::llc::FILE_EVENT> event;
-		if_fail_fe(::llc::fileEventDirectory(event, entry.DestinationName));
+		if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_CreateDirectory, entry.DestinationName));
 		::llc::au0_t serialized;
 		if_fail_fe(event.Save(serialized));
 		rtrn ::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, options.Encrypt, options.Compress, options.RetryCount);

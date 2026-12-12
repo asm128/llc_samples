@@ -881,14 +881,14 @@ stct SApplication {
 			::llc::vcst_t name = {};
 			::llc::rangeu3_t range = {};
 			::llc::u2_t generation = {};
-			if_fail_fe(::llc::fileEventHashQueryRead(event, name, range, generation));
+			if_fail_fe(::llc::fileEventLoad(event, ::llc::FILE_EVENT_QueryRangeHash, name, range, generation));
 			::llc::string filename = name;
 			::llc::au0_t bytes;
 			cnst ::llc::s3_t size = ::llc::fileSize(filename);
 			cnst ::llc::err_t readResult = ::llc::failed(size) || range.Offset > (::llc::u3_t)size || range.Count > (::llc::u3_t)size - range.Offset || range.Count > (::llc::u3_t)(::llc::u2_t)-1 ? -1 : range.Count ? ::llc::fileToMemory(filename, bytes, (::llc::u2_t)range.Count, range.Offset) : (size == 0 ? 0 : -1);
 			cnst ::llc::err_t result = ::llc::failed(readResult) || bytes.size() != range.Count ? -1 : 0;
 			::llc::SEvent<::llc::FILE_EVENT> reply;
-			if_fail_fe(::llc::fileEventHashResult(reply, name, range, generation, result ? 0 : ::llc::get_crc(bytes), result));
+			if_fail_fe(::llc::fileEventSave(reply, ::llc::FILE_EVENT_RangeHashResult, name, range, generation, result ? 0 : ::llc::get_crc(bytes), result));
 			::llc::au0_t serialized;
 			if_fail_fe(reply.Save(serialized));
 			if_true_fe(iClient >= app.Server.SocketServer.Clients.size() || !app.Server.SocketServer.Clients[iClient]);
