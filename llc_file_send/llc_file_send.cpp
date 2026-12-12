@@ -6,6 +6,7 @@
 #include "llc_path.h"
 #include "llc_png.h"
 #include "llc_runtime.h"
+#include <filesystem>
 
 namespace {
 	stxp ::llc::u2_t FILE_SEND_CHUNK_SIZE = 60000;
@@ -247,14 +248,17 @@ namespace {
 
 	static ::llc::err_t fileSendTreeStart(SFileTreeSend & transfer, ::llc::vcst_t sourcePath) {
 		transfer = {};
-		cnst ::llc::s3_t sourceSize = ::llc::fileSize(sourcePath);
-		if(!::llc::failed(sourceSize)) {
+		cnst ::std::filesystem::path nativeSource = ::std::filesystem::path(::std::string{sourcePath.begin(), sourcePath.size()});
+		::std::error_code sourceError = {};
+		if(::std::filesystem::is_regular_file(nativeSource, sourceError)) {
 			::llc::vcst_t destinationName = {};
 			if_fail_fe(::llc::pathFilename(sourcePath, destinationName));
 			if(!destinationName.size())
 				rtrn -1;
 			rtrn fileSendTreeAdd(transfer, sourcePath, destinationName, false);
 		}
+		if(sourceError || !::std::filesystem::is_directory(nativeSource, sourceError) || sourceError)
+			rtrn -1;
 
 		::llc::string normalizedSource = {};
 		if_fail_fe(::llc::pathNormalize(sourcePath, normalizedSource));
