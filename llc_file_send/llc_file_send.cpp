@@ -131,7 +131,7 @@ namespace {
 	transfer.DestinationName = destinationName;
 	transfer.Options = options;
 	cnst ::llc::s3_t sourceSize = ::llc::fileSize(sourcePath);
-	if(::llc::failed(sourceSize) || (::llc::u3_t)sourceSize > 0xFFFFFFFFU)
+	if(::llc::failed(sourceSize))
 		rtrn -1;
 	transfer.SourceSize = (::llc::u3_t)sourceSize;
 	cnst ::llc::u3_t chunkCount = transfer.SourceSize ? (transfer.SourceSize + transfer.Options.ChunkSize - 1) / transfer.Options.ChunkSize : 1;
@@ -426,7 +426,7 @@ namespace {
 			transfer.CurrentEntryReady = true;
 			transfer.FileCount = 1;
 			cnst ::llc::s3_t sourceSize = ::llc::fileSize(sourcePath);
-			if(::llc::failed(sourceSize) || (::llc::u3_t)sourceSize > 0xFFFFFFFFU)
+			if(::llc::failed(sourceSize))
 				rtrn -1;
 			transfer.SourceBytes = (::llc::u3_t)sourceSize;
 			rtrn 0;
@@ -504,7 +504,7 @@ namespace {
 			}
 			else {
 				cnst ::llc::s3_t sourceSize = ::llc::fileSize(sourceName);
-				if(::llc::failed(sourceSize) || (::llc::u3_t)sourceSize > 0xFFFFFFFFU || ::llc::u3_t(-1) - transfer.SourceBytes < (::llc::u3_t)sourceSize)
+				if(::llc::failed(sourceSize) || ::llc::u3_t(-1) - transfer.SourceBytes < (::llc::u3_t)sourceSize)
 					rtrn -1;
 				transfer.SourceBytes += (::llc::u3_t)sourceSize;
 				++transfer.FileCount;
