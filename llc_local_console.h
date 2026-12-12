@@ -93,7 +93,7 @@ inline ::llc::err_t consoleBrokerStart(SLocalConsole & app) {
 	if_fail_fe(::llc::environmentBlock(environment));
 	::llc::au0_t request;
 	if_fail_fe(request.append(environment.as<::llc::u0_c>()));
-	if_fail_fe(app.PendingConsole = ::llc::processBrokerCreatePersistent(app.ProcessBroker, request, app.CommandLineApp, app.CommandLine));
+	if_fail_fe(app.PendingConsole = ::llc::processBrokerCreate(app.ProcessBroker, request, app.CommandLineApp, app.CommandLine, false));
 	::llc::err_t submitted;
 	if_fail_ef(submitted = ::llc::processBrokerRun(app.ProcessBroker, app.PendingConsole), "Console session: %i.", app.PendingConsole);
 	if(::llc::failed(submitted)) {
