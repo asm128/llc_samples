@@ -52,6 +52,10 @@ namespace {
                     ::llc::SEvent<::llc::FILE_EVENT> request;
                     ::llc::vcu0_t input = message->Payload;
                     if_fail_fe(request.Load(input));
+                    if(request.Type == ::llc::FILE_EVENT_WriteRange || request.Type == ::llc::FILE_EVENT_CreateDirectory) {
+                        if_fail_fe(::llc::fileEventApply(request));
+                        rtrn 0;
+                    }
                     if(request.Type != ::llc::FILE_EVENT_QueryRangeHash)
                         rtrn 0;
                     rtrn replyToHashQuery(server, iClient, request);
