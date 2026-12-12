@@ -14,10 +14,10 @@ namespace {
 	// A tick may queue a bounded aggregate batch.  Each range remains its own
 	// idempotent protocol event; 1,118 ranges stay just below 64 MiB at the
 	// 60,000-byte range size while keeping the whole file out of memory.
-	stxp ::llc::u2_t FILE_SEND_IN_FLIGHT_WINDOW = 1118;
 	stxp ::llc::u2_t FILE_SEND_RANGES_PER_TICK = 1118;
 	stxp ::llc::u3_t FILE_SEND_BATCH_BYTES = 64U * 1024U * 1024U;
 	stxp ::llc::u3_t FILE_SEND_MAX_BATCH_FILES = 65535;
+	stxp ::llc::u3_t FILE_SEND_MAX_IN_FLIGHT_MESSAGES = 65535;
 	stxp ::llc::u2_t FILE_SEND_MAX_ROUNDS = 5;
 	stxp ::llc::u2_t FILE_SEND_MAX_WAIT_TICKS = 5000;
 
@@ -74,8 +74,20 @@ namespace {
 		return client.SocketClient.Connection.Queue.Send.size() == 0 && client.SocketClient.Connection.Queue.Sent.size() == 0;
 	}
 
+	static ::llc::u3_t fileSendQueuePayloadBytes(cnst ::llc::SClient & client) {
+		::llc::u3_t bytes = 0;
+		for(::llc::u2_t i = 0; i < client.SocketClient.Connection.Queue.Send.size(); ++i)
+			if(client.SocketClient.Connection.Queue.Send[i])
+				bytes += client.SocketClient.Connection.Queue.Send[i]->Payload.size();
+		for(::llc::u2_t i = 0; i < client.SocketClient.Connection.Queue.Sent.size(); ++i)
+			if(client.SocketClient.Connection.Queue.Sent[i])
+				bytes += client.SocketClient.Connection.Queue.Sent[i]->Payload.size();
+		return bytes;
+	}
+
 	static bool fileSendQueueHasRoom(cnst ::llc::SClient & client) {
-		return client.SocketClient.Connection.Queue.Send.size() + client.SocketClient.Connection.Queue.Sent.size() < FILE_SEND_IN_FLIGHT_WINDOW;
+		cnst ::llc::u3_t messageCount = (::llc::u3_t)client.SocketClient.Connection.Queue.Send.size() + (::llc::u3_t)client.SocketClient.Connection.Queue.Sent.size();
+		return messageCount < FILE_SEND_MAX_IN_FLIGHT_MESSAGES && fileSendQueuePayloadBytes(client) < FILE_SEND_BATCH_BYTES;
 	}
 
 	static ::llc::u2_t fileSendRangeCount(cnst SFileSend & transfer, ::llc::u3_t iRange) {
