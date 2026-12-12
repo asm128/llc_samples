@@ -30,10 +30,6 @@ namespace {
 		::llc::u3_t MaxInFlightMessages = 65535;
 		::llc::u2_t MaxRounds = 5;
 		::llc::u2_t MaxWaitTicks = 5000;
-		::llc::u2_t TransportMessageLimit = 1000;
-		::llc::u3_t TransportByteLimit = 128U * 1024U;
-		::llc::u3_t TransportInFlightBytes = 128U * 1024U;
-		::llc::u2_t TransportPackedByteLimit = 1200;
 	};
 
 	GDEFINE_ENUM_TYPE(FILE_SEND_STAGE, ::llc::u0_t);
@@ -711,22 +707,6 @@ static ::llc::err_t fileSendReadOptions(cnst ::llc::SCommandLineArgs & args, SFi
 	if_fail_fe(fileSendReadIntegerOption(args, "max-wait-ticks", 1, 0xFFFFFFFFU, value));
 	if(value)
 		options.MaxWaitTicks = (::llc::u2_t)value;
-	value = {};
-	if_fail_fe(fileSendReadIntegerOption(args, "transport-message-limit", 1, 0xFFFFFFFFU, value));
-	if(value)
-		options.TransportMessageLimit = (::llc::u2_t)value;
-	value = {};
-	if_fail_fe(fileSendReadIntegerOption(args, "transport-byte-limit", 1, 0xFFFFFFFFU, value));
-	if(value)
-		options.TransportByteLimit = value;
-	value = {};
-	if_fail_fe(fileSendReadIntegerOption(args, "transport-in-flight-bytes", 1, 0xFFFFFFFFU, value));
-	if(value)
-		options.TransportInFlightBytes = value;
-	value = {};
-	if_fail_fe(fileSendReadIntegerOption(args, "transport-packed-byte-limit", 1, ::llc::UDP_PAYLOAD_SIZE_LIMIT, value));
-	if(value)
-		options.TransportPackedByteLimit = (::llc::u2_t)value;
 	if_fail_fe(fileSendReadBoolOption(args, "encrypt", options.Encrypt));
 	if_fail_fe(fileSendReadBoolOption(args, "compress", options.Compress));
 	rtrn 0;
@@ -747,10 +727,6 @@ static ::llc::err_t fileSendReadOptions(cnst ::llc::SCommandLineArgs & args, SFi
 	if_fail_fe(::llc::tcpipInitialize());
 	if_fail_fe(::llc::tcpipAddress(app.Host, app.Port, app.Client.SocketClient.AddressConnect));
 	if_fail_fe(::llc::clientConnect(app.Client.SocketClient));
-	app.Client.SocketClient.Connection.SendMessageLimit = app.Transfer.Options.TransportMessageLimit;
-	app.Client.SocketClient.Connection.SendByteLimit = app.Transfer.Options.TransportByteLimit;
-	app.Client.SocketClient.Connection.InFlightByteLimit = app.Transfer.Options.TransportInFlightBytes;
-	app.Client.SocketClient.Connection.PackedPayloadLimit = app.Transfer.Options.TransportPackedByteLimit;
 	if_fail_fe(::fileSendTreeStart(app.Transfer, sourcePath));
 	rtrn 0;
 }
