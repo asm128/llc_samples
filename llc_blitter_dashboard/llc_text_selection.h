@@ -1,10 +1,10 @@
 #include "llc_input.h"
 #include "llc_range.h"
 
-#ifndef LLC_FILE_SELECTION_H_23627
-#define LLC_FILE_SELECTION_H_23627
+#ifndef LLC_BLITTER_DASHBOARD_TEXT_SELECTION_H_23627
+#define LLC_BLITTER_DASHBOARD_TEXT_SELECTION_H_23627
 
-static inline ::llc::err_t fileViewerSelectionUpdate
+static inline ::llc::err_t textSelectionUpdate
 	(::llc::apod<::llc::rangeu2_t> & selections, ::llc::u2_t & anchor, ::llc::u2_t & active, bool capsSelectionMode
 	, const ::llc::SInput & input, ::llc::u2_t characterOffset, bool overTextLine) {
 	if(input.ButtonDown(0) && overTextLine) {
@@ -31,4 +31,4 @@ static inline ::llc::err_t fileViewerSelectionUpdate
 	rtrn 0;
 }
 
-#endif // LLC_FILE_SELECTION_H_23627
+#endif // LLC_BLITTER_DASHBOARD_TEXT_SELECTION_H_23627

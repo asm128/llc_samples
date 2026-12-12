@@ -3,7 +3,7 @@
 #include "llc_file_event.h"
 #include "llc_png.h"
 #include "llc_server_app.h"
-#include "../llc_file_selection.h"
+#include "llc_text_selection.h"
 
 #include "llc_apod_serialize.h"
 #include "llc_app_impl.h"
@@ -341,7 +341,7 @@ sttc ::llc::err_t desktopEditorSelectionUpdate(SSampleGUIViewport & app) {
 		if(input.MouseCurrent.ButtonState[0])
 			editor.Cursor = {iColumn, iLine};
 	}
-	rtrn ::fileViewerSelectionUpdate(editor.TextSelections, editor.SelectionAnchor, editor.SelectionActive, editor.CapsSelectionMode, input, characterOffset, overTextLine);
+	rtrn ::textSelectionUpdate(editor.TextSelections, editor.SelectionAnchor, editor.SelectionActive, editor.CapsSelectionMode, input, characterOffset, overTextLine);
 }
 sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) {
 	for(::llc::u2_t i = 0; i < app.FileControls.size(); ++i)

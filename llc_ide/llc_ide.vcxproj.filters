@@ -11,5 +11,6 @@
   <ItemGroup>
     <ClInclude Include="llc_ide.h"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="llc_ide_common.h"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="llc_text_selection.h"><Filter>Header Files</Filter></ClInclude>
   </ItemGroup>
 </Project>

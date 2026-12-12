@@ -343,6 +343,7 @@
   <ItemGroup>
     <ClInclude Include="llc_ide.h" />
     <ClInclude Include="llc_ide_common.h" />
+    <ClInclude Include="llc_text_selection.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

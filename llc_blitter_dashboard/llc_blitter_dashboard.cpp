@@ -1,5 +1,5 @@
 #include "llc_blitter_dashboard.h"
-#include "../llc_file_selection.h"
+#include "llc_text_selection.h"
 
 #include "llc_apod_serialize.h"
 #include "llc_app_impl.h"
@@ -497,7 +497,7 @@ sttc ::llc::err_t desktopFileSelectionUpdate(SBlitterDashboard & app) {
 			app.SelectAll = false;
 		break;
 	}
-	if_fail_fe(::fileViewerSelectionUpdate(app.TextSelections, app.SelectionAnchor, app.SelectionActive, false, input, characterOffset, overTextLine));
+	if_fail_fe(::textSelectionUpdate(app.TextSelections, app.SelectionAnchor, app.SelectionActive, false, input, characterOffset, overTextLine));
 	if(input.ButtonDown(0) || input.ButtonUp(0) || (input.MouseCurrent.ButtonState[0] && input.MouseCurrent.Position != input.MousePrevious.Position))
 		rtrn ::desktopFileRowsRefresh(app);
 	rtrn 0;
