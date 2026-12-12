@@ -4,7 +4,6 @@
 #include "llc_chrono.h"
 #include "llc_parse.h"
 #include "llc_runtime.h"
-#include <filesystem>
 
 sttc ::llc::err_t file_event_test_entry_point(::llc::SRuntimeValues & runtimeValues);
 LLC_OS_ENTRY_POINT(::file_event_test_entry_point);
@@ -263,10 +262,6 @@ sttc ::llc::err_t fileEventTest() {
 	cnst ::llc::au0_t expected = {'A', 'X', 'Y', 'D'};
 	if_true_fe(actual != expected);
 	if_fail_fe(::llc::fileDelete(nestedFile));
-	::std::error_code cleanupError;
-	::std::filesystem::remove_all(::std::filesystem::path(::std::string{treeName.begin(), treeName.size()}), cleanupError);
-	if(cleanupError)
-		rtrn -1;
 	rtrn 0;
 }
 
