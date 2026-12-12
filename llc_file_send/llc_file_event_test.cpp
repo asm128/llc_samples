@@ -107,6 +107,70 @@ sttc ::llc::err_t fileEventListen(cnst ::llc::SCommandLineArgs & args) {
 	rtrn result;
 }
 
+sttc ::llc::err_t fileEventTreeListen(cnst ::llc::SCommandLineArgs & args) {
+	cnst ::llc::err_t listenIndex = ::llc::argsOptionIndex(args, "listen-tree");
+	if(0 > listenIndex || args.Positionals.size() || args.Options.size() != 1) {
+		warning_printf("Usage: %.*s -listen-tree", LLC_VIEW_ARGS(args.ProgramName));
+		rtrn -1;
+	}
+	if_fail_fe(::llc::tcpipInitialize());
+	::llc::SServer server;
+	::llc::err_t result = ::llc::serverStart(server.SocketServer, 9865, 0);
+	if(::llc::failed(result)) {
+		::llc::tcpipShutdown();
+		rtrn result;
+	}
+	printf("Tree receiver listening on UDP port 9865.\n");
+	for(;;) {
+		server.QueueReceived.clear();
+		result = ::llc::serverPayloadCollect(server.SocketServer, server.QueueReceived);
+		if(::llc::failed(result))
+			break;
+		result = server.QueueReceived.enumerate([&](::llc::u2_t iClient, ::llc::TPacketQueue & messages) {
+			return messages.for_each([&](cnst ::llc::pobj<::llc::SMessage> & message) {
+				if(!message || !message->Payload.size())
+					rtrn 0;
+				::llc::SEvent<::llc::FILE_EVENT> request;
+				::llc::vcu0_t input = message->Payload;
+				if_fail_fe(request.Load(input));
+				if(request.Type == ::llc::FILE_EVENT_WriteRange || request.Type == ::llc::FILE_EVENT_CreateDirectory) {
+					if_fail_w(::llc::fileEventApply(request));
+					rtrn 0;
+				}
+				if(request.Type != ::llc::FILE_EVENT_QueryRangeHash)
+					rtrn 0;
+				::llc::vcst_t name = {};
+				::llc::u3_t offset = {};
+				::llc::u2_t count = {}, generation = {};
+				if_fail_fe(::llc::fileEventHashQueryRead(request, name, offset, count, generation));
+				::llc::string filename = name;
+				::llc::au0_t bytes;
+				cnst ::llc::s3_t size = ::llc::fileSize(filename);
+				cnst ::llc::err_t readResult = ::llc::failed(size) || (::llc::u3_t)size < offset + count ? -1 : count ? ::llc::fileToMemory(filename, bytes, count, offset) : (size == 0 ? 0 : -1);
+				cnst ::llc::err_t resultHash = ::llc::failed(readResult) || bytes.size() != count ? -1 : 0;
+				::llc::SEvent<::llc::FILE_EVENT> receipt;
+				if_fail_fe(::llc::fileEventHashResult(receipt, name, offset, count, generation, resultHash ? 0 : ::llc::get_crc(bytes), resultHash));
+				::llc::au0_t serialized;
+				if_fail_fe(receipt.Save(serialized));
+				if_true_fe(iClient >= server.SocketServer.Clients.size() || !server.SocketServer.Clients[iClient]);
+				::llc::SConnection & client = *server.SocketServer.Clients[iClient];
+				if_fail_fe(::llc::connectionPushData(client, client.Queue, serialized, true, true, 3));
+				rtrn 0;
+			});
+		});
+		if(::llc::failed(result))
+			break;
+		::llc::sleep(1);
+	}
+	cnst ::llc::err_t stopResult = ::llc::serverStop(server.SocketServer);
+	if(false == ::llc::failed(result))
+		result = stopResult;
+	cnst ::llc::err_t shutdownResult = ::llc::tcpipShutdown();
+	if(false == ::llc::failed(result))
+		result = shutdownResult;
+	rtrn result;
+}
+
 sttc ::llc::err_t fileEventTest() {
 	stxp ::llc::vcst_t fileName = "_llc_file_event_test.bin";
 	stxp ::llc::vcst_t treeName = "_llc_file_event_test_tree";
@@ -208,6 +272,8 @@ sttc ::llc::err_t fileEventTest() {
 
 sttc ::llc::err_t file_event_test_entry_point(::llc::SRuntimeValues & runtimeValues) {
 	cnst ::llc::SCommandLineArgs & args = runtimeValues.EntryPointArgs;
+	if(0 <= ::llc::argsOptionIndex(args, "listen-tree"))
+		rtrn ::fileEventTreeListen(args);
 	if(0 <= ::llc::argsOptionIndex(args, "listen"))
 		rtrn ::fileEventListen(args);
 	if(args.Order.size()) {
