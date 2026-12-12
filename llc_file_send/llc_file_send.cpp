@@ -7,6 +7,7 @@
 #include "llc_png.h"
 #include "llc_runtime.h"
 #include <filesystem>
+#include <vector>
 
 namespace {
 	stxp ::llc::u2_t FILE_SEND_CHUNK_SIZE = 60000;
@@ -15,6 +16,7 @@ namespace {
 	// 60,000-byte range size while keeping the whole file out of memory.
 	stxp ::llc::u2_t FILE_SEND_IN_FLIGHT_WINDOW = 1118;
 	stxp ::llc::u2_t FILE_SEND_RANGES_PER_TICK = 1118;
+	stxp ::llc::u3_t FILE_SEND_BATCH_BYTES = 64U * 1024U * 1024U;
 	stxp ::llc::u2_t FILE_SEND_MAX_ROUNDS = 5;
 	stxp ::llc::u2_t FILE_SEND_MAX_WAIT_TICKS = 5000;
 
@@ -23,7 +25,7 @@ namespace {
 	GDEFINE_ENUM_VALUE(FILE_SEND_STAGE, Query, 1);
 
 	struct SFileSend {
-		::llc::vcst_t	SourcePath		= {};
+	::llc::string	SourcePath		= {};
 		::llc::string	DestinationName	= {};
 		::llc::u3_t	SourceSize		= 0;
 		::llc::u3_t	ChunkCount		= 0;
@@ -58,6 +60,9 @@ namespace {
 		::llc::u3_t FileCount = 0;
 		::llc::u3_t DirectoryCount = 0;
 		::llc::u3_t SourceBytes = 0;
+	::std::vector<SFileSend> PendingFiles = {};
+	::llc::u3_t BatchBytes = 0;
+	bool BatchQuerying = false;
 		bool CurrentEntryReady = false;
 		bool IteratorActive = false;
 		bool CurrentStarted = false;
@@ -197,6 +202,22 @@ namespace {
 		rtrn 0;
 	}
 
+	static ::llc::err_t fileSendCollectReplies(::std::vector<SFileSend> & transfers, ::llc::SClient & client) {
+		::llc::TPacketQueue received;
+		if_fail_fe(::llc::connectionPayloadCollect(client.SocketClient.Connection, received));
+		if_fail_fe(received.for_each([&transfers](cnst ::llc::pobj<::llc::SMessage> & message) {
+			if(!message || !message->Payload.size())
+				rtrn 0;
+			::llc::SEvent<::llc::FILE_EVENT> event;
+			::llc::vcu0_t input = message->Payload;
+			if_fail_fe(event.Load(input));
+			for(SFileSend & transfer : transfers)
+				if_fail_fe(fileSendProcessReply(transfer, event));
+			rtrn 0;
+		}));
+		rtrn 0;
+	}
+
 	static ::llc::err_t fileSendUpdate(SFileSend & transfer, ::llc::SClient & client) {
 		if(transfer.Finished)
 			rtrn 0;
@@ -324,33 +345,104 @@ namespace {
 		rtrn ::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, true, true, 3);
 	}
 
-	static ::llc::err_t fileSendTreeUpdate(SFileTreeSend & transfer, ::llc::SClient & client) {
-		if(transfer.Finished)
-			rtrn 0;
-		if(!transfer.CurrentEntryReady)
-			if_fail_fe(fileSendTreePrepareNext(transfer));
-		if(!transfer.CurrentEntryReady) {
-			transfer.Finished = true;
-			rtrn 0;
-		}
-		SFileTreeEntry & entry = transfer.CurrentEntry;
-		if(entry.Directory) {
-			if(fileSendQueueHasRoom(client)) {
+	static bool fileSendTreeSourceExhausted(cnst SFileTreeSend & transfer) {
+		return !transfer.CurrentEntryReady && !transfer.CurrentStarted && !transfer.IteratorActive;
+	}
+
+	static ::llc::err_t fileSendTreeQueueBatch(SFileTreeSend & transfer, ::llc::SClient & client) {
+		::llc::u2_t queuedRanges = 0;
+		while(queuedRanges < FILE_SEND_RANGES_PER_TICK && transfer.BatchBytes < FILE_SEND_BATCH_BYTES && transfer.PendingFiles.size() < FILE_SEND_IN_FLIGHT_WINDOW && fileSendQueueHasRoom(client)) {
+			if(!transfer.CurrentEntryReady)
+				if_fail_fe(fileSendTreePrepareNext(transfer));
+			if(!transfer.CurrentEntryReady)
+				break;
+			SFileTreeEntry & entry = transfer.CurrentEntry;
+			if(entry.Directory) {
 				if_fail_fe(fileSendTreeQueueDirectory(entry, client));
 				transfer.CurrentEntryReady = false;
+				continue;
 			}
-			if_fail_fe(::llc::clientUpdate(client.SocketClient));
-			rtrn 0;
-		}
-		if(!transfer.CurrentStarted) {
-			if_fail_fe(fileSendStart(transfer.Current, entry.SourcePath, entry.DestinationName));
-			transfer.CurrentStarted = true;
-		}
-		if_fail_fe(fileSendUpdate(transfer.Current, client));
-		if(transfer.Current.Finished) {
+			if(!transfer.CurrentStarted) {
+				if_fail_fe(fileSendStart(transfer.Current, entry.SourcePath, entry.DestinationName));
+				transfer.CurrentStarted = true;
+			}
+			while(queuedRanges < FILE_SEND_RANGES_PER_TICK && transfer.Current.NextRange < transfer.Current.ChunkCount && fileSendQueueHasRoom(client)) {
+				if_fail_fe(fileSendQueueWrite(transfer.Current, client));
+				++queuedRanges;
+			}
+			if(transfer.Current.NextRange < transfer.Current.ChunkCount)
+				break;
+			transfer.BatchBytes += transfer.Current.SourceSize;
+			transfer.PendingFiles.push_back(::std::move(transfer.Current));
+			transfer.Current = {};
 			transfer.CurrentEntryReady = false;
 			transfer.CurrentStarted = false;
 		}
+		rtrn 0;
+	}
+
+	static ::llc::err_t fileSendTreeVerifyBatch(SFileTreeSend & transfer, ::llc::SClient & client) {
+		if_fail_fe(fileSendCollectReplies(transfer.PendingFiles, client));
+		::llc::u2_t queuedRanges = 0;
+		bool allFinished = true;
+		for(SFileSend & file : transfer.PendingFiles) {
+			if(file.Finished)
+				continue;
+			allFinished = false;
+			if(file.Stage == FILE_SEND_STAGE_Write) {
+				while(queuedRanges < FILE_SEND_RANGES_PER_TICK && file.NextRange < file.ChunkCount && fileSendQueueHasRoom(client)) {
+					if_fail_fe(fileSendQueueWrite(file, client));
+					++queuedRanges;
+				}
+				if(file.NextRange >= file.ChunkCount && fileSendQueueIdle(client))
+					if_fail_fe(fileSendBeginQueryRound(file));
+			}
+			else {
+				++file.WaitTicks;
+				while(queuedRanges < FILE_SEND_RANGES_PER_TICK && file.QueriesSent < file.PendingCount && fileSendQueueHasRoom(client)) {
+					if_fail_fe(fileSendQueueQuery(file, client));
+					++queuedRanges;
+				}
+				if(file.QueriesSent == file.PendingCount && file.ResponsesReceived == file.PendingCount && fileSendQueueIdle(client)) {
+					if(file.ConfirmedCount == file.ChunkCount)
+						file.Finished = true;
+					else {
+						if(file.Round + 1 >= FILE_SEND_MAX_ROUNDS)
+							rtrn -1;
+						++file.Round;
+						file.Stage = FILE_SEND_STAGE_Write;
+						file.NextRange = 0;
+					}
+				}
+				if(file.WaitTicks >= FILE_SEND_MAX_WAIT_TICKS)
+					rtrn -1;
+			}
+		}
+		if(allFinished && fileSendQueueIdle(client)) {
+			transfer.PendingFiles.clear();
+			transfer.BatchBytes = 0;
+			transfer.BatchQuerying = false;
+		}
+		rtrn 0;
+	}
+
+	static ::llc::err_t fileSendTreeUpdate(SFileTreeSend & transfer, ::llc::SClient & client) {
+		if(transfer.Finished)
+			rtrn 0;
+		if(transfer.BatchQuerying)
+			if_fail_fe(fileSendTreeVerifyBatch(transfer, client));
+		if(!transfer.BatchQuerying) {
+			if_fail_fe(fileSendTreeQueueBatch(transfer, client));
+			if((transfer.BatchBytes >= FILE_SEND_BATCH_BYTES || transfer.PendingFiles.size() >= FILE_SEND_IN_FLIGHT_WINDOW || fileSendTreeSourceExhausted(transfer)) && fileSendQueueIdle(client)) {
+				if(transfer.PendingFiles.size())
+					transfer.BatchQuerying = true;
+				else if(fileSendTreeSourceExhausted(transfer)) {
+					transfer.Finished = true;
+					rtrn 0;
+				}
+			}
+		}
+		if_fail_fe(::llc::clientUpdate(client.SocketClient));
 		rtrn 0;
 	}
 }
