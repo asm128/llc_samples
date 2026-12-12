@@ -37,6 +37,23 @@ namespace {
 		bool			Finished		= false;
 	};
 
+	struct SFileTreeEntry {
+		::llc::string SourcePath = {};
+		::llc::string DestinationName = {};
+		bool Directory = false;
+	};
+
+	struct SFileTreeSend {
+		::llc::aobj<SFileTreeEntry> Entries = {};
+		SFileSend Current = {};
+		::llc::u2_t NextEntry = 0;
+		::llc::u2_t FileCount = 0;
+		::llc::u2_t DirectoryCount = 0;
+		::llc::u3_t SourceBytes = 0;
+		bool CurrentStarted = false;
+		bool Finished = false;
+	};
+
 	static bool fileSendQueueIdle(cnst ::llc::SClient & client) {
 		return client.SocketClient.Connection.Queue.Send.size() == 0 && client.SocketClient.Connection.Queue.Sent.size() == 0;
 	}
@@ -51,6 +68,7 @@ namespace {
 	}
 
 	static ::llc::err_t fileSendStart(SFileSend & transfer, ::llc::vcst_t sourcePath, ::llc::vcst_t destinationName) {
+	transfer = {};
 	transfer.SourcePath = sourcePath;
 	transfer.DestinationName = destinationName;
 	cnst ::llc::s3_t sourceSize = ::llc::fileSize(sourcePath);
@@ -205,12 +223,111 @@ namespace {
 		if_fail_fe(::llc::clientUpdate(client.SocketClient));
 		rtrn 0;
 	}
+
+	static ::llc::err_t fileSendTreeAdd(SFileTreeSend & transfer, ::llc::vcst_t sourcePath, ::llc::vcst_t destinationName, bool directory) {
+		if_fail_fe(::llc::fileEventPathValidate(destinationName));
+		SFileTreeEntry entry = {};
+		entry.SourcePath = sourcePath;
+		entry.DestinationName = destinationName;
+		entry.Directory = directory;
+		if(!directory) {
+			cnst ::llc::s3_t sourceSize = ::llc::fileSize(sourcePath);
+			if(::llc::failed(sourceSize) || (::llc::u3_t)sourceSize > 0xFFFFFFFFU || ::llc::u3_t(-1) - transfer.SourceBytes < (::llc::u3_t)sourceSize)
+				rtrn -1;
+			transfer.SourceBytes += (::llc::u3_t)sourceSize;
+			++transfer.FileCount;
+		}
+		else
+			++transfer.DirectoryCount;
+		if(transfer.Entries.size() >= (::llc::u2_t)-1)
+			rtrn -1;
+		if_fail_fe(transfer.Entries.push_back(entry));
+		rtrn 0;
+	}
+
+	static ::llc::err_t fileSendTreeStart(SFileTreeSend & transfer, ::llc::vcst_t sourcePath) {
+		transfer = {};
+		cnst ::llc::s3_t sourceSize = ::llc::fileSize(sourcePath);
+		if(!::llc::failed(sourceSize)) {
+			::llc::vcst_t destinationName = {};
+			if_fail_fe(::llc::pathFilename(sourcePath, destinationName));
+			if(!destinationName.size())
+				rtrn -1;
+			rtrn fileSendTreeAdd(transfer, sourcePath, destinationName, false);
+		}
+
+		::llc::string normalizedSource = {};
+		if_fail_fe(::llc::pathNormalize(sourcePath, normalizedSource));
+		::llc::vcst_t rootName = {};
+		if_fail_fe(::llc::pathFilename(normalizedSource, rootName));
+		if(!rootName.size())
+			rtrn -1;
+		if_fail_fe(fileSendTreeAdd(transfer, normalizedSource, rootName, true));
+
+		::llc::SPathTree tree = {};
+		if_fail_fe(::llc::pathList(tree, normalizedSource));
+		::llc::vcst_t parts[128] = {};
+		for(::llc::u2_t iEntry = 0; iEntry < tree.Name.size(); ++iEntry) {
+			cnst ::llc::u2_t level = tree.Info[iEntry].NestLevel;
+			if(level >= 128)
+				rtrn -1;
+			parts[level] = tree.Name[iEntry];
+			::llc::string entrySource = normalizedSource;
+			::llc::string entryDestination = rootName;
+			for(::llc::u2_t iPart = 0; iPart <= level; ++iPart) {
+				::llc::string composed = {};
+				if_fail_fe(::llc::pathNameCompose(entrySource, parts[iPart], composed));
+				entrySource = composed;
+				if_fail_fe(::llc::append_strings(entryDestination, '/', parts[iPart]));
+			}
+			if_fail_fe(fileSendTreeAdd(transfer, entrySource, entryDestination, tree.Info[iEntry].Folder));
+		}
+		if(!transfer.Entries.size())
+			rtrn -1;
+		rtrn 0;
+	}
+
+	static ::llc::err_t fileSendTreeQueueDirectory(cnst SFileTreeEntry & entry, ::llc::SClient & client) {
+		::llc::SEvent<::llc::FILE_EVENT> event;
+		if_fail_fe(::llc::fileEventDirectory(event, entry.DestinationName));
+		::llc::au0_t serialized;
+		if_fail_fe(event.Save(serialized));
+		rtrn ::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, true, true, 3);
+	}
+
+	static ::llc::err_t fileSendTreeUpdate(SFileTreeSend & transfer, ::llc::SClient & client) {
+		if(transfer.Finished)
+			rtrn 0;
+		if(transfer.NextEntry >= transfer.Entries.size()) {
+			transfer.Finished = true;
+			rtrn 0;
+		}
+		SFileTreeEntry & entry = transfer.Entries[transfer.NextEntry];
+		if(entry.Directory) {
+			if(fileSendQueueIdle(client)) {
+				if_fail_fe(fileSendTreeQueueDirectory(entry, client));
+				++transfer.NextEntry;
+			}
+			if_fail_fe(::llc::clientUpdate(client.SocketClient));
+			rtrn 0;
+		}
+		if(!transfer.CurrentStarted) {
+			if_fail_fe(fileSendStart(transfer.Current, entry.SourcePath, entry.DestinationName));
+			transfer.CurrentStarted = true;
+		}
+		if_fail_fe(fileSendUpdate(transfer.Current, client));
+		if(transfer.Current.Finished) {
+			++transfer.NextEntry;
+			transfer.CurrentStarted = false;
+		}
+		rtrn 0;
+	}
 }
 
 stct SApplication {
 	::llc::SRuntimeValues & RuntimeValues;
 	::llc::SClient Client = {};
-	SFileSend Transfer = {};
+	SFileTreeSend Transfer = {};
 	::llc::vcst_t Host = {};
 	::llc::vcst_t Port = {};
 
@@ -222,22 +339,16 @@ stct SApplication {
 	::llc::aobj<::llc::vcst_t> sendValues;
 	if_fail_fe(::llc::argsOptionValues(args, "send", sendValues));
 	if(sendValues.size() < 1 || sendValues.size() > 3 || args.Options.size() != sendValues.size() || args.Positionals.size()) {
-		warning_printf("Usage: %.*s -send <file> [host] [port]", LLC_VIEW_ARGS(args.ProgramName));
+		warning_printf("Usage: %.*s -send <file-or-folder> [host] [port]", LLC_VIEW_ARGS(args.ProgramName));
 		rtrn -1;
 	}
 	cnst ::llc::vcst_t sourcePath = sendValues[0];
-	::llc::vcst_t destinationName = {};
-	if_fail_fe(::llc::pathFilename(sourcePath, destinationName));
-	if(!destinationName.size() || destinationName.size() >= 256) {
-		warning_printf("Invalid destination filename: %.*s.", LLC_VIEW_ARGS(destinationName));
-		rtrn -1;
-	}
 	app.Host = sendValues.size() > 1 ? sendValues[1] : ::llc::vcst_t{"192.168.1.5"};
 	app.Port = sendValues.size() > 2 ? sendValues[2] : ::llc::vcst_t{"9865"};
 	if_fail_fe(::llc::tcpipInitialize());
 	if_fail_fe(::llc::tcpipAddress(app.Host, app.Port, app.Client.SocketClient.AddressConnect));
 	if_fail_fe(::llc::clientConnect(app.Client.SocketClient));
-	if_fail_fe(::fileSendStart(app.Transfer, sourcePath, destinationName));
+	if_fail_fe(::fileSendTreeStart(app.Transfer, sourcePath));
 	rtrn 0;
 }
 
@@ -246,9 +357,9 @@ stct SApplication {
 		rtrn ::llc::APPLICATION_STATE_EXIT;
 	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE)
 		rtrn -1;
-	if_fail_fe(::fileSendUpdate(app.Transfer, app.Client));
+	if_fail_fe(::fileSendTreeUpdate(app.Transfer, app.Client));
 	if(app.Transfer.Finished) {
-		always_printf("Verified %" LLC_FMT_U3 " bytes by remote range hashes: %.*s.", app.Transfer.SourceSize, LLC_VIEW_ARGS(app.Transfer.DestinationName));
+		always_printf("Verified %" LLC_FMT_U3 " bytes in %" LLC_FMT_U2 " files and %" LLC_FMT_U2 " directories by remote range hashes.", app.Transfer.SourceBytes, app.Transfer.FileCount, app.Transfer.DirectoryCount);
 		rtrn ::llc::APPLICATION_STATE_EXIT;
 	}
 	::llc::sleep(1);

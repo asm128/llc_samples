@@ -872,7 +872,7 @@ stct SApplication {
 			::llc::SEvent<::llc::FILE_EVENT> event;
 			::llc::vcu0_t input = message->Payload;
 			if_fail_fe(event.Load(input));
-			if(event.Type == ::llc::FILE_EVENT_WriteRange) {
+			if(event.Type == ::llc::FILE_EVENT_WriteRange || event.Type == ::llc::FILE_EVENT_CreateDirectory) {
 				if_fail_w(::llc::fileEventApply(event));
 				return 0;
 			}
