@@ -778,6 +778,7 @@ sttc ::llc::err_t ideConsoleCreate(SApplication & app) {
 		}));
 	}
 	SIDEConsole & console = *app.Consoles[slot];
+	if_fail_fe(::consoleBrokerStart(console));
 	if_fail_fe(console.ConsoleLines.clear());
 	if_fail_fe(console.Input.SetText(gui, {}));
 	if_fail_fe(app.Consoles.for_each([&](::llc::pobj<SIDEConsole> & other) { other->Input.Editing = false; rtrn 0; }));
@@ -802,6 +803,8 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 		if(!console.Active) rtrn 0;
 		if(gui.Controls.IsAction(console.Viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE])) {
 			console.Active = false;
+			if(console.PendingConsole >= 0)
+				if_fail_fe(::llc::processBrokerCloseInput(console.ProcessBroker, console.PendingConsole));
 			if_fail_fe(console.Input.Edit(gui, false));
 			gui.Controls.SetHidden(console.Viewport.IdControl, true);
 			rtrn 0;
@@ -817,7 +820,7 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 			cnst ::llc::err_t result = console.Input.Update(gui, console.Input.VirtualKeyboard, app.Framework.RootWindow.EventQueue, controls);
 			if_fail_fe(result);
 			gui.Controls.SetHidden(console.Input.IdRoot, false);
-			if(result == INT_MAX && console.Input.Text.size() && console.PendingConsole < 0) {
+			if(result == INT_MAX && console.Input.Text.size()) {
 				if_fail_fe(::consoleBrokerRun(console, console.Input.Text));
 				if_fail_fe(console.Input.SetText(gui, {}));
 			}
@@ -930,6 +933,7 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 }
 
 ::llc::err_t cleanup(SApplication & app) {
+	if_fail_w(app.Consoles.for_each([](::llc::pobj<SIDEConsole> & console) { rtrn ::consoleBrokerStop(*console); }));
 	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_DISCONNECTED)
 		if_fail_w(::llc::clientDisconnect(app.Client.SocketClient));
 	if(app.Server.SocketServer.Listen)

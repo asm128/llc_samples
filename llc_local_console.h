@@ -88,33 +88,54 @@ inline ::llc::err_t consoleBrokerSetup(SLocalConsole & app) {
 	rtrn 0;
 }
 
-inline ::llc::err_t consoleBrokerRun(SLocalConsole & app, ::llc::vcst_t command) {
-	if(0 <= app.PendingConsole)
-		rtrn ::consoleWrite(app, "Previous command is still running.");
+inline ::llc::err_t consoleBrokerStart(SLocalConsole & app) {
 	::llc::asc_t environment = {};
 	if_fail_fe(::llc::environmentBlock(environment));
 	::llc::au0_t request;
 	if_fail_fe(request.append(environment.as<::llc::u0_c>()));
-	if_fail_fe(request.append(command.as<::llc::u0_c>()));
-#if defined(LLC_WINDOWS)
-	stxp char tail[] = "\r\nexit\r\n";
-#else
-	stxp char tail[] = "\nexit\n";
-#endif
-	if_fail_fe(request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)tail, ::llc::size(tail) - 1}));
-	if_fail_fe(app.PendingConsole = ::llc::processBrokerCreate(app.ProcessBroker, request, app.CommandLineApp, app.CommandLine));
+	if_fail_fe(app.PendingConsole = ::llc::processBrokerCreatePersistent(app.ProcessBroker, request, app.CommandLineApp, app.CommandLine));
 	::llc::err_t submitted;
-	if_fail_ef(submitted = ::llc::processBrokerRun(app.ProcessBroker, app.PendingConsole), "Command: %.*s.", LLC_VIEW_ARGS(command));
+	if_fail_ef(submitted = ::llc::processBrokerRun(app.ProcessBroker, app.PendingConsole), "Console session: %i.", app.PendingConsole);
 	if(::llc::failed(submitted)) {
 		if_fail_fe(::llc::processBrokerClose(app.ProcessBroker, app.PendingConsole));
 		app.PendingConsole = -1;
 		rtrn submitted;
 	}
+	rtrn 0;
+}
+
+inline ::llc::err_t consoleBrokerRun(SLocalConsole & app, ::llc::vcst_t command) {
+	if(app.PendingConsole < 0)
+		rtrn ::consoleWrite(app, "Console session is not running.");
+	::llc::string input = {};
+	if_fail_fe(input.append(command));
+#if defined(LLC_WINDOWS)
+	if_fail_fe(input.append("\r\n"));
+#else
+	if_fail_fe(input.append("\n"));
+#endif
+	if_fail_ef(::llc::processBrokerWrite(app.ProcessBroker, app.PendingConsole, input.as<::llc::u0_c>()), "Command: %.*s.", LLC_VIEW_ARGS(command));
 	app.ConsoleLineOpen = false;
 	::llc::string prompt = {};
 	if_fail_fe(::llc::append_strings(prompt, "> ", command));
 	if_fail_fe(::consoleWrite(app, prompt));
 	rtrn ::consoleWrite(app, "Command running...");
+}
+
+inline ::llc::err_t consoleUpdate(SLocalConsole & app);
+
+inline ::llc::err_t consoleBrokerStop(SLocalConsole & app) {
+	if(app.PendingConsole < 0)
+		rtrn 0;
+	if_fail_fe(::llc::processBrokerCloseInput(app.ProcessBroker, app.PendingConsole));
+	for(::llc::u2_t i = 0; i < 10000 && app.PendingConsole >= 0; ++i) {
+		if_fail_fe(::consoleUpdate(app));
+		if(app.PendingConsole >= 0)
+			::llc::sleep(1);
+	}
+	if(app.PendingConsole >= 0)
+		warning_printf("Console session did not finish before shutdown: %i.", app.PendingConsole);
+	rtrn 0;
 }
 
 inline ::llc::err_t consoleUpdate(SLocalConsole & app) {
