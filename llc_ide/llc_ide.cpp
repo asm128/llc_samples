@@ -1,7 +1,9 @@
 #include "llc_ide.h"
 #include "llc_client_app.h"
+#include "llc_file_event.h"
+#include "llc_png.h"
 #include "llc_server_app.h"
-#include "../llc_file_selection.h"
+#include "llc_text_selection.h"
 
 #include "llc_apod_serialize.h"
 #include "llc_app_impl.h"
@@ -339,7 +341,7 @@ sttc ::llc::err_t desktopEditorSelectionUpdate(SSampleGUIViewport & app) {
 		if(input.MouseCurrent.ButtonState[0])
 			editor.Cursor = {iColumn, iLine};
 	}
-	rtrn ::fileViewerSelectionUpdate(editor.TextSelections, editor.SelectionAnchor, editor.SelectionActive, editor.CapsSelectionMode, input, characterOffset, overTextLine);
+	rtrn ::textSelectionUpdate(editor.TextSelections, editor.SelectionAnchor, editor.SelectionActive, editor.CapsSelectionMode, input, characterOffset, overTextLine);
 }
 sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) {
 	for(::llc::u2_t i = 0; i < app.FileControls.size(); ++i)
@@ -818,7 +820,8 @@ stct SApplication {
 		rtrn 0;
 	}));
 	if_fail_fe(::ideEndpointSettings(app, gui));
-	rtrn ::llc::guiUpdateMetrics(gui, window.Size, false);
+	if_fail_fe(::llc::guiUpdateMetrics(gui, window.Size, false));
+	rtrn ::llc::serverStart(app.Server, gui);
 
 }
 
@@ -862,6 +865,38 @@ stct SApplication {
 	}));
 	if_fail_w(::llc::clientUpdate(app.Client, gui));
 	if_fail_w(::llc::serverUpdate(app.Server, gui));
+	if_fail_fe(app.Server.QueueReceived.enumerate([&app](::llc::u2_t iClient, ::llc::TPacketQueue & messages) {
+		return messages.for_each([&app, iClient](cnst ::llc::pobj<::llc::SMessage> & message) {
+			if(!message || !message->Payload.size())
+				return 0;
+			::llc::SEvent<::llc::FILE_EVENT> event;
+			::llc::vcu0_t input = message->Payload;
+			if_fail_fe(event.Load(input));
+			if(event.Type == ::llc::FILE_EVENT_WriteRange || event.Type == ::llc::FILE_EVENT_CreateDirectory) {
+				if_fail_w(::llc::fileEventApply(event));
+				return 0;
+			}
+			if(event.Type != ::llc::FILE_EVENT_QueryRangeHash)
+				return 0;
+			::llc::vcst_t name = {};
+			::llc::rangeu3_t range = {};
+			::llc::u2_t generation = {};
+			if_fail_fe(::llc::fileEventLoad(event, ::llc::FILE_EVENT_QueryRangeHash, name, range, generation));
+			::llc::string filename = name;
+			::llc::au0_t bytes;
+			cnst ::llc::s3_t size = ::llc::fileSize(filename);
+			cnst ::llc::err_t readResult = ::llc::failed(size) || range.Offset > (::llc::u3_t)size || range.Count > (::llc::u3_t)size - range.Offset || range.Count > (::llc::u3_t)(::llc::u2_t)-1 ? -1 : range.Count ? ::llc::fileToMemory(filename, bytes, (::llc::u2_t)range.Count, range.Offset) : (size == 0 ? 0 : -1);
+			cnst ::llc::err_t result = ::llc::failed(readResult) || bytes.size() != range.Count ? -1 : 0;
+			::llc::SEvent<::llc::FILE_EVENT> reply;
+			if_fail_fe(::llc::fileEventSave(reply, ::llc::FILE_EVENT_RangeHashResult, name, range, generation, result ? 0 : ::llc::get_crc(bytes), result));
+			::llc::au0_t serialized;
+			if_fail_fe(reply.Save(serialized));
+			if_true_fe(iClient >= app.Server.SocketServer.Clients.size() || !app.Server.SocketServer.Clients[iClient]);
+			::llc::SConnection & client = *app.Server.SocketServer.Clients[iClient];
+			if_fail_fe(::llc::connectionPushData(client, client.Queue, serialized, true, true, 3));
+			return 0;
+		});
+	}));
 	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE)
 		if_fail_fe(::llc::controlTextSet(gui, app.Client.UI.Info[::llc::UI_CLIENT_INFO_Connected], app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_HANDSHAKE ? ::llc::vcst_t{"Connecting"} : ::llc::vcst_t{"Disconnected"}));
 	if_fail_fe(::llc::controlTextSet(gui, app.Server.UI.Input[::llc::UI_SERVER_INPUT_Stop], app.Server.SocketServer.Listen ? ::llc::vcst_t{"Stop server"} : ::llc::vcst_t{"Start server"}));
