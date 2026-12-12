@@ -154,16 +154,15 @@ namespace {
 			++iRange;
 		if(iRange >= transfer.ChunkCount)
 			rtrn 0;
-	cnst ::llc::u3_t offset = (::llc::u3_t)iRange * transfer.Options.ChunkSize;
-		cnst ::llc::u2_t count = fileSendRangeCount(transfer, iRange);
+		cnst ::llc::rangeu3_t range = { (::llc::u3_t)iRange * transfer.Options.ChunkSize, fileSendRangeCount(transfer, iRange) };
 		::llc::au0_t bytes;
-		if(count)
-			if_fail_fe(::llc::fileToMemory(transfer.SourcePath, bytes, count, offset));
-		if(bytes.size() != count)
+		if(range.Count)
+			if_fail_fe(::llc::fileToMemory(transfer.SourcePath, bytes, (::llc::u2_t)range.Count, range.Offset));
+		if(bytes.size() != range.Count)
 			rtrn -1;
 		transfer.Hashes[iRange] = ::llc::get_crc(bytes);
 		::llc::SEvent<::llc::FILE_EVENT> event;
-		if_fail_fe(::llc::fileEventWrite(event, fileSendName(transfer), offset, bytes));
+		if_fail_fe(::llc::fileEventWrite(event, fileSendName(transfer), range, bytes));
 		::llc::au0_t serialized;
 		if_fail_fe(event.Save(serialized));
 	if_fail_fe(::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, transfer.Options.Encrypt, transfer.Options.Compress, transfer.Options.RetryCount));
@@ -193,10 +192,9 @@ namespace {
 			++iRange;
 		if(iRange >= transfer.ChunkCount)
 			rtrn 0;
-	cnst ::llc::u3_t offset = (::llc::u3_t)iRange * transfer.Options.ChunkSize;
-		cnst ::llc::u2_t count = fileSendRangeCount(transfer, iRange);
+		cnst ::llc::rangeu3_t range = { (::llc::u3_t)iRange * transfer.Options.ChunkSize, fileSendRangeCount(transfer, iRange) };
 		::llc::SEvent<::llc::FILE_EVENT> event;
-		if_fail_fe(::llc::fileEventHashQuery(event, fileSendName(transfer), offset, count, transfer.Round));
+		if_fail_fe(::llc::fileEventHashQuery(event, fileSendName(transfer), range, transfer.Round));
 		::llc::au0_t serialized;
 		if_fail_fe(event.Save(serialized));
 	if_fail_fe(::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, transfer.Options.Encrypt, transfer.Options.Compress, transfer.Options.RetryCount));
@@ -210,17 +208,17 @@ namespace {
 		if(event.Type != ::llc::FILE_EVENT_RangeHashResult)
 			rtrn 0;
 		::llc::vcst_t name = {};
-		::llc::u3_t offset = {};
-		::llc::u2_t count = {}, generation = {}, hash = {};
+		::llc::rangeu3_t range = {};
+		::llc::u2_t generation = {}, hash = {};
 		::llc::err_t result = {};
-		if_fail_fe(::llc::fileEventHashResultRead(event, name, offset, count, generation, hash, result));
-	if(name != fileSendName(transfer) || generation != transfer.Round || offset % transfer.Options.ChunkSize)
+		if_fail_fe(::llc::fileEventHashResultRead(event, name, range, generation, hash, result));
+	if(name != fileSendName(transfer) || generation != transfer.Round || range.Offset % transfer.Options.ChunkSize)
 			rtrn 0;
-	cnst ::llc::u3_t index = offset / transfer.Options.ChunkSize;
+	cnst ::llc::u3_t index = range.Offset / transfer.Options.ChunkSize;
 		if(index >= transfer.ChunkCount)
 			rtrn 0;
 		cnst ::llc::u3_t iRange = index;
-		if(!transfer.RoundTargets[iRange] || transfer.Responded[iRange] || count != fileSendRangeCount(transfer, iRange))
+		if(!transfer.RoundTargets[iRange] || transfer.Responded[iRange] || range.Count != fileSendRangeCount(transfer, iRange))
 			rtrn 0;
 		transfer.Responded[iRange] = 1;
 		++transfer.ResponsesReceived;
