@@ -30,8 +30,9 @@ sttc ::llc::err_t verifyHash(::llc::vcst_t path, ::llc::rangeu3_t range, ::llc::
 	if(::llc::failed(fileSize) || range.Offset > (::llc::u3_t)fileSize || range.Count > (::llc::u3_t)fileSize - range.Offset || range.Count > (::llc::u3_t)(::llc::u2_t)-1)
 		rtrn -1;
 	::llc::au0_t bytes;
-	if(range.Count)
+	if(range.Count) {
 		if_fail_fe(::llc::fileToMemory(path, bytes, (::llc::u2_t)range.Count, range.Offset));
+	}
 	else if(fileSize)
 		rtrn -1;
 	if_true_fe(bytes.size() != range.Count);
@@ -865,8 +866,8 @@ stct SApplication {
 }
 
 ::llc::err_t receiveFileEvents(SApplication & app) {
-	rtrn ::llc::processEvents<::llc::SEvent<::llc::FILE_EVENT>>(app.Server.QueueReceived, app,
-		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEvent<::llc::FILE_EVENT> & event) {
+	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEvent<::llc::FILE_EVENT> &)> handler =
+		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEvent<::llc::FILE_EVENT> & event) -> ::llc::err_t {
 			if(event.Type == ::llc::FILE_EVENT_WriteRange || event.Type == ::llc::FILE_EVENT_CreateDirectory) {
 				if_fail_w(::llc::fileEventApply(event));
 				rtrn 0;
@@ -874,7 +875,20 @@ stct SApplication {
 			if(event.Type == ::llc::FILE_EVENT_QueryRangeHash)
 				rtrn ::fileEventHashReply(app.Server.SocketServer, iClient, event);
 			rtrn 0;
-		});
+		};
+	::llc::SEvent<::llc::FILE_EVENT> event = {};
+	for(::llc::u2_t iClient = 0; iClient < app.Server.QueueReceived.size(); ++iClient) {
+		cnst ::llc::TPacketQueue & queue = app.Server.QueueReceived[iClient];
+		for(::llc::u2_t iMessage = 0; iMessage < queue.size(); ++iMessage) {
+			cnst ::llc::SMessage & message = *queue[iMessage];
+			if(message.Command.Command != ::llc::ENDPOINT_COMMAND_PAYLOAD || message.Command.Type != ::llc::ENDPOINT_COMMAND_TYPE_REQUEST)
+				continue;
+			::llc::vcu0_t input = message.Payload;
+			if_fail_fe(event.Load(input));
+			if_fail_fe(handler(iClient, app, event));
+		}
+	}
+	rtrn 0;
 }
 
 ::llc::err_t update(SApplication & app, bool systemRequestedExit) {

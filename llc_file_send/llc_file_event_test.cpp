@@ -184,7 +184,7 @@ sttc ::llc::err_t fileEventTest() {
 	::llc::au0_t wire;
 	::llc::vcu0_t input;
 	::llc::SEvent<::llc::FILE_EVENT> received;
-	if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_WriteRange, fileName, ::llc::rangeu3_t{0, sizeof(first)}, first));
+	if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_WriteRange, fileName, ::llc::rangeu3_t{0, sizeof(first)}, ::llc::vcu0_c{first}));
 	if_fail_fe(event.Save(wire));
 	input = wire;
 	if_fail_fe(received.Load(input));
@@ -228,14 +228,14 @@ sttc ::llc::err_t fileEventTest() {
 	if_fail_fe(::llc::fileEventApply(receivedDirectory));
 	if_fail_fe(::llc::fileEventApply(receivedDirectory));
 
-	if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_WriteRange, nestedFile, ::llc::rangeu3_t{0, sizeof(first)}, first));
+	if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_WriteRange, nestedFile, ::llc::rangeu3_t{0, sizeof(first)}, ::llc::vcu0_c{first}));
 	wire.clear();
 	if_fail_fe(event.Save(wire));
 	input = wire;
 	if_fail_fe(received.Load(input));
 	if_fail_fe(::llc::fileEventApply(received));
 	if_fail_fe(::llc::fileEventApply(received));
-	if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_WriteRange, nestedFile, ::llc::rangeu3_t{70000, sizeof(tail)}, tail));
+	if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_WriteRange, nestedFile, ::llc::rangeu3_t{70000, sizeof(tail)}, ::llc::vcu0_c{tail}));
 	wire.clear();
 	if_fail_fe(event.Save(wire));
 	input = wire;
@@ -253,7 +253,7 @@ sttc ::llc::err_t fileEventTest() {
 
 	event.Data.clear();
 	wire.clear();
-	if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_WriteRange, fileName, ::llc::rangeu3_t{1, sizeof(second)}, second));
+	if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_WriteRange, fileName, ::llc::rangeu3_t{1, sizeof(second)}, ::llc::vcu0_c{second}));
 	if_fail_fe(event.Save(wire));
 	input = wire;
 	if_fail_fe(received.Load(input));
