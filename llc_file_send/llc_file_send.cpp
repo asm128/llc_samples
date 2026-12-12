@@ -17,6 +17,7 @@ namespace {
 	stxp ::llc::u2_t FILE_SEND_IN_FLIGHT_WINDOW = 1118;
 	stxp ::llc::u2_t FILE_SEND_RANGES_PER_TICK = 1118;
 	stxp ::llc::u3_t FILE_SEND_BATCH_BYTES = 64U * 1024U * 1024U;
+	stxp ::llc::u3_t FILE_SEND_MAX_BATCH_FILES = 65535;
 	stxp ::llc::u2_t FILE_SEND_MAX_ROUNDS = 5;
 	stxp ::llc::u2_t FILE_SEND_MAX_WAIT_TICKS = 5000;
 
@@ -351,7 +352,7 @@ namespace {
 
 	static ::llc::err_t fileSendTreeQueueBatch(SFileTreeSend & transfer, ::llc::SClient & client) {
 		::llc::u2_t queuedRanges = 0;
-		while(queuedRanges < FILE_SEND_RANGES_PER_TICK && transfer.BatchBytes < FILE_SEND_BATCH_BYTES && transfer.PendingFiles.size() < FILE_SEND_IN_FLIGHT_WINDOW && fileSendQueueHasRoom(client)) {
+		while(queuedRanges < FILE_SEND_RANGES_PER_TICK && transfer.BatchBytes < FILE_SEND_BATCH_BYTES && transfer.PendingFiles.size() < FILE_SEND_MAX_BATCH_FILES && fileSendQueueHasRoom(client)) {
 			if(!transfer.CurrentEntryReady)
 				if_fail_fe(fileSendTreePrepareNext(transfer));
 			if(!transfer.CurrentEntryReady)
@@ -433,7 +434,7 @@ namespace {
 			if_fail_fe(fileSendTreeVerifyBatch(transfer, client));
 		if(!transfer.BatchQuerying) {
 			if_fail_fe(fileSendTreeQueueBatch(transfer, client));
-			if((transfer.BatchBytes >= FILE_SEND_BATCH_BYTES || transfer.PendingFiles.size() >= FILE_SEND_IN_FLIGHT_WINDOW || fileSendTreeSourceExhausted(transfer)) && fileSendQueueIdle(client)) {
+			if((transfer.BatchBytes >= FILE_SEND_BATCH_BYTES || transfer.PendingFiles.size() >= FILE_SEND_MAX_BATCH_FILES || fileSendTreeSourceExhausted(transfer)) && fileSendQueueIdle(client)) {
 				if(transfer.PendingFiles.size())
 					transfer.BatchQuerying = true;
 				else if(fileSendTreeSourceExhausted(transfer)) {
