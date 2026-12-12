@@ -147,11 +147,7 @@ namespace {
 	// elements are not value-initialized by the LLC array implementation.  The
 	// transfer state must start clear, otherwise stale Confirmed bytes can make
 	// the writer skip every range while the tick loop still counts attempts.
-	transfer.Hashes.resize(rangeCount, (::llc::u2_t)0);
-	transfer.Confirmed.resize(rangeCount, (::llc::u0_t)0);
-	transfer.RoundTargets.resize(rangeCount, (::llc::u0_t)0);
-	transfer.Queried.resize(rangeCount, (::llc::u0_t)0);
-	transfer.Responded.resize(rangeCount, (::llc::u0_t)0);
+	if_fail_fe(::llc::resize_obj(rangeCount, transfer.Hashes, transfer.Confirmed, transfer.RoundTargets, transfer.Queried, transfer.Responded));
 	transfer.Stage = FILE_SEND_STAGE_Write;
 	rtrn 0;
 	}
