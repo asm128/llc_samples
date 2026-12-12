@@ -37,11 +37,11 @@ namespace {
 		::llc::u3_t	ResponsesReceived	= 0;
 		::llc::u2_t	WaitTicks		= 0;
 		FILE_SEND_STAGE Stage = FILE_SEND_STAGE_Write;
-		::llc::au2_t	Hashes			= {};
-		::llc::au0_t	Confirmed		= {};
-		::llc::au0_t	RoundTargets	= {};
-		::llc::au0_t	Queried			= {};
-		::llc::au0_t	Responded		= {};
+		::std::vector<::llc::u2_t> Hashes = {};
+		::std::vector<::llc::u1_t> Confirmed = {};
+		::std::vector<::llc::u1_t> RoundTargets = {};
+		::std::vector<::llc::u1_t> Queried = {};
+		::std::vector<::llc::u1_t> Responded = {};
 		bool			Finished		= false;
 	};
 
@@ -96,11 +96,11 @@ namespace {
 	transfer.SourceSize = (::llc::u3_t)sourceSize;
 	cnst ::llc::u3_t chunkCount = transfer.SourceSize ? (transfer.SourceSize + FILE_SEND_CHUNK_SIZE - 1) / FILE_SEND_CHUNK_SIZE : 1;
 	transfer.ChunkCount = chunkCount;
-	if_fail_fe(::llc::resize_obj(transfer.ChunkCount, transfer.Hashes));
-	if_fail_fe(::llc::resize_obj(transfer.ChunkCount, transfer.Confirmed));
-	if_fail_fe(::llc::resize_obj(transfer.ChunkCount, transfer.RoundTargets));
-	if_fail_fe(::llc::resize_obj(transfer.ChunkCount, transfer.Queried));
-	if_fail_fe(::llc::resize_obj(transfer.ChunkCount, transfer.Responded));
+	transfer.Hashes.resize(transfer.ChunkCount);
+	transfer.Confirmed.resize(transfer.ChunkCount);
+	transfer.RoundTargets.resize(transfer.ChunkCount);
+	transfer.Queried.resize(transfer.ChunkCount);
+	transfer.Responded.resize(transfer.ChunkCount);
 	transfer.Stage = FILE_SEND_STAGE_Write;
 	rtrn 0;
 	}
