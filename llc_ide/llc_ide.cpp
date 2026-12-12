@@ -803,8 +803,14 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 		if(!console.Active) rtrn 0;
 		if(gui.Controls.IsAction(console.Viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE])) {
 			console.Active = false;
-			if(console.PendingConsole >= 0)
-				if_fail_fe(::llc::processBrokerCloseInput(console.ProcessBroker, console.PendingConsole));
+			if(console.PendingConsole >= 0) {
+#if defined(LLC_WINDOWS)
+				stxp ::llc::sc_t exitCommand[] = "exit\r\n";
+#else
+				stxp ::llc::sc_t exitCommand[] = "exit\n";
+#endif
+				if_fail_fe(::llc::processBrokerWrite(console.ProcessBroker, console.PendingConsole, {(::llc::u0_t*)exitCommand, ::llc::size(exitCommand) - 1}));
+			}
 			if_fail_fe(console.Input.Edit(gui, false));
 			gui.Controls.SetHidden(console.Viewport.IdControl, true);
 			rtrn 0;

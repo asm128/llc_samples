@@ -127,7 +127,16 @@ inline ::llc::err_t consoleUpdate(SLocalConsole & app);
 inline ::llc::err_t consoleBrokerStop(SLocalConsole & app) {
 	if(app.PendingConsole < 0)
 		rtrn 0;
-	if_fail_fe(::llc::processBrokerCloseInput(app.ProcessBroker, app.PendingConsole));
+#if defined(LLC_WINDOWS)
+	stxp ::llc::sc_t exitCommand[] = "exit\r\n";
+#else
+	stxp ::llc::sc_t exitCommand[] = "exit\n";
+#endif
+	::llc::u2_t processId, exitCode;
+	::llc::err_t pending;
+	if_fail_fe(pending = ::llc::processBrokerInfo(app.ProcessBroker, app.PendingConsole, processId, exitCode));
+	if(pending)
+		if_fail_fe(::llc::processBrokerWrite(app.ProcessBroker, app.PendingConsole, {(::llc::u0_t*)exitCommand, ::llc::size(exitCommand) - 1}));
 	for(::llc::u2_t i = 0; i < 10000 && app.PendingConsole >= 0; ++i) {
 		if_fail_fe(::consoleUpdate(app));
 		if(app.PendingConsole >= 0)
