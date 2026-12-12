@@ -21,13 +21,13 @@ namespace {
 		::llc::vcst_t	SourcePath		= {};
 		::llc::string	DestinationName	= {};
 		::llc::u3_t	SourceSize		= 0;
-		::llc::u2_t	ChunkCount		= 0;
-		::llc::u2_t	ConfirmedCount	= 0;
-		::llc::u2_t	NextRange		= 0;
+		::llc::u3_t	ChunkCount		= 0;
+		::llc::u3_t	ConfirmedCount	= 0;
+		::llc::u3_t	NextRange		= 0;
 		::llc::u2_t	Round			= 0;
-		::llc::u2_t	PendingCount	= 0;
-		::llc::u2_t	QueriesSent		= 0;
-		::llc::u2_t	ResponsesReceived	= 0;
+		::llc::u3_t	PendingCount	= 0;
+		::llc::u3_t	QueriesSent		= 0;
+		::llc::u3_t	ResponsesReceived	= 0;
 		::llc::u2_t	WaitTicks		= 0;
 		FILE_SEND_STAGE Stage = FILE_SEND_STAGE_Write;
 		::llc::au2_t	Hashes			= {};
@@ -63,7 +63,7 @@ namespace {
 		return client.SocketClient.Connection.Queue.Send.size() == 0 && client.SocketClient.Connection.Queue.Sent.size() == 0;
 	}
 
-	static ::llc::u2_t fileSendRangeCount(cnst SFileSend & transfer, ::llc::u2_t iRange) {
+	static ::llc::u2_t fileSendRangeCount(cnst SFileSend & transfer, ::llc::u3_t iRange) {
 		cnst ::llc::u3_t offset = (::llc::u3_t)iRange * FILE_SEND_CHUNK_SIZE;
 		return (::llc::u2_t)::llc::min((::llc::u3_t)FILE_SEND_CHUNK_SIZE, transfer.SourceSize - offset);
 	}
@@ -81,9 +81,7 @@ namespace {
 		rtrn -1;
 	transfer.SourceSize = (::llc::u3_t)sourceSize;
 	cnst ::llc::u3_t chunkCount = transfer.SourceSize ? (transfer.SourceSize + FILE_SEND_CHUNK_SIZE - 1) / FILE_SEND_CHUNK_SIZE : 1;
-	if(chunkCount > (::llc::u2_t)-1)
-		rtrn -1;
-	transfer.ChunkCount = (::llc::u2_t)chunkCount;
+	transfer.ChunkCount = chunkCount;
 	if_fail_fe(::llc::resize_obj(transfer.ChunkCount, transfer.Hashes));
 	if_fail_fe(::llc::resize_obj(transfer.ChunkCount, transfer.Confirmed));
 	if_fail_fe(::llc::resize_obj(transfer.ChunkCount, transfer.RoundTargets));
@@ -94,7 +92,7 @@ namespace {
 	}
 
 	static ::llc::err_t fileSendQueueWrite(SFileSend & transfer, ::llc::SClient & client) {
-		::llc::u2_t iRange = transfer.NextRange;
+		::llc::u3_t iRange = transfer.NextRange;
 		while(iRange < transfer.ChunkCount && transfer.Confirmed[iRange])
 			++iRange;
 		if(iRange >= transfer.ChunkCount)
@@ -122,7 +120,7 @@ namespace {
 		transfer.QueriesSent = 0;
 		transfer.ResponsesReceived = 0;
 		transfer.WaitTicks = 0;
-		for(::llc::u2_t iRange = 0; iRange < transfer.ChunkCount; ++iRange) {
+		for(::llc::u3_t iRange = 0; iRange < transfer.ChunkCount; ++iRange) {
 			transfer.RoundTargets[iRange] = transfer.Confirmed[iRange] ? 0 : 1;
 			transfer.Queried[iRange] = 0;
 			transfer.Responded[iRange] = 0;
@@ -133,7 +131,7 @@ namespace {
 	}
 
 	static ::llc::err_t fileSendQueueQuery(SFileSend & transfer, ::llc::SClient & client) {
-		::llc::u2_t iRange = transfer.NextRange;
+		::llc::u3_t iRange = transfer.NextRange;
 		while(iRange < transfer.ChunkCount && (!transfer.RoundTargets[iRange] || transfer.Queried[iRange]))
 			++iRange;
 		if(iRange >= transfer.ChunkCount)
@@ -164,7 +162,7 @@ namespace {
 		cnst ::llc::u3_t index = offset / FILE_SEND_CHUNK_SIZE;
 		if(index >= transfer.ChunkCount)
 			rtrn 0;
-		cnst ::llc::u2_t iRange = (::llc::u2_t)index;
+		cnst ::llc::u3_t iRange = index;
 		if(!transfer.RoundTargets[iRange] || transfer.Responded[iRange] || count != fileSendRangeCount(transfer, iRange))
 			rtrn 0;
 		transfer.Responded[iRange] = 1;
