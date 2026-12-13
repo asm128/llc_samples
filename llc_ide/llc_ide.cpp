@@ -983,7 +983,7 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 }
 
 ::llc::err_t receiveFileEvents(SApplication & app) {
-	rtrn ::llc::processEvents<::llc::SEvent<::llc::FILE_EVENT>>(app.Server.QueueReceived, app,
+	rtrn ::llc::processEvents<::llc::SEvent<::llc::FILE_EVENT>, SApplication>(app.Server.QueueReceived, app,
 		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEvent<::llc::FILE_EVENT> & event) {
 			if(event.Type == ::llc::FILE_EVENT_WriteRange || event.Type == ::llc::FILE_EVENT_CreateDirectory) {
 				if_fail_w(::llc::fileEventApply(event));
