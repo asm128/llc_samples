@@ -15,7 +15,7 @@
 
 namespace llc_file_send {
 	struct SFileSendOptions {
-		::llc::u2_t ChunkSize = 64U * 1024U;
+		::llc::u2_t ChunkSize = 60000;
 		::llc::u3_t RangesPerTick = 1000;
 		::llc::u0_t RetryCount = 3;
 		::llc::b8_t Encrypt = true;
