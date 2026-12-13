@@ -5,11 +5,24 @@
 #include "llc_ide_common.h"
 #include "llc_gui_inputbox.h"
 #include "llc_json.h"
+#include <atomic>
+#include <memory>
+#include <mutex>
 
 #ifndef LLC_IDE_H_23627
 #define LLC_IDE_H_23627
 
-stxp ::llc::u0_t SAMPLE_GUI_VIEWPORT_COUNT = 3;
+stxp ::llc::u0_t SAMPLE_GUI_VIEWPORT_COUNT = 5;
+stxp ::llc::u2_t IDE_RESULT_ROW_COUNT = 24;
+
+stct SContentSearchWork {
+	::llc::string		Root		= {};
+	::llc::string		Query		= {};
+	::llc::aobj<::llc::string> Results	= {};
+	::std::mutex		ResultsMutex	= {};
+	::std::atomic<bool> Cancel		= false;
+	::std::atomic<int> Status		= 0;
+};
 
 stct SSampleGUIViewport {
 	::llc::SEngine		Engine			= {};
@@ -31,6 +44,19 @@ stct SSampleGUIViewport {
 	::llc::SInputBox RenameInput = {};
 	::llc::string RenamePath = {};
 	::llc::u2_t			FolderOffset		= 0;
+	::llc::SInputBox FilterInput = {};
+	::llc::cid_t FilterStatus = ::llc::CID_INVALID;
+	::llc::astsc_t<128> FilterStatusText = {};
+	::llc::au2_t FileNameEntries = {};
+	::llc::acid FileNameControls = {};
+	::llc::u2_t FileNameOffset = 0;
+	::llc::aobj<::llc::string> ContentResults = {};
+	::llc::acid ContentResultControls = {};
+	::llc::u2_t ContentResultOffset = 0;
+	::std::shared_ptr<SContentSearchWork> PendingContentSearch = {};
+	::llc::string SearchQueued = {};
+	::llc::u2_t ContentResultsShown = 0;
+	::llc::string SelectedPath = {};
 	::llc::string			OpenFile			= {};
 	::llc::string			FileBytes			= {};
 	::llc::string			FileDisplay		= {};
