@@ -263,12 +263,19 @@ namespace llc_file_send {
 		for(SFileSend & file : transfer.PendingFiles)
 			for(::llc::u3_t iRange = 0; iRange < file.NextRange && queuedQueries < transfer.Options.RangesPerTick && fileSendQueueHasRoom(client, transfer.Options, false); ++iRange)
 				if(file.PendingQuery[iRange]) {
-					::llc::CONNECTION_MESSAGE_STATE state;
-					::llc::u3_t sentAtMs;
-					if_fail_fe(::llc::connectionMessageStatus(client.SocketClient.Connection, file.WriteMessages[iRange], state, sentAtMs));
-					if(state == ::llc::CONNECTION_MESSAGE_STATE_FAILED)
-						rtrn -1;
-					if(state == ::llc::CONNECTION_MESSAGE_STATE_ACKED && now >= sentAtMs + transfer.Options.HashDelayMs) {
+					if(file.WriteHandles[iRange]) {
+						::llc::CONNECTION_SEND_STATE state;
+						if_fail_fe(::llc::connectionSendStatus(file.WriteHandles[iRange], client.SocketClient.Connection, state));
+						if(state == ::llc::CONNECTION_SEND_STATE_DISCARDED)
+							rtrn -1;
+						if(state == ::llc::CONNECTION_SEND_STATE_SENT && !file.NextActionAt[iRange])
+							file.NextActionAt[iRange] = now + transfer.Options.HashDelayMs;
+						if(state == ::llc::CONNECTION_SEND_STATE_ACKED) {
+							if(!file.NextActionAt[iRange]) file.NextActionAt[iRange] = now + transfer.Options.HashDelayMs;
+							file.WriteHandles[iRange] = 0;
+						}
+					}
+					if(!file.WriteHandles[iRange] && now >= file.NextActionAt[iRange]) {
 						if_fail_fe(fileSendQueueQuery(file, client, iRange));
 						++queuedQueries;
 					}
