@@ -1,5 +1,7 @@
 #include "llc_ide.h"
 #include "llc_client_app.h"
+#include "llc_file_event.h"
+#include "llc_crc.h"
 #include "llc_server_app.h"
 #include "../llc_file_selection.h"
 #include "../llc_local_console.h"
@@ -23,6 +25,36 @@ stxp ::llc::u2_t DESKTOP_FILE_MAX_BYTES = 1024 * 1024;
 
 stxp ::llc::u0_t SAMPLE_GUI_THEME_COUNT = 3;
 stxp ::llc::u0_t PALETTE_SHADE_COUNT = 16;
+
+sttc ::llc::err_t verifyHash(::llc::vcst_t path, ::llc::rangeu3_t range, ::llc::u3_t & hash) {
+	cnst ::llc::s3_t fileSize = ::llc::fileSize(path);
+	if(::llc::failed(fileSize) || range.Offset > (::llc::u3_t)fileSize || range.Count > (::llc::u3_t)fileSize - range.Offset || range.Count > (::llc::u3_t)(::llc::u2_t)-1)
+		rtrn -1;
+	::llc::au0_t bytes;
+	if(range.Count) {
+		if_fail_fe(::llc::fileToMemory(path, bytes, (::llc::u2_t)range.Count, range.Offset));
+	}
+	else if(fileSize)
+		rtrn -1;
+	if_true_fe(bytes.size() != range.Count);
+	rtrn ::llc::crcGenerate(bytes, hash);
+}
+
+sttc ::llc::err_t fileEventHashReply(::llc::SSocketServer & server, ::llc::u2_t iClient, cnst ::llc::SEvent<::llc::FILE_EVENT> & request) {
+	::llc::vcst_t path = {};
+	::llc::rangeu3_t range = {};
+	::llc::u2_t generation = {};
+	if_fail_fe(::llc::fileEventLoad(request, ::llc::FILE_EVENT_QueryRangeHash, path, range, generation));
+	::llc::u3_t hash = {};
+	cnst ::llc::err_t rangeResult = ::verifyHash(path, range, hash);
+	::llc::SEvent<::llc::FILE_EVENT> reply;
+	if_fail_fe(::llc::fileEventSave(reply, ::llc::FILE_EVENT_RangeHashResult, path, range, generation, hash, rangeResult));
+	if_true_fe(iClient >= server.Clients.size() || !server.Clients[iClient]);
+	::llc::SConnection & client = *server.Clients[iClient];
+	::llc::au0_t serialized;
+	if_fail_fe(reply.Save(serialized));
+	rtrn ::llc::connectionPushData(client, client.Queue, serialized, true, true, 3);
+}
 
 sttc ::llc::SColorBGRA sampleGUIThemeColor(::llc::u0_t theme) nxpt {
 	stxp ::llc::SColorBGRA colors[SAMPLE_GUI_THEME_COUNT] =
@@ -934,7 +966,9 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 		rtrn 0;
 	}));
 	if_fail_fe(::ideEndpointSettings(app, gui));
-	rtrn ::llc::guiUpdateMetrics(gui, window.Size, false);
+	if_fail_fe(::llc::guiUpdateMetrics(gui, window.Size, false));
+	if_fail_w(::llc::serverStart(app.Server, gui));
+	rtrn 0;
 
 }
 
@@ -946,6 +980,19 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 		if_fail_w(::llc::serverStop(app.Server.SocketServer));
 	if_fail_w(::llc::tcpipShutdown());
 	rtrn ::llc::mainWindowDestroy(app.Framework.RootWindow);
+}
+
+::llc::err_t receiveFileEvents(SApplication & app) {
+	rtrn ::llc::processEvents<::llc::SEvent<::llc::FILE_EVENT>>(app.Server.QueueReceived, app,
+		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEvent<::llc::FILE_EVENT> & event) {
+			if(event.Type == ::llc::FILE_EVENT_WriteRange || event.Type == ::llc::FILE_EVENT_CreateDirectory) {
+				if_fail_w(::llc::fileEventApply(event));
+				rtrn 0;
+			}
+			if(event.Type == ::llc::FILE_EVENT_QueryRangeHash)
+				rtrn ::fileEventHashReply(app.Server.SocketServer, iClient, event);
+			rtrn 0;
+		});
 }
 
 ::llc::err_t update(SApplication & app, bool systemRequestedExit) {
@@ -981,6 +1028,7 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 	}));
 	if_fail_w(::llc::clientUpdate(app.Client, gui));
 	if_fail_w(::llc::serverUpdate(app.Server, gui));
+	if_fail_fe(::receiveFileEvents(app));
 	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE)
 		if_fail_fe(::llc::controlTextSet(gui, app.Client.UI.Info[::llc::UI_CLIENT_INFO_Connected], app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_HANDSHAKE ? ::llc::vcst_t{"Connecting"} : ::llc::vcst_t{"Disconnected"}));
 	if_fail_fe(::llc::controlTextSet(gui, app.Server.UI.Input[::llc::UI_SERVER_INPUT_Stop], app.Server.SocketServer.Listen ? ::llc::vcst_t{"Stop server"} : ::llc::vcst_t{"Start server"}));

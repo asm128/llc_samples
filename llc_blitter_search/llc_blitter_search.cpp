@@ -373,7 +373,7 @@ sttc ::llc::err_t consoleOutputAppend(SSampleGUIViewport & app, ::llc::vcu0_t ou
 	while(remaining.size()) {
 		::llc::vcst_t line = {}, next = {};
 		cnst ::llc::err_t found = ::llc::split('\n', remaining, line, next);
-		if(app.ConsoleLineOpen) {
+		if(app.ConsoleLineOpen && app.ConsoleLines.size()) {
 			if_fail_fe(app.ConsoleLines[app.ConsoleLines.size() - 1].append(line));
 		}
 		else {
@@ -1854,13 +1854,16 @@ sttc ::llc::err_t consoleUpdate(SSampleGUIViewport & app) {
 		switch(event->Type) {
 		case ::llc::PROCESS_EVENT_Output: rtrn ::consoleOutputAppend(app, data);
 		case ::llc::PROCESS_EVENT_Error:
-			if_fail_fe(::consoleOutputAppend(app, data));
+			if_fail_fe(app.ConsoleErrorOutput.append(data));
 			break;
 		case ::llc::PROCESS_EVENT_Complete: {
 			::llc::err_t result;
 			if_fail_fe(::llc::loadPOD(data, result));
 			if_fail_fe(::llc::processBrokerClose(app.ProcessBroker, handle));
 			app.PendingConsole = -1;
+			app.ConsoleLineOpen = false;
+			if_fail_fe(::consoleOutputAppend(app, app.ConsoleErrorOutput));
+			if_fail_fe(app.ConsoleErrorOutput.clear());
 			app.ConsoleLineOpen = false;
 			if_fail_ef(result, "Console job: %i.", handle);
 			break;
@@ -2036,6 +2039,7 @@ sttc ::llc::err_t consoleUpdate(SSampleGUIViewport & app) {
 		::llc::string command = app.ConsoleInput.Text;
 		if(command == "clear") {
 			if_fail_fe(app.ConsoleLines.clear());
+			app.ConsoleLineOpen = false;
 		}
 		else if(command == "pwd") {
 			if_fail_fe(::consoleWrite(app, app.FolderPath));

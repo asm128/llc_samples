@@ -110,9 +110,9 @@ inline ::llc::err_t consoleBrokerRun(SLocalConsole & app, ::llc::vcst_t command)
 	::llc::string input = {};
 	if_fail_fe(input.append(command));
 #if defined(LLC_WINDOWS)
-	if_fail_fe(input.append("\r\n"));
+	if_fail_fe(input.append(::llc::vcst_t{"\r\n"}));
 #else
-	if_fail_fe(input.append("\n"));
+	if_fail_fe(input.append(::llc::vcst_t{"\n"}));
 #endif
 	if_fail_ef(::llc::processBrokerWrite(app.ProcessBroker, app.PendingConsole, input.as<::llc::u0_c>()), "Command: %.*s.", LLC_VIEW_ARGS(command));
 	app.ConsoleLineOpen = false;
