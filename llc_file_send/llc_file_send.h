@@ -27,10 +27,6 @@ namespace llc_file_send {
 		::llc::u2_t MaxWaitTicks = 5000;
 	};
 
-	GDEFINE_ENUM_TYPE(FILE_SEND_STAGE, ::llc::u0_t);
-	GDEFINE_ENUM_VALUE(FILE_SEND_STAGE, Write, 0);
-	GDEFINE_ENUM_VALUE(FILE_SEND_STAGE, Query, 1);
-
 	struct SFileSend {
 		::llc::string SourcePath = {};
 		::llc::string DestinationName = {};
@@ -39,18 +35,13 @@ namespace llc_file_send {
 		::llc::u3_t ChunkCount = 0;
 		::llc::u3_t ConfirmedCount = 0;
 		::llc::u3_t NextRange = 0;
-		::llc::u2_t Round = 0;
-		::llc::u3_t PendingCount = 0;
-		::llc::u3_t QueriesSent = 0;
-		::llc::u3_t ResponsesReceived = 0;
 		::llc::u2_t WaitTicks = 0;
-		FILE_SEND_STAGE Stage = FILE_SEND_STAGE_Write;
 		::llc::au3_t Hashes = {};
 		::llc::au0_t Confirmed = {};
-		::llc::au0_t RoundTargets = {};
-		::llc::au0_t Queried = {};
+		::llc::au0_t RetryWrite = {};
+		::llc::au0_t PendingQuery = {};
+		::llc::au2_t Queried = {};
 		::llc::au0_t Responded = {};
-		bool Finished = false;
 	};
 
 	struct SFileTreeEntry {
@@ -78,24 +69,19 @@ namespace llc_file_send {
 		::llc::string RootDestinationName = {};
 		::llc::aobj<SDirectoryFrame> Directories = {};
 		SFileTreeEntry CurrentEntry = {};
-		SFileSend Current = {};
 		::llc::u3_t FileCount = 0;
 		::llc::u3_t DirectoryCount = 0;
 		::llc::u3_t SourceBytes = 0;
 		::llc::aobj<SFileSend> PendingFiles = {};
-		::llc::u3_t BatchBytes = 0;
-		bool BatchQuerying = false;
 		bool CurrentEntryReady = false;
-		bool CurrentStarted = false;
 		bool Finished = false;
 	};
 
 	bool fileSendQueueIdle(cnst ::llc::SClient & client);
-	bool fileSendQueueHasRoom(cnst ::llc::SClient & client, cnst SFileSendOptions & options);
+	bool fileSendQueueHasRoom(cnst ::llc::SClient & client, cnst SFileSendOptions & options, bool includePayload = true);
 	::llc::err_t fileSendStart(SFileSend & transfer, ::llc::vcst_t sourcePath, ::llc::vcst_t destinationName, cnst SFileSendOptions & options);
-	::llc::err_t fileSendQueueWrite(SFileSend & transfer, ::llc::SClient & client);
-	::llc::err_t fileSendBeginQueryRound(SFileSend & transfer);
-	::llc::err_t fileSendQueueQuery(SFileSend & transfer, ::llc::SClient & client);
+	::llc::err_t fileSendQueueWrite(SFileSend & transfer, ::llc::SClient & client, ::llc::u3_t iRange);
+	::llc::err_t fileSendQueueQuery(SFileSend & transfer, ::llc::SClient & client, ::llc::u3_t iRange);
 	::llc::err_t fileSendCollectReplies(::llc::aobj<SFileSend> & transfers, ::llc::SClient & client);
 
 	::llc::err_t fileSendTreeStart(SFileTreeSend & transfer, ::llc::vcst_t sourcePath);
