@@ -30,8 +30,9 @@ sttc ::llc::err_t verifyHash(::llc::vcst_t path, ::llc::rangeu3_t range, ::llc::
 	if(::llc::failed(fileSize) || range.Offset > (::llc::u3_t)fileSize || range.Count > (::llc::u3_t)fileSize - range.Offset || range.Count > (::llc::u3_t)(::llc::u2_t)-1)
 		rtrn -1;
 	::llc::au0_t bytes;
-	if(range.Count)
+	if(range.Count) {
 		if_fail_fe(::llc::fileToMemory(path, bytes, (::llc::u2_t)range.Count, range.Offset));
+	}
 	else if(fileSize)
 		rtrn -1;
 	if_true_fe(bytes.size() != range.Count);
