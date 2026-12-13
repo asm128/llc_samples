@@ -25,7 +25,8 @@ namespace llc_file_send {
 		::llc::u3_t MaxInFlightMessages = 65535;
 		::llc::u2_t MaxRounds = 5;
 		::llc::u2_t MaxWaitTicks = 5000;
-		::llc::u3_t ConfirmIntervalMs = 500;
+		::llc::u3_t HashDelayMs = 50;
+		::llc::u3_t HashReplyTimeoutMs = 500;
 	};
 
 	struct SFileSend {
@@ -38,6 +39,7 @@ namespace llc_file_send {
 		::llc::u3_t NextRange = 0;
 		::llc::u2_t WaitTicks = 0;
 		::llc::au3_t Hashes = {};
+		::llc::apobj<::llc::SMessage> WriteMessages = {};
 		::llc::au0_t Confirmed = {};
 		::llc::au0_t RetryWrite = {};
 		::llc::au0_t PendingQuery = {};

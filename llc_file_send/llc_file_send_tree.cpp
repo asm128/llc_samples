@@ -262,9 +262,16 @@ namespace llc_file_send {
 					file.RetryWrite[iRange] = 1;
 		for(SFileSend & file : transfer.PendingFiles)
 			for(::llc::u3_t iRange = 0; iRange < file.NextRange && queuedQueries < transfer.Options.RangesPerTick && fileSendQueueHasRoom(client, transfer.Options, false); ++iRange)
-				if(file.PendingQuery[iRange] && now >= file.NextActionAt[iRange]) {
-					if_fail_fe(fileSendQueueQuery(file, client, iRange));
-					++queuedQueries;
+				if(file.PendingQuery[iRange]) {
+					::llc::CONNECTION_MESSAGE_STATE state;
+					::llc::u3_t sentAtMs;
+					if_fail_fe(::llc::connectionMessageStatus(client.SocketClient.Connection, file.WriteMessages[iRange], state, sentAtMs));
+					if(state == ::llc::CONNECTION_MESSAGE_STATE_FAILED)
+						rtrn -1;
+					if(state == ::llc::CONNECTION_MESSAGE_STATE_ACKED && now >= sentAtMs + transfer.Options.HashDelayMs) {
+						if_fail_fe(fileSendQueueQuery(file, client, iRange));
+						++queuedQueries;
+					}
 				}
 		// A failed range is retransmitted alongside fresh ranges, without a verification barrier.
 		cnst ::llc::u3_t writeBudget = transfer.Options.RangesPerTick;
@@ -280,12 +287,6 @@ namespace llc_file_send {
 				if_fail_fe(fileSendQueueWrite(file, client, file.NextRange));
 				++queuedWrites;
 			}
-		for(SFileSend & file : transfer.PendingFiles)
-			for(::llc::u3_t iRange = 0; iRange < file.NextRange && queuedQueries < transfer.Options.RangesPerTick && fileSendQueueHasRoom(client, transfer.Options, false); ++iRange)
-				if(file.PendingQuery[iRange] && now >= file.NextActionAt[iRange]) {
-					if_fail_fe(fileSendQueueQuery(file, client, iRange));
-					++queuedQueries;
-				}
 		for(::llc::u2_t iFile = transfer.PendingFiles.size(); iFile > 0; --iFile) {
 			SFileSend & file = transfer.PendingFiles[iFile - 1];
 			if(file.ConfirmedCount == file.ChunkCount) {
