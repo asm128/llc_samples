@@ -2,7 +2,6 @@
 #include "llc_file_event.h"
 #include "llc_crc.h"
 #include "llc_chrono.h"
-#include <memory>
 
 namespace llc_file_send {
 	static ::llc::u3_t fileSendQueuePayloadBytes(cnst ::llc::SClient & client) {
@@ -66,7 +65,7 @@ namespace llc_file_send {
 		if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_WriteRange, fileSendName(transfer), range, bytes));
 		::llc::au0_t serialized;
 		if_fail_fe(event.Save(serialized));
-		if_fail_fe(::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, transfer.Options.Encrypt, transfer.Options.Compress, transfer.Options.RetryCount, ::std::addressof(transfer.WriteMessages[iRange])));
+		if_fail_fe(::llc::connectionPushData(transfer.WriteMessages[iRange], client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, transfer.Options.Encrypt, transfer.Options.Compress, transfer.Options.RetryCount));
 		if(iRange == transfer.NextRange)
 			++transfer.NextRange;
 		transfer.RetryWrite[iRange] = 0;
