@@ -81,6 +81,10 @@ static ::llc::err_t fileSendReadOptions(cnst ::llc::SCommandLineArgs & args, SFi
 	if_fail_fe(fileSendReadIntegerOption(args, "max-wait-ticks", 1, 0xFFFFFFFFU, value));
 	if(value)
 		options.MaxWaitTicks = (::llc::u2_t)value;
+	value = {};
+	if_fail_fe(fileSendReadIntegerOption(args, "hash-delay", 0, 0xFFFFFFFFU, value));
+	if(value || 0 <= ::llc::argsOptionIndex(args, "hash-delay"))
+		options.HashDelayMs = value;
 	if_fail_fe(fileSendReadBoolOption(args, "encrypt", options.Encrypt));
 	if_fail_fe(fileSendReadBoolOption(args, "compress", options.Compress));
 	rtrn 0;
@@ -91,7 +95,7 @@ static ::llc::err_t fileSendReadOptions(cnst ::llc::SCommandLineArgs & args, SFi
 	::llc::aobj<::llc::vcst_t> sendValues;
 	if_fail_fe(::llc::argsOptionValues(args, "send", sendValues));
 	if(sendValues.size() < 1 || sendValues.size() > 3 || args.Positionals.size()) {
-		warning_printf("Usage: %.*s -send <file-or-folder> [host] [port] [-chunk-size N] [-ranges-per-tick N] [-retry-count N] [-encrypt 0|1] [-compress 0|1]", LLC_VIEW_ARGS(args.ProgramName));
+		warning_printf("Usage: %.*s -send <file-or-folder> [host] [port] [-chunk-size N] [-ranges-per-tick N] [-retry-count N] [--hash-delay ms] [-encrypt 0|1] [-compress 0|1]", LLC_VIEW_ARGS(args.ProgramName));
 		rtrn -1;
 	}
 	if_fail_fe(fileSendReadOptions(args, app.Transfer.Options));
