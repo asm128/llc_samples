@@ -866,8 +866,8 @@ stct SApplication {
 }
 
 ::llc::err_t receiveFileEvents(SApplication & app) {
-	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEvent<::llc::FILE_EVENT> &)> handler =
-		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEvent<::llc::FILE_EVENT> & event) -> ::llc::err_t {
+	rtrn ::llc::processEvents<::llc::SEvent<::llc::FILE_EVENT>>(app.Server.QueueReceived, app,
+		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEvent<::llc::FILE_EVENT> & event) {
 			if(event.Type == ::llc::FILE_EVENT_WriteRange || event.Type == ::llc::FILE_EVENT_CreateDirectory) {
 				if_fail_w(::llc::fileEventApply(event));
 				rtrn 0;
@@ -875,8 +875,7 @@ stct SApplication {
 			if(event.Type == ::llc::FILE_EVENT_QueryRangeHash)
 				rtrn ::fileEventHashReply(app.Server.SocketServer, iClient, event);
 			rtrn 0;
-		};
-	rtrn ::llc::processEvents<::llc::SEvent<::llc::FILE_EVENT>>(app.Server.QueueReceived, app, handler);
+		});
 }
 
 ::llc::err_t update(SApplication & app, bool systemRequestedExit) {
