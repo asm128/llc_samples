@@ -17,12 +17,17 @@ struct SLocalConsole {
 	::llc::aobj<::llc::string> ConsoleLines = {};
 	::llc::SProcessBroker ProcessBroker = {};
 	::llc::err_t PendingConsole = -1;
+	::llc::err_t RemoteClient = -1;
+	::llc::string RemoteOutput = {};
+	bool RemoteOutputEnabled = false;
 	bool ConsoleLineOpen = false;
 	SLocalConsole() = default;
 	SLocalConsole(::llc::SGUI & gui) : GUI(&gui) {}
 };
 
 inline ::llc::err_t consoleRowsRefresh(SLocalConsole & app) {
+	if(!app.GUI)
+		rtrn 0;
 	::llc::view<::llc::cid_t> controls = app.ConsoleControls;
 	cnst ::llc::cid_t target = app.Target;
 	cnst ::llc::s1_t rowHeight = controls.size() ? ::llc::max((::llc::s1_t)1, (*app.GUI).Controls.Placement[controls[0]].Area.Size.y) : 1;
@@ -55,6 +60,8 @@ inline ::llc::err_t consoleWrite(SLocalConsole & app, ::llc::vcst_t message) {
 }
 
 inline ::llc::err_t consoleOutputAppend(SLocalConsole & app, ::llc::vcu0_t output) {
+	if(app.RemoteOutputEnabled)
+		if_fail_fe(app.RemoteOutput.append(output.as<const char>()));
 	::llc::vcst_t remaining = output.as<const char>();
 	while(remaining.size()) {
 		::llc::vcst_t line = {}, next = {};
@@ -158,6 +165,8 @@ inline ::llc::err_t consoleUpdate(SLocalConsole & app) {
 		switch(event->Type) {
 		case ::llc::PROCESS_EVENT_Output: rtrn ::consoleOutputAppend(app, data);
 		case ::llc::PROCESS_EVENT_Error:
+			if(app.RemoteOutputEnabled)
+				if_fail_fe(app.RemoteOutput.append(data.as<const char>()));
 			warning_printf("Console job: %i. Stderr: %.*s.", handle, LLC_VIEW_ARGS(data));
 			break;
 		case ::llc::PROCESS_EVENT_Complete: {

@@ -1,6 +1,7 @@
 #include "llc_ide.h"
 #include "llc_client_app.h"
 #include "llc_file_event.h"
+#include "../llc_console_event.h"
 #include "llc_crc.h"
 #include "llc_server_app.h"
 #include "../llc_file_selection.h"
@@ -750,6 +751,7 @@ stct SIDEConsole : SLocalConsole {
 
 stct SApplication {
 	::llc::apobj<SIDEConsole> Consoles = {};
+::llc::apobj<SLocalConsole> RemoteConsoles = {};
 	::llc::cid_t NewConsole = ::llc::CID_INVALID;
 	::llc::SClient Client = {};
 	::llc::SServer Server = {};
@@ -769,6 +771,70 @@ stct SApplication {
 		if_fail_e(::llc::rasterFontDefaults(Sample.Engine.Scene->Graphics->Fonts));
 	}
 };
+
+sttc ::llc::err_t ideConsoleEventSend(::llc::SSocketServer & server, ::llc::u2_t iClient, ::llc::SAMPLE_CONSOLE_EVENT type, ::llc::vcu0_t data) {
+	if_true_fe(iClient >= server.Clients.size() || !server.Clients[iClient]);
+	::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> event;
+	if_fail_fe(::llc::sampleConsoleEventSave(event, type, data));
+	::llc::au0_t serialized;
+	if_fail_fe(event.Save(serialized));
+	::llc::SConnection & client = *server.Clients[iClient];
+	rtrn ::llc::connectionPushData(client, client.Queue, serialized, true, true, 3);
+}
+
+sttc ::llc::err_t ideRemoteConsoleGet(SApplication & app, ::llc::u2_t iClient, ::llc::err_t & outputIndex) {
+	::llc::err_t slot = app.RemoteConsoles.find([iClient](cnst ::llc::pobj<SLocalConsole> & console) { rtrn console->RemoteClient == (::llc::err_t)iClient; });
+	if(slot < 0) {
+		slot = app.RemoteConsoles.find([](cnst ::llc::pobj<SLocalConsole> & console) { rtrn console->RemoteClient < 0 && console->PendingConsole < 0; });
+		if(slot < 0) {
+			::llc::pobj<SLocalConsole> created = {};
+			if_null_fe(created.create());
+			if_fail_fe(app.RemoteConsoles.push_back(created));
+			slot = app.RemoteConsoles.size() - 1;
+		}
+		SLocalConsole & console = *app.RemoteConsoles[slot];
+		console.RemoteClient = iClient;
+		console.RemoteOutputEnabled = true;
+		if_fail_fe(::consoleBrokerSetup(console));
+		if_fail_fe(::consoleBrokerStart(console));
+	}
+	outputIndex = slot;
+	if(app.RemoteConsoles[slot]->PendingConsole < 0)
+		if_fail_fe(::consoleBrokerStart(*app.RemoteConsoles[slot]));
+	rtrn 0;
+}
+
+sttc ::llc::err_t receiveConsoleEvents(SApplication & app) {
+	return ::llc::processEvents<::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT>, SApplication>(app.Server.QueueReceived, app,
+		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> & event) {
+			if(event.Type != ::llc::SAMPLE_CONSOLE_EVENT_Input)
+				return (::llc::err_t)0;
+			::llc::err_t console = -1;
+			if_fail_fe(::ideRemoteConsoleGet(app, iClient, console));
+			return ::consoleBrokerRun(*app.RemoteConsoles[console], event.Data.as<const char>());
+		});
+}
+
+sttc ::llc::err_t ideRemoteConsolesUpdate(SApplication & app) {
+	return app.RemoteConsoles.for_each([&app](::llc::pobj<SLocalConsole> & instance) -> ::llc::err_t {
+		SLocalConsole & console = *instance;
+		if(console.RemoteClient < 0)
+			rtrn 0;
+		cnst ::llc::u2_t iClient = (::llc::u2_t)console.RemoteClient;
+		if(iClient >= app.Server.SocketServer.Clients.size() || !app.Server.SocketServer.Clients[iClient] || app.Server.SocketServer.Clients[iClient]->State == ::llc::CONNECTION_STATE_DISCONNECTED) {
+			if_fail_fe(::consoleBrokerStop(console));
+			console.RemoteClient = -1;
+			if_fail_fe(console.RemoteOutput.clear());
+			rtrn 0;
+		}
+		if_fail_fe(::consoleUpdate(console));
+		if(console.RemoteOutput.size()) {
+			if_fail_fe(::ideConsoleEventSend(app.Server.SocketServer, iClient, ::llc::SAMPLE_CONSOLE_EVENT_Output, console.RemoteOutput.as<::llc::u0_c>()));
+			if_fail_fe(console.RemoteOutput.clear());
+		}
+		rtrn 0;
+	});
+}
 
 sttc ::llc::err_t ideConsoleCreate(SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
@@ -974,6 +1040,7 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 
 ::llc::err_t cleanup(SApplication & app) {
 	if_fail_w(app.Consoles.for_each([](::llc::pobj<SIDEConsole> & console) { rtrn ::consoleBrokerStop(*console); }));
+if_fail_w(app.RemoteConsoles.for_each([](::llc::pobj<SLocalConsole> & console) { rtrn ::consoleBrokerStop(*console); }));
 	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_DISCONNECTED)
 		if_fail_w(::llc::clientDisconnect(app.Client.SocketClient));
 	if(app.Server.SocketServer.Listen)
@@ -1029,6 +1096,8 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 	if_fail_w(::llc::clientUpdate(app.Client, gui));
 	if_fail_w(::llc::serverUpdate(app.Server, gui));
 	if_fail_fe(::receiveFileEvents(app));
+if_fail_fe(::receiveConsoleEvents(app));
+if_fail_fe(::ideRemoteConsolesUpdate(app));
 	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE)
 		if_fail_fe(::llc::controlTextSet(gui, app.Client.UI.Info[::llc::UI_CLIENT_INFO_Connected], app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_HANDSHAKE ? ::llc::vcst_t{"Connecting"} : ::llc::vcst_t{"Disconnected"}));
 	if_fail_fe(::llc::controlTextSet(gui, app.Server.UI.Input[::llc::UI_SERVER_INPUT_Stop], app.Server.SocketServer.Listen ? ::llc::vcst_t{"Stop server"} : ::llc::vcst_t{"Start server"}));
