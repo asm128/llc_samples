@@ -876,19 +876,7 @@ stct SApplication {
 				rtrn ::fileEventHashReply(app.Server.SocketServer, iClient, event);
 			rtrn 0;
 		};
-	::llc::SEvent<::llc::FILE_EVENT> event = {};
-	for(::llc::u2_t iClient = 0; iClient < app.Server.QueueReceived.size(); ++iClient) {
-		cnst ::llc::TPacketQueue & queue = app.Server.QueueReceived[iClient];
-		for(::llc::u2_t iMessage = 0; iMessage < queue.size(); ++iMessage) {
-			cnst ::llc::SMessage & message = *queue[iMessage];
-			if(message.Command.Command != ::llc::ENDPOINT_COMMAND_PAYLOAD || message.Command.Type != ::llc::ENDPOINT_COMMAND_TYPE_REQUEST)
-				continue;
-			::llc::vcu0_t input = message.Payload;
-			if_fail_fe(event.Load(input));
-			if_fail_fe(handler(iClient, app, event));
-		}
-	}
-	rtrn 0;
+	rtrn ::llc::processEvents<::llc::SEvent<::llc::FILE_EVENT>>(app.Server.QueueReceived, app, handler);
 }
 
 ::llc::err_t update(SApplication & app, bool systemRequestedExit) {
