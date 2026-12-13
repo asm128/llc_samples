@@ -25,6 +25,7 @@ namespace llc_file_send {
 		::llc::u3_t MaxInFlightMessages = 65535;
 		::llc::u2_t MaxRounds = 5;
 		::llc::u2_t MaxWaitTicks = 5000;
+		::llc::u3_t ConfirmIntervalMs = 500;
 	};
 
 	struct SFileSend {
@@ -42,6 +43,7 @@ namespace llc_file_send {
 		::llc::au0_t PendingQuery = {};
 		::llc::au2_t Queried = {};
 		::llc::au0_t Responded = {};
+		::llc::au3_t NextActionAt = {};
 	};
 
 	struct SFileTreeEntry {

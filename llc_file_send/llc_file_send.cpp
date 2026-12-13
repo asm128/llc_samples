@@ -70,7 +70,7 @@ static ::llc::err_t fileSendReadOptions(cnst ::llc::SCommandLineArgs & args, SFi
 	if(value)
 		options.MaxBatchFiles = value;
 	value = {};
-	if_fail_fe(fileSendReadIntegerOption(args, "max-in-flight", 2, 0xFFFFFFFFU, value));
+	if_fail_fe(fileSendReadIntegerOption(args, "max-in-flight", 1, 0xFFFFFFFFU, value));
 	if(value)
 		options.MaxInFlightMessages = value;
 	value = {};
@@ -133,21 +133,4 @@ static ::llc::err_t fileSendReadOptions(cnst ::llc::SCommandLineArgs & args, SFi
 	rtrn result;
 }
 
-LLC_DEFINE_APP_MODULE_INTERFACE(SApplication, "LLC File Send")
-
-sttc ::llc::err_t file_send_entry_point(::llc::SRuntimeValues & runtimeValues) {
-	SApplication app{runtimeValues};
-	::llc::err_t result = setup(app);
-	if(::llc::failed(result))
-		rtrn result;
-	while(0 == result)
-		result = update(app, false);
-	cnst ::llc::err_t cleanupResult = cleanup(app);
-	if(::llc::failed(result))
-		rtrn result;
-	if(::llc::failed(cleanupResult))
-		rtrn cleanupResult;
-	rtrn result == ::llc::APPLICATION_STATE_EXIT ? 0 : -1;
-}
-
-LLC_OS_ENTRY_POINT(::file_send_entry_point)
+LLC_DEFINE_APPLICATION_ENTRY_POINT(SApplication, "LLC File Send")

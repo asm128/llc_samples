@@ -1,6 +1,7 @@
 #include "llc_file_send.h"
 #include "llc_file_event.h"
 #include "llc_path.h"
+#include "llc_chrono.h"
 
 namespace llc_file_send {
 	static ::llc::err_t fileSendPathIsDirectory(::llc::vcst_t path, bool & output) {
@@ -254,15 +255,19 @@ namespace llc_file_send {
 	static ::llc::err_t fileSendTreeVerifyBatch(SFileTreeSend & transfer, ::llc::SClient & client) {
 		::llc::u2_t queuedWrites = 0;
 		::llc::u2_t queuedQueries = 0;
+		cnst ::llc::u3_t now = (::llc::u3_t)::llc::timeCurrentInMs();
+		for(SFileSend & file : transfer.PendingFiles)
+			for(::llc::u3_t iRange = 0; iRange < file.NextRange; ++iRange)
+				if(!file.Confirmed[iRange] && !file.PendingQuery[iRange] && !file.Responded[iRange] && file.Queried[iRange] && now >= file.NextActionAt[iRange])
+					file.RetryWrite[iRange] = 1;
 		for(SFileSend & file : transfer.PendingFiles)
 			for(::llc::u3_t iRange = 0; iRange < file.NextRange && queuedQueries < transfer.Options.RangesPerTick && fileSendQueueHasRoom(client, transfer.Options, false); ++iRange)
-				if(file.PendingQuery[iRange]) {
+				if(file.PendingQuery[iRange] && now >= file.NextActionAt[iRange]) {
 					if_fail_fe(fileSendQueueQuery(file, client, iRange));
 					++queuedQueries;
 				}
 		// A failed range is retransmitted alongside fresh ranges, without a verification barrier.
-		cnst ::llc::u3_t messageCount = (::llc::u3_t)client.SocketClient.Connection.Queue.Send.size() + (::llc::u3_t)client.SocketClient.Connection.Queue.Sent.size();
-		cnst ::llc::u3_t writeBudget = ::llc::min((::llc::u3_t)transfer.Options.RangesPerTick - queuedQueries, (transfer.Options.MaxInFlightMessages - ::llc::min(messageCount, transfer.Options.MaxInFlightMessages)) / 2);
+		cnst ::llc::u3_t writeBudget = transfer.Options.RangesPerTick;
 		for(SFileSend & file : transfer.PendingFiles) {
 			for(::llc::u3_t iRange = 0; iRange < file.NextRange && queuedWrites < writeBudget && fileSendQueueHasRoom(client, transfer.Options); ++iRange)
 				if(file.RetryWrite[iRange]) {
@@ -277,7 +282,7 @@ namespace llc_file_send {
 			}
 		for(SFileSend & file : transfer.PendingFiles)
 			for(::llc::u3_t iRange = 0; iRange < file.NextRange && queuedQueries < transfer.Options.RangesPerTick && fileSendQueueHasRoom(client, transfer.Options, false); ++iRange)
-				if(file.PendingQuery[iRange]) {
+				if(file.PendingQuery[iRange] && now >= file.NextActionAt[iRange]) {
 					if_fail_fe(fileSendQueueQuery(file, client, iRange));
 					++queuedQueries;
 				}
