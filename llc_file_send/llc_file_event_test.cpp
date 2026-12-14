@@ -249,9 +249,7 @@ if_fail_fe(::llc::crcGenerate(tail, expectedNestedHash));
 if_fail_fe(::llc::fileEventLoad(nestedReply, ::llc::FILE_EVENT_RangeHashResult, queryName, queryRange, queryGeneration, nestedHash, queryResult));
 if_true_fe(queryName != nestedFile || queryRange.Offset != 70000 || queryRange.Count != sizeof(tail) || queryGeneration != 8 || queryResult || nestedHash != expectedNestedHash);
 if_fail_fe(::llc::fileEventSave(receipt, ::llc::FILE_EVENT_QueryRangeHash, nestedFile, ::llc::rangeu3_t{70004, 1}, 9));
-if_fail_fe(::llc::fileEventApply(receipt, nestedReply));
-if_fail_fe(::llc::fileEventLoad(nestedReply, ::llc::FILE_EVENT_RangeHashResult, queryName, queryRange, queryGeneration, nestedHash, queryResult));
-if_true_fe(queryName != nestedFile || queryRange.Offset != 70004 || queryRange.Count != 1 || queryGeneration != 9 || !::llc::failed(queryResult));
+if_true_fe(false == ::llc::failed(::llc::fileEventApply(receipt, nestedReply)));
 
 
 	event.Data.clear();
