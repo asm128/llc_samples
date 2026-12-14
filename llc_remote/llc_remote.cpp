@@ -1,5 +1,6 @@
 #include "llc_remote.h"
 #include "../llc_console_event.h"
+#include "llc_file_event.h"
 
 #include "llc_app_impl.h"
 #include "llc_args.h"
@@ -602,6 +603,24 @@ sttc ::llc::err_t consoleReceive(SApplication & app) {
 		};
 	return ::llc::processUDPClientQueueEvents(eventCache, 0, app.Client.QueueReceived, app, handler);
 }
+
+sttc ::llc::err_t fileEventReceive(SApplication & app) {
+	::llc::SEvent<::llc::FILE_EVENT> eventCache = {};
+	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEvent<::llc::FILE_EVENT> &)> handler =
+		[](::llc::u2_t, SApplication & app, cnst ::llc::SEvent<::llc::FILE_EVENT> & event) -> ::llc::err_t {
+			if(event.Type == ::llc::FILE_EVENT_WriteRange || event.Type == ::llc::FILE_EVENT_CreateDirectory)
+				return ::llc::fileEventApply(event);
+			if(event.Type != ::llc::FILE_EVENT_QueryRangeHash)
+				return 0;
+			::llc::SEvent<::llc::FILE_EVENT> response;
+			if_fail_fe(::llc::fileEventApply(event, response));
+			::llc::au0_t serialized;
+			if_fail_fe(response.Save(serialized));
+			::llc::SConnection & connection = app.Client.SocketClient.Connection;
+			return ::llc::connectionPushData(connection, connection.Queue, serialized, true, true, 3);
+		};
+	return ::llc::processUDPClientQueueEvents(eventCache, 0, app.Client.QueueReceived, app, handler);
+}
 #define LLC_REMOTE_TITLE "LLC Remote"
 
 sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSystem & sysEvent) {
@@ -671,6 +690,7 @@ sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSyste
 	::llc::s2_t clientResult;
 	if_fail_e(clientResult = ::llc::clientUpdate(app.Client, gui));
 	if_fail_fe(::consoleReceive(app));
+	if_fail_fe(::fileEventReceive(app));
 	if_true_vi(::llc::APPLICATION_STATE_EXIT, clientResult == 1);
 	::llc::sleep(1);
 	rtrn ::llc::updateFramework(framework);
