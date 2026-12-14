@@ -43,7 +43,7 @@ $(OutDir)/llc.a:
 
 build: $(IntDir) $(EngineIntDir) $(OBJ) $(EngineObj) $(LIBS)
 	mkdir -p $(OutDir)
-	$(CC) $(OBJ) $(EngineObj) $(CFLAGS) -o $(OutDir)/$(ProjectName).bin $(LIBS) $(GCCLIBS)
+	$(CC) $(OBJ) $(EngineObj) $(CFLAGS) -static -o $(OutDir)/$(ProjectName).bin $(LIBS) $(GCCLIBS)
 
 $(IntDir) $(EngineIntDir):
 	mkdir -p $@
