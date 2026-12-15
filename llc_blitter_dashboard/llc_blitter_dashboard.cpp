@@ -126,8 +126,8 @@ sttc ::llc::err_t blitterDashboardDoubleClick(cnst ::llc::TQueueSystemEvent & ev
 
 sttc bool blitterDashboardPressed(cnst SBlitterDashboard & app, cnst ::llc::SViewport & viewport) nxpt {
 	rtrn app.GUI.Controls.IsPressed(viewport.IdControl)
-		|| app.GUI.Controls.IsPressed(viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE])
-		|| app.GUI.Controls.IsPressed(viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET])
+		|| app.GUI.Controls.IsPressed(viewport.IdControl + ::llc::VIEWPORT_CONTROL_TITLE)
+		|| app.GUI.Controls.IsPressed(viewport.IdControl + ::llc::VIEWPORT_CONTROL_TARGET)
 		;
 }
 
@@ -144,7 +144,7 @@ sttc ::llc::err_t blitterDashboardActivate(SBlitterDashboard & app, ::llc::u0_t 
 	for(::llc::u0_t iOther = 0; iOther < app.Viewports.size(); ++iOther) {
 		cnst bool active = iOther == iViewport;
 		app.GUI.Controls.SetSelected(app.Viewports[iOther].IdControl, active);
-		app.GUI.Controls.SetSelected(app.Viewports[iOther].IdControls[::llc::VIEWPORT_CONTROL_TITLE], active);
+		app.GUI.Controls.SetSelected(app.Viewports[iOther].IdControl + ::llc::VIEWPORT_CONTROL_TITLE, active);
 	}
 	rtrn 0;
 }
@@ -170,16 +170,16 @@ sttc ::llc::err_t blitterDashboardCreate(SBlitterDashboard & app, ::llc::u0_t iV
 	root.Area = area;
 	root.Border = {3, 3, 3, 3};
 	root.Margin = {1, 1, 1, 1};
-	cnst ::llc::cid_t idTitle = viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE];
-	cnst ::llc::cid_t idClient = viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t idTitle = viewport.IdControl + ::llc::VIEWPORT_CONTROL_TITLE;
+	cnst ::llc::cid_t idClient = viewport.IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 	app.GUI.Controls.Text[idTitle].Text = title;
 	app.GUI.Controls.Text[idTitle].FontSelected = 7;
 	app.GUI.Controls.Placement[idTitle].Border = {2, 2, 2, 2};
 	app.GUI.Controls.Placement[idClient].Area.Size = {(::llc::s1_t)(area.Size.x - 8), (::llc::s1_t)(area.Size.y - 32)};
 	app.GUI.Controls.Placement[idClient].Border = {1, 1, 1, 1};
 	::sampleGUIControlThemeApply(app.GUI, viewport.IdControl, iViewport);
-	for(::llc::u0_t iControl = 0; iControl < viewport.IdControls.size(); ++iControl)
-		::sampleGUIControlThemeApply(app.GUI, viewport.IdControls[iControl], iViewport);
+	for(::llc::u0_t iControl = 0; iControl < ::llc::VIEWPORT_CONTROL_COUNT; ++iControl)
+		::sampleGUIControlThemeApply(app.GUI, viewport.IdControl + (::llc::cid_t)iControl, iViewport);
 	for(::llc::u0_t iControl = 0; iControl < app.ViewportActions[iViewport].size(); ++iControl)
 		::sampleGUIControlThemeApply(app.GUI, app.ViewportActions[iViewport][iControl], iViewport);
 	app.Viewports[iViewport].UnfoldedSize = area.Size;
@@ -204,7 +204,7 @@ sttc ::llc::err_t desktopListCreate(SBlitterDashboard & app, ::llc::u0_t iViewpo
 	row.Area.Size = {0, 21};
 	row.Border = {1, 1, 1, 1};
 	row.Margin = {3, 1, 3, 1};
-	cnst ::llc::cid_t parent = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t parent = app.Viewports[iViewport].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 	if_fail_fe(::llc::guiCreateControlList(app.GUI, ::llc::DIRECTION_DOWN, {labels, DESKTOP_VISIBLE_ROWS}, parent, row, ::llc::ALIGN_CENTER_LEFT, controls));
 	for(::llc::u2_t i = 0; i < controls.size(); ++i) {
 		app.GUI.Controls.Text[controls[i]].FontSelected = 7;
@@ -276,7 +276,7 @@ sttc ::llc::err_t desktopTextRowsRebuild(SBlitterDashboard & app) {
 }
 
 sttc ::llc::err_t desktopScrollCreate(SBlitterDashboard & app, SBlitterScroll & scroll, ::llc::u0_t iViewport, bool vertical) {
-	cnst ::llc::cid_t parent = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t parent = app.Viewports[iViewport].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 	if_fail_fe(scroll.IdTrack = ::llc::controlCreateChild(app.GUI, parent));
 	if_fail_fe(scroll.IdThumb = ::llc::controlCreateChild(app.GUI, scroll.IdTrack));
 	scroll.Vertical = vertical;
@@ -288,7 +288,7 @@ sttc ::llc::err_t desktopScrollCreate(SBlitterDashboard & app, SBlitterScroll & 
 }
 
 sttc ::llc::err_t desktopScrollLayout(SBlitterDashboard & app, SBlitterScroll & scroll, ::llc::u0_t iViewport, ::llc::u2_t visible, ::llc::u2_t total, ::llc::u2_t & value, bool corner) {
-	cnst ::llc::cid_t parent = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t parent = app.Viewports[iViewport].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 	cnst ::llc::n2s1_t clientSize = app.GUI.Controls.Placement[parent].Area.Size;
 	cnst ::llc::u2_t maximum = total > visible ? total - visible : 0;
 	value = ::llc::min(value, maximum);
@@ -307,7 +307,7 @@ sttc ::llc::err_t desktopScrollLayout(SBlitterDashboard & app, SBlitterScroll & 
 
 sttc ::llc::err_t desktopScrollsLayout(SBlitterDashboard & app) {
 	for(::llc::u0_t iViewport = 0; iViewport < 2; ++iViewport) {
-		cnst ::llc::cid_t parent = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+		cnst ::llc::cid_t parent = app.Viewports[iViewport].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 		cnst ::llc::s1_t width = (::llc::s1_t)::llc::max(0, (int)app.GUI.Controls.Placement[parent].Area.Size.x - 16);
 		::llc::acid & controls = iViewport ? app.FileControls : app.FolderControls;
 		for(::llc::u2_t i = 0; i < controls.size(); ++i)
@@ -357,7 +357,7 @@ sttc ::llc::err_t jsonEntryAdd(SBlitterDashboard & app, ::llc::u2_t node, ::llc:
 		if_fail_fe(::llc::jsonWrite(app.JSONReader[node], app.JSONReader.Reader.View, value));
 		if_fail_fe(entry->Label.append({value.begin(), ::llc::min(value.size(), (::llc::u2_t)42)}));
 	}
-	cnst ::llc::cid_t idClient = app.Viewports[3].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t idClient = app.Viewports[3].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 	if_fail_fe(entry->Root = ::llc::controlCreateChild(app.GUI, idClient));
 	app.GUI.Controls.Placement[entry->Root].Area.Size = {330, 23};
 	::sampleGUIControlThemeApply(app.GUI, entry->Root, 2);
@@ -421,7 +421,7 @@ sttc ::llc::err_t jsonFileShow(SBlitterDashboard & app) {
 		app.JSONEntries[i]->Active = false;
 		app.GUI.Controls.SetHidden(app.JSONEntries[i]->Root, true);
 	}
-	app.GUI.Controls.Text[app.Viewports[3].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = "BLITTER JSON";
+	app.GUI.Controls.Text[app.Viewports[3].IdControl + ::llc::VIEWPORT_CONTROL_TITLE].Text = "BLITTER JSON";
 	if(0 == app.FileBytes.size() || 0 > ::llc::readerRead(app.JSONReader.Reader, app.FileBytes, ::llc::jsonReaderRulesSet(app.JSONReader.Reader), (::llc::u1_t)::llc::JSON_PARSE_STRICT))
 		rtrn 0;
 	cnst ::llc::s2_t root = app.JSONEntries.size();
@@ -443,7 +443,7 @@ sttc ::llc::err_t desktopFolderOpen(SBlitterDashboard & app, ::llc::vcst_t path)
 	if_fail_fe(::desktopFolderRowsRefresh(app));
 	::llc::vcst_t folderName = {};
 	if_fail_fe(::llc::pathFilename(app.FolderPath, folderName));
-	app.GUI.Controls.Text[app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = folderName.size() ? folderName : ::llc::vcst_t{"ROOT"};
+	app.GUI.Controls.Text[app.Viewports[0].IdControl + ::llc::VIEWPORT_CONTROL_TITLE].Text = folderName.size() ? folderName : ::llc::vcst_t{"ROOT"};
 	for(::llc::u2_t i = 0; i < app.FileControls.size(); ++i)
 		if_fail_fe(::llc::controlTextSet(app.GUI, app.FileControls[i], {}));
 	if_fail_fe(app.TextRows.clear());
@@ -461,7 +461,7 @@ sttc ::llc::err_t desktopFolderOpen(SBlitterDashboard & app, ::llc::vcst_t path)
 	app.SelectionAnchor = app.SelectionActive = (::llc::u2_t)-1;
 	app.GUI.Controls.SetDisabled(app.ViewportActions[1][::llc::GUI_VIEWPORT_ACTION_SAVE], true);
 	app.GUI.Controls.SetDisabled(app.ViewportActions[1][::llc::GUI_VIEWPORT_ACTION_SELECT_ALL], true);
-	app.GUI.Controls.Text[app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = "FILE CONTENT";
+	app.GUI.Controls.Text[app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TITLE].Text = "FILE CONTENT";
 	rtrn ::desktopFileRowsRefresh(app);
 }
 
@@ -565,7 +565,7 @@ sttc ::llc::err_t desktopFileWindowLoad(SBlitterDashboard & app, ::llc::s3_t cur
 	app.GUI.Controls.SetDisabled(app.ViewportActions[1][::llc::GUI_VIEWPORT_ACTION_SELECT_ALL], false);
 	::llc::vcst_t fileName = {};
 	if_fail_fe(::llc::pathFilename(app.OpenFile, fileName));
-	app.GUI.Controls.Text[app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = fileName;
+	app.GUI.Controls.Text[app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TITLE].Text = fileName;
 	if_fail_fe(::desktopTextRowsRebuild(app));
 	app.FileOffset = app.TextRows.size() > DESKTOP_VISIBLE_ROWS ? app.TextRows.size() - DESKTOP_VISIBLE_ROWS : 0;
 	for(::llc::u2_t i = 0; i < app.TextRows.size(); ++i)
@@ -674,8 +674,8 @@ sttc ::llc::err_t desktopFileWindowCheck(SBlitterDashboard & app) {
 	::llc::u2_t hoveredViewport = app.Viewports.size();
 	for(::llc::u0_t iViewport = 0; iViewport < app.Viewports.size(); ++iViewport) {
 		::llc::SViewport & viewport = app.Viewports[iViewport];
-		cnst ::llc::cid_t idTitle = viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE];
-		cnst ::llc::cid_t idClose = viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE];
+		cnst ::llc::cid_t idTitle = viewport.IdControl + ::llc::VIEWPORT_CONTROL_TITLE;
+		cnst ::llc::cid_t idClose = viewport.IdControl + ::llc::VIEWPORT_CONTROL_CLOSE;
 		if(::blitterDashboardPressed(app, viewport))
 			if_fail_fe(::blitterDashboardActivate(app, iViewport));
 		if(app.GUI.Controls.IsAction(idClose))
@@ -688,8 +688,8 @@ sttc ::llc::err_t desktopFileWindowCheck(SBlitterDashboard & app) {
 		if_fail_fe(::llc::viewportFold(app.GUI, app.Viewports[hoveredViewport]));
 	cnst ::llc::s2_t wheel = app.Window.Input->MouseCurrent.Deltas.z;
 	if(wheel) {
-		cnst ::llc::cid_t idFolder = app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-		cnst ::llc::cid_t idFile = app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+		cnst ::llc::cid_t idFolder = app.Viewports[0].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
+		cnst ::llc::cid_t idFile = app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 		if(::llc::in_range(app.GUI.CursorPos.s1(), app.GUI.Controls.Area[idFolder].Total.Global)) {
 			cnst ::llc::u2_t maxOffset = app.FolderEntries.Name.size() > DESKTOP_VISIBLE_ROWS - 1 ? app.FolderEntries.Name.size() - (DESKTOP_VISIBLE_ROWS - 1) : 0;
 			app.FolderOffset = wheel > 0 ? (app.FolderOffset > 5 ? app.FolderOffset - 5 : 0) : ::llc::min(maxOffset, app.FolderOffset + 5);
@@ -708,7 +708,7 @@ sttc ::llc::err_t desktopFileWindowCheck(SBlitterDashboard & app) {
 			if_fail_fe(::desktopFileWindowCheck(app));
 		}
 	}
-	cnst ::llc::cid_t idFileTarget = app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t idFileTarget = app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 	if(::llc::in_range(app.GUI.CursorPos.s1(), app.GUI.Controls.Area[idFileTarget].Total.Global) && app.TextRows.size()) {
 		cnst bool pageUp = app.Window.Input->KeyDown(::llc::SYSTEM_KEY_Prior);
 		cnst bool pageDown = app.Window.Input->KeyDown(::llc::SYSTEM_KEY_Next);
@@ -776,7 +776,7 @@ sttc ::llc::err_t desktopFileWindowCheck(SBlitterDashboard & app) {
 ::llc::err_t blitterDashboardDraw(SBlitterDashboard & app, ::llc::img8bgra (&clientImages)[SAMPLE_GUI_VIEWPORT_COUNT], ::llc::u2_t frameIndex, ::llc::g8bgra target) {
 	if_fail_fe(target.fill(::llc::SColorBGRA{16, 14, 12}));
 	for(::llc::u0_t iViewport = 2; iViewport < 3; ++iViewport) {
-		cnst ::llc::cid_t idClient = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+		cnst ::llc::cid_t idClient = app.Viewports[iViewport].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 		cnst ::llc::n2u2_t imageSize = app.GUI.Controls.Placement[idClient].Area.Size.u2();
 		if(clientImages[iViewport].metrics() != imageSize)
 			if_fail_fe(clientImages[iViewport].resize(imageSize));
@@ -825,7 +825,7 @@ stct SApplication {
 		rtrn resultSample;
 	::llc::GUI_VIEWPORT_ACTION action = ::llc::GUI_VIEWPORT_ACTION_NONE;
 	bool resized = false;
-	cnst ::llc::cid_t idFile = app.Sample.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t idFile = app.Sample.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 	if_fail_fe(::llc::guiViewportEvents(app.Sample.GUI, app.Sample.ViewportActions[1], idFile, action, resized));
 	if(::llc::GUI_VIEWPORT_ACTION_WRAP == action) {
 		app.Sample.WordWrap = !app.Sample.WordWrap;
@@ -851,3 +851,7 @@ stct SApplication {
 }
 
 LLC_DEFINE_APPLICATION_ENTRY_POINT(SApplication, LLC_SAMPLE_GUI_VIEWPORT_TITLE)
+
+
+
+
