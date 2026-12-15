@@ -11,6 +11,13 @@
 
 stxp ::llc::u0_t SAMPLE_GUI_VIEWPORT_COUNT = 3;
 
+enum IDE_VIEWPORT_CONTROL : ::llc::u0_t
+	{ IDE_VIEWPORT_ROOT = ::llc::VIEWPORT_CONTROL_ROOT
+	, IDE_VIEWPORT_RESIZE_LEFT, IDE_VIEWPORT_RESIZE_TOP, IDE_VIEWPORT_RESIZE_RIGHT, IDE_VIEWPORT_RESIZE_BOTTOM
+	, IDE_VIEWPORT_RESIZE_TOP_LEFT, IDE_VIEWPORT_RESIZE_TOP_RIGHT, IDE_VIEWPORT_RESIZE_BOTTOM_LEFT, IDE_VIEWPORT_RESIZE_BOTTOM_RIGHT
+	, IDE_VIEWPORT_TITLE, IDE_VIEWPORT_CLOSE, IDE_VIEWPORT_TARGET, IDE_VIEWPORT_WRAP, IDE_VIEWPORT_SAVE, IDE_VIEWPORT_SELECT_ALL, IDE_VIEWPORT_COUNT
+	};
+
 stct SSampleGUIViewport {
 	::llc::SEngine		Engine			= {};
 	::llc::SWindow		& Window;
@@ -50,8 +57,6 @@ stct SSampleGUIViewport {
 	::llc::u2_t			TextLineCount	= 0;
 	::llc::astatic<::llc::SViewport, SAMPLE_GUI_VIEWPORT_COUNT>
 						Viewports		= {};
-	::llc::astatic<::llc::astcid<::llc::GUI_VIEWPORT_ACTION_COUNT>, SAMPLE_GUI_VIEWPORT_COUNT>
-						ViewportActions = {};
 };
 
 ::llc::err_t	sampleGUIViewportSetup				(SSampleGUIViewport & app);
