@@ -718,6 +718,7 @@ stct SIDEConsole : SLocalConsole {
 	::llc::cid_t Command = ::llc::CID_INVALID;
 	::llc::string Title = {};
 	bool Active = false;
+	bool RemoteMode = false;
 	SIDEConsole() = default;
 	SIDEConsole(::llc::SGUI & gui) : SLocalConsole(gui) {}
 };
@@ -726,6 +727,7 @@ stct SApplication {
 	::llc::apobj<SIDEConsole> Consoles = {};
 ::llc::apobj<SLocalConsole> RemoteConsoles = {};
 	::llc::cid_t NewConsole = ::llc::CID_INVALID;
+	::llc::cid_t NewRemoteConsole = ::llc::CID_INVALID;
 	::llc::SClient Client = {};
 	::llc::SServer Server = {};
 	::llc::astatic<::llc::string, 7> Endpoints = {};
@@ -809,9 +811,50 @@ sttc ::llc::err_t ideRemoteConsolesUpdate(SApplication & app) {
 	});
 }
 
-sttc ::llc::err_t ideConsoleCreate(SApplication & app) {
+sttc ::llc::err_t ideClientConsoleSend(SApplication & app, SIDEConsole & console, ::llc::vcst_t command) {
+	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE)
+		rtrn ::consoleWrite(console, "Not connected to the IDE host.");
+	::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> event;
+	if_fail_fe(::llc::sampleConsoleEventSave(event, ::llc::SAMPLE_CONSOLE_EVENT_Input, command.as<::llc::u0_c>()));
+	::llc::pobj<::llc::au0_t> payload = {};
+	if_null_fe(payload.create());
+	if_fail_fe(event.Save(*payload));
+	if_fail_fe(app.Client.QueueToSend.push_back(payload));
+	console.ConsoleLineOpen = false;
+	::llc::string prompt = {};
+	if_fail_fe(::llc::append_strings(prompt, "> ", command));
+	if_fail_fe(::consoleWrite(console, prompt));
+	rtrn ::consoleWrite(console, "Command queued for IDE host.");
+}
+
+sttc ::llc::err_t ideClientConsoleReceive(SApplication & app) {
+	::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> eventCache = {};
+	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> &)> handler =
+		[](::llc::u2_t, SApplication & app, cnst ::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> & event) -> ::llc::err_t {
+			if(event.Type != ::llc::SAMPLE_CONSOLE_EVENT_Output)
+				return (::llc::err_t)0;
+			cnst ::llc::err_t consoleIndex = app.Consoles.find([](cnst ::llc::pobj<SIDEConsole> & console) { rtrn console->RemoteMode; });
+			if(consoleIndex < 0)
+				return (::llc::err_t)0;
+			return ::consoleOutputAppend(*app.Consoles[consoleIndex], event.Data);
+		};
+	return ::llc::processUDPClientQueueEvents(eventCache, 0, app.Client.QueueReceived, app, handler);
+}
+
+sttc ::llc::err_t ideConsoleCreate(SApplication & app, bool remoteMode) {
 	::llc::SGUI & gui = *app.Framework.GUI;
-	::llc::err_t slot = app.Consoles.find([](cnst ::llc::pobj<SIDEConsole> & console) { rtrn !console->Active && console->PendingConsole < 0; });
+	if(remoteMode) {
+		cnst ::llc::err_t existing = app.Consoles.find([](cnst ::llc::pobj<SIDEConsole> & console) { rtrn console->RemoteMode; });
+		if(existing >= 0 && app.Consoles[existing]->Active) {
+			SIDEConsole & console = *app.Consoles[existing];
+			gui.Controls.SetHidden(console.Viewport.IdControl, false);
+			if_fail_fe(::llc::controlToFront(gui, console.Viewport.IdControl));
+			if_fail_fe(console.Input.Edit(gui, true));
+			if_fail_fe(::llc::controlToFront(gui, console.Input.IdRoot));
+			rtrn ::llc::controlMetricsInvalidate(gui, console.Viewport.IdControl);
+		}
+	}
+	::llc::err_t slot = app.Consoles.find([remoteMode](cnst ::llc::pobj<SIDEConsole> & console) { rtrn !console->Active && console->PendingConsole < 0 && console->RemoteMode == remoteMode; });
 	if(slot < 0) {
 		::llc::pobj<SIDEConsole> created = {};
 		if_null_fe(created.create(gui));
@@ -824,7 +867,13 @@ sttc ::llc::err_t ideConsoleCreate(SApplication & app) {
 		gui.Controls.Placement[console.Viewport.IdControl].Area = {{(::llc::s1_t)(60 + slot % 8 * 24), (::llc::s1_t)(100 + slot % 8 * 24)}, {640, 360}};
 		gui.Controls.Placement[console.Target].Area.Size = {628, 326};
 		console.Viewport.UnfoldedSize = {640, 360};
-		if_fail_fe(::llc::append_strings(console.Title, "Local console ", ::llc::str(slot + 1)));
+		console.RemoteMode = remoteMode;
+		if(remoteMode) {
+			if_fail_fe(::llc::append_strings(console.Title, "Remote console ", ::llc::str(slot + 1)));
+		}
+		else {
+			if_fail_fe(::llc::append_strings(console.Title, "Local console ", ::llc::str(slot + 1)));
+		}
 		if_fail_fe(::llc::controlTextSet(gui, console.Viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE], console.Title));
 		::llc::vcst_t labels[100] = {};
 		::llc::SControlPlacement row = {};
@@ -839,7 +888,8 @@ sttc ::llc::err_t ideConsoleCreate(SApplication & app) {
 		gui.Controls.Constraints[console.Input.IdRoot].AttachSizeToControl.x = console.Target;
 		gui.Controls.Constraints[console.Input.IdText].AttachSizeToControl.x = console.Input.IdRoot;
 		console.Input.MaxLength = 4096;
-		if_fail_fe(::consoleBrokerSetup(console));
+		if(!remoteMode)
+			if_fail_fe(::consoleBrokerSetup(console));
 		if_fail_fe(gui.Controls.Draw.enumerate([&gui, first](::llc::u2_t i, ::llc::SControlDraw &) {
 			if(i >= first) {
 				::sampleGUIControlThemeApply(gui, (::llc::cid_t)i, 0);
@@ -849,7 +899,8 @@ sttc ::llc::err_t ideConsoleCreate(SApplication & app) {
 		}));
 	}
 	SIDEConsole & console = *app.Consoles[slot];
-	if_fail_fe(::consoleBrokerStart(console));
+	if(!remoteMode)
+		if_fail_fe(::consoleBrokerStart(console));
 	if_fail_fe(console.ConsoleLines.clear());
 	if_fail_fe(console.Input.SetText(gui, {}));
 	if_fail_fe(app.Consoles.for_each([&](::llc::pobj<SIDEConsole> & other) { other->Input.Editing = false; rtrn 0; }));
@@ -858,19 +909,22 @@ sttc ::llc::err_t ideConsoleCreate(SApplication & app) {
 	if_fail_fe(::llc::controlToFront(gui, console.Viewport.IdControl));
 	if_fail_fe(console.Input.Edit(gui, true));
 	if_fail_fe(::llc::controlToFront(gui, console.Input.IdRoot));
-	if_fail_fe(::consoleWrite(console, "Local console ready. Type a command and press Enter."));
+	if_fail_fe(::consoleWrite(console, remoteMode ? ::llc::vcst_t{"Remote console ready. Type a command and press Enter."} : ::llc::vcst_t{"Local console ready. Type a command and press Enter."}));
 	rtrn ::llc::controlMetricsInvalidate(gui, console.Viewport.IdControl);
 }
 
 sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 	::llc::SGUI & gui = *app.Framework.GUI;
 	if(gui.Controls.IsAction(app.NewConsole))
-		if_fail_fe(::ideConsoleCreate(app));
+		if_fail_fe(::ideConsoleCreate(app, false));
+	if(gui.Controls.IsAction(app.NewRemoteConsole))
+		if_fail_fe(::ideConsoleCreate(app, true));
 	::llc::acid controls = {};
 	if_fail_fe(::llc::guiGetProcessableControls(gui, controls));
 	rtrn app.Consoles.for_each([&](::llc::pobj<SIDEConsole> & instance) -> ::llc::err_t {
 		SIDEConsole & console = *instance;
-		if_fail_fe(::consoleUpdate(console));
+		if(!console.RemoteMode)
+			if_fail_fe(::consoleUpdate(console));
 		if(!console.Active) rtrn 0;
 		if(gui.Controls.IsAction(console.Viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE])) {
 			console.Active = false;
@@ -898,7 +952,12 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 			if_fail_fe(result);
 			gui.Controls.SetHidden(console.Input.IdRoot, false);
 			if(result == INT_MAX && console.Input.Text.size()) {
-				if_fail_fe(::consoleBrokerRun(console, console.Input.Text));
+				if(console.RemoteMode) {
+					if_fail_fe(::ideClientConsoleSend(app, console, console.Input.Text));
+				}
+				else {
+					if_fail_fe(::consoleBrokerRun(console, console.Input.Text));
+				}
 				if_fail_fe(console.Input.SetText(gui, {}));
 			}
 		}
@@ -950,6 +1009,11 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 	if_fail_fe(::llc::controlTextSet(gui, app.NewConsole, "New console"));
 	gui.Controls.Text[app.NewConsole].FontSelected = 7;
 	::sampleGUIControlThemeApply(gui, app.NewConsole, 0);
+	if_fail_fe(app.NewRemoteConsole = ::llc::controlCreateChild(gui, app.Sample.Desktop));
+	gui.Controls.Placement[app.NewRemoteConsole].Area = {{168, 76}, {140, 24}};
+	if_fail_fe(::llc::controlTextSet(gui, app.NewRemoteConsole, "Remote console"));
+	gui.Controls.Text[app.NewRemoteConsole].FontSelected = 7;
+	::sampleGUIControlThemeApply(gui, app.NewRemoteConsole, 0);
 	if_fail_fe(::llc::tcpipInitialize());
 	cnst ::llc::u2_t firstNetworkControl = gui.Controls.Draw.size();
 	if_fail_fe(::llc::setupGUI(app.Client.UI, gui));
@@ -959,7 +1023,7 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 	::llc::s2_t configNode = {};
 	if(app.Framework.JSONConfig.Reader.size()) {
 		if(0 <= (configNode = ::llc::jsonExpressionResolve("application.test_udp_client", app.Framework.JSONConfig.Reader, 0)))
-			if_fail_w(::llc::loadClientConfig(app.Framework.JSONConfig.Reader, configNode, app.Client.RemoteIp, app.Client.RemotePort));
+			if_fail_w(::llc::loadClientConfig(app.Framework.JSONConfig.Reader, configNode, app.Client));
 		if(0 <= (configNode = ::llc::jsonExpressionResolve("application.test_udp_server", app.Framework.JSONConfig.Reader, 0)))
 			if_fail_w(::llc::loadServerConfig(app.Framework.JSONConfig.Reader, configNode, app.Server.Port, app.Server.Adapter));
 	}
@@ -1066,6 +1130,7 @@ if_fail_w(app.RemoteConsoles.for_each([](::llc::pobj<SLocalConsole> & console) {
 		rtrn 0;
 	}));
 	if_fail_w(::llc::clientUpdate(app.Client, gui));
+	if_fail_fe(::ideClientConsoleReceive(app));
 	if_fail_w(::llc::serverUpdate(app.Server, gui));
 	if_fail_fe(::receiveFileEvents(app));
 if_fail_fe(::receiveConsoleEvents(app));
