@@ -17,7 +17,12 @@
 #include "llc_path.h"
 #include "llc_runtime.h"
 #include "llc_system_key.h"
+#include "llc_model.h"
+#include "llc_qwen35_tokenizer.h"
+#include <atomic>
 #include <filesystem>
+#include <memory>
+#include <thread>
 
 stxp ::llc::u2_t DESKTOP_ROW_CAPACITY = 100;
 stxp ::llc::vcst_c SCREENSHOT_PATH_DEFAULT = "d:/enterprise/logs/screenshots";
@@ -736,13 +741,34 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 
 stxp ::llc::vcst_t IDE_REMOTE_HOSTS[] = {"192.168.1.4", "192.168.1.8"};
 stxp ::llc::vcst_t IDE_ENDPOINT_LABELS[] = {"REMOTE HOST: ", "REMOTE PORT: ", "LISTEN PORT: ", "CLIENT ADAPTER: ", "SERVER ADAPTER: ", "CLIENT LOCAL IP: ", "SERVER LOCAL IP: "};
+
+stct SQwenIDEModel {
+	::llc::SModel<::llc::u0_t, ::llc::f2_t, ::llc::SGGUFModelTensorInfo> Model = {};
+	::llc::SQwen35Config Config = {};
+	::llc::SQwen35State State = {};
+	::llc::SQwen35Workspace Workspace = {};
+	::llc::SQwen35Tokenizer Tokenizer = {};
+	::llc::u3_t EndMessageToken = (::llc::u3_t)-1;
+};
+
+stct SQwenIDEWork {
+	std::atomic<::llc::s2_t> Status = {};
+	std::shared_ptr<SQwenIDEModel> Session = {};
+	::llc::string Result = {};
+	bool Loading = false;
+};
+
 stct SIDEConsole : SLocalConsole {
 	::llc::SViewport Viewport = {};
 	::llc::SInputBox Input = {};
 	::llc::cid_t Command = ::llc::CID_INVALID;
 	::llc::string Title = {};
+	::llc::string QwenModelPath = {};
+	std::shared_ptr<SQwenIDEModel> QwenSession = {};
+	std::shared_ptr<SQwenIDEWork> QwenWork = {};
 	bool Active = false;
 	bool RemoteMode = false;
+	bool QwenMode = false;
 	SIDEConsole() = default;
 	SIDEConsole(::llc::SGUI & gui) : SLocalConsole(gui) {}
 };
@@ -752,6 +778,7 @@ stct SApplication {
 ::llc::apobj<SLocalConsole> RemoteConsoles = {};
 	::llc::cid_t NewConsole = ::llc::CID_INVALID;
 	::llc::cid_t NewRemoteConsole = ::llc::CID_INVALID;
+	::llc::cid_t NewQwenChat = ::llc::CID_INVALID;
 	::llc::SClient Client = {};
 	::llc::SServer Server = {};
 	::llc::astatic<::llc::string, 7> Endpoints = {};
@@ -865,10 +892,135 @@ sttc ::llc::err_t ideClientConsoleReceive(SApplication & app) {
 	return ::llc::processUDPClientQueueEvents(eventCache, 0, app.Client.QueueReceived, app, handler);
 }
 
-sttc ::llc::err_t ideConsoleCreate(SApplication & app, bool remoteMode) {
+sttc ::llc::err_t ideQwenSessionRun(SQwenIDEWork & work, ::llc::vcst_t modelPath, ::llc::vcst_t userText) {
+	std::shared_ptr<SQwenIDEModel> session = work.Session;
+	if(!session) {
+		session = std::make_shared<SQwenIDEModel>();
+		::llc::vcst_t filename = modelPath;
+		if_fail_fe(::llc::loadGGUFModel(filename, session->Model));
+		if_fail_fe(::llc::loadQwen35ConfigFromModel(session->Model, session->Config));
+		::llc::view<cnst ::llc::u0_t> modelBytes = {session->Model.Weights.begin(), session->Model.Weights.size()};
+		if_fail_fe(session->Tokenizer.Load(modelBytes));
+		if_fail_fe(session->Tokenizer.FindToken("<|im_end|>", session->EndMessageToken));
+		cnst ::llc::u2_t cacheCapacity = ::llc::min((::llc::u2_t)8192, session->Config.ContextSize);
+		if_fail_fe(::llc::qwen35InitializeStateFromModel(session->Model, session->Config, cacheCapacity, session->State));
+		if_fail_fe(::llc::qwen35InitializeWorkspaceFromModel(session->Model, session->Config, session->State, session->Workspace));
+	}
+	if(work.Loading) {
+		work.Session = session;
+		return work.Result.append("Qwen model loaded. Type a message to chat, or /model PATH to switch.");
+	}
+	::llc::string promptText = {};
+	if(session->State.Position)
+		if_fail_fe(::llc::append_strings(promptText, "<|im_end|>\n"));
+	if_fail_fe(::llc::append_strings(promptText, "<|im_start|>user\n", userText, "<|im_end|>\n<|im_start|>assistant\n"));
+	::llc::au3_t promptTokens = {}, generatedTokens = {};
+	if_fail_fe(session->Tokenizer.Encode(promptText, promptTokens));
+	cnst ::llc::view<cnst ::llc::u3_t> prompt = {promptTokens.begin(), promptTokens.size()};
+	if_fail_fe(::llc::qwen35GenerateTokensFromModel(session->Model, session->Config, session->State, session->Workspace, prompt, 256, generatedTokens, session->EndMessageToken));
+	::llc::u2_t responseCount = generatedTokens.size();
+	if(responseCount && generatedTokens[responseCount - 1] == session->EndMessageToken)
+		--responseCount;
+	cnst ::llc::view<cnst ::llc::u3_t> responseTokens = {generatedTokens.begin(), responseCount};
+	::llc::string response = {};
+	if_fail_fe(session->Tokenizer.Decode(responseTokens, response));
+	if_fail_fe(::llc::append_strings(work.Result, "Qwen: ", response));
+	work.Session = session;
+	return 0;
+}
+
+sttc ::llc::err_t ideQwenWorkStart(SIDEConsole & console, ::llc::vcst_t modelPath, ::llc::vcst_t userText, bool loading) {
+	if(console.QwenWork && console.QwenWork->Status.load(std::memory_order_acquire) == 0)
+		return ::consoleWrite(console, "Qwen is still working on the previous request.");
+	std::shared_ptr<SQwenIDEWork> work = {};
+	try {
+		work = std::make_shared<SQwenIDEWork>();
+	}
+	catch(...) {
+		return -1;
+	}
+	work->Session = loading ? std::shared_ptr<SQwenIDEModel>{} : console.QwenSession;
+	work->Loading = loading;
+	console.QwenWork = work;
+	if(loading) {
+		if_fail_fe(::consoleWrite(console, "Loading Qwen model from "));
+		if_fail_fe(::consoleWrite(console, modelPath));
+	}
+	else {
+		::llc::string prompt = {};
+		if_fail_fe(::llc::append_strings(prompt, "> ", userText));
+		if_fail_fe(::consoleWrite(console, prompt));
+		if_fail_fe(::consoleWrite(console, "Generating..."));
+	}
+	::llc::string modelPathCopy = modelPath, userTextCopy = userText;
+	try {
+		std::thread([work, modelPathCopy, userTextCopy] {
+			::llc::err_t result = -1;
+			try {
+				result = ::ideQwenSessionRun(*work, modelPathCopy, userTextCopy);
+			}
+			catch(...) {
+				result = -1;
+			}
+			if(::llc::failed(result)) {
+				work->Result.clear();
+				(void)work->Result.append("Qwen model load or generation failed.");
+				work->Status.store(-1, std::memory_order_release);
+			}
+			else
+				work->Status.store(1, std::memory_order_release);
+		}).detach();
+	}
+	catch(...) {
+		console.QwenWork = {};
+		return ::consoleWrite(console, "Could not start Qwen worker.");
+	}
+	return 0;
+}
+
+sttc ::llc::err_t ideQwenWorkUpdate(SIDEConsole & console) {
+	if(!console.QwenWork)
+		return 0;
+	cnst ::llc::s2_t status = console.QwenWork->Status.load(std::memory_order_acquire);
+	if(0 == status)
+		return 0;
+	if(status > 0)
+		console.QwenSession = console.QwenWork->Session;
+	if(console.QwenWork->Result.size())
+		if_fail_fe(::consoleWrite(console, console.QwenWork->Result));
+	console.QwenWork = {};
+	return 0;
+}
+
+sttc ::llc::err_t ideQwenChatInput(SIDEConsole & console, ::llc::vcst_t command) {
+	if(console.QwenWork && console.QwenWork->Status.load(std::memory_order_acquire) == 0)
+		return ::consoleWrite(console, "Qwen is still working on the previous request.");
+	::llc::vcst_t commandPrefix = {};
+	if(command.size() > 7 && 0 <= command.slice(commandPrefix, 0, 7) && commandPrefix == "/model ") {
+		cnst ::llc::vcst_t path = {command.begin() + 7, (cnst ::llc::u2_t)(command.size() - 7)};
+		console.QwenModelPath.clear();
+		if_fail_fe(console.QwenModelPath.append(path.begin(), path.size()));
+		if(0 == console.QwenModelPath.size())
+			return ::consoleWrite(console, "Usage: /model PATH_TO_GGUF");
+		return ::ideQwenWorkStart(console, console.QwenModelPath, {}, true);
+	}
+	if(command == "/clear") {
+		if(console.QwenSession) {
+			if_fail_fe(console.QwenSession->State.Storage.enumerate([](::llc::u2_t, ::llc::f2_t & value) -> ::llc::err_t { value = 0; return 0; }));
+			console.QwenSession->State.Position = 0;
+		}
+		if_fail_fe(console.ConsoleLines.clear());
+		return ::consoleWrite(console, "Conversation cleared.");
+	}
+	if(!console.QwenSession)
+		return ::consoleWrite(console, "Load a local GGUF first with /model PATH_TO_GGUF.");
+	return ::ideQwenWorkStart(console, {}, command, false);
+}
+
+sttc ::llc::err_t ideConsoleCreate(SApplication & app, bool remoteMode, bool qwenMode = false) {
 	::llc::SGUI & gui = *app.Framework.GUI;
-	if(remoteMode) {
-		cnst ::llc::err_t existing = app.Consoles.find([](cnst ::llc::pobj<SIDEConsole> & console) { rtrn console->RemoteMode; });
+	if(remoteMode || qwenMode) {
+		cnst ::llc::err_t existing = app.Consoles.find([remoteMode, qwenMode](cnst ::llc::pobj<SIDEConsole> & console) { rtrn console->Active && console->RemoteMode == remoteMode && console->QwenMode == qwenMode; });
 		if(existing >= 0 && app.Consoles[existing]->Active) {
 			SIDEConsole & console = *app.Consoles[existing];
 			gui.Controls.SetHidden(console.Viewport.IdControl, false);
@@ -878,7 +1030,7 @@ sttc ::llc::err_t ideConsoleCreate(SApplication & app, bool remoteMode) {
 			rtrn ::llc::controlMetricsInvalidate(gui, console.Viewport.IdControl);
 		}
 	}
-	::llc::err_t slot = app.Consoles.find([remoteMode](cnst ::llc::pobj<SIDEConsole> & console) { rtrn !console->Active && console->PendingConsole < 0 && console->RemoteMode == remoteMode; });
+	::llc::err_t slot = app.Consoles.find([remoteMode, qwenMode](cnst ::llc::pobj<SIDEConsole> & console) { rtrn !console->Active && console->PendingConsole < 0 && console->RemoteMode == remoteMode && console->QwenMode == qwenMode; });
 	if(slot < 0) {
 		::llc::pobj<SIDEConsole> created = {};
 		if_null_fe(created.create(gui));
@@ -892,7 +1044,11 @@ sttc ::llc::err_t ideConsoleCreate(SApplication & app, bool remoteMode) {
 		gui.Controls.Placement[console.Target].Area.Size = {628, 326};
 		console.Viewport.UnfoldedSize = {640, 360};
 		console.RemoteMode = remoteMode;
-		if(remoteMode) {
+		console.QwenMode = qwenMode;
+		if(qwenMode) {
+			console.Title = "Qwen Chat";
+		}
+		else if(remoteMode) {
 			if_fail_fe(::llc::append_strings(console.Title, "Remote console ", ::llc::str(slot + 1)));
 		}
 		else {
@@ -912,7 +1068,7 @@ sttc ::llc::err_t ideConsoleCreate(SApplication & app, bool remoteMode) {
 		gui.Controls.Constraints[console.Input.IdRoot].AttachSizeToControl.x = console.Target;
 		gui.Controls.Constraints[console.Input.IdText].AttachSizeToControl.x = console.Input.IdRoot;
 		console.Input.MaxLength = 4096;
-		if(!remoteMode)
+		if(!remoteMode && !qwenMode)
 			if_fail_fe(::consoleBrokerSetup(console));
 		if_fail_fe(gui.Controls.Draw.enumerate([&gui, first](::llc::u2_t i, ::llc::SControlDraw &) {
 			if(i >= first) {
@@ -923,7 +1079,7 @@ sttc ::llc::err_t ideConsoleCreate(SApplication & app, bool remoteMode) {
 		}));
 	}
 	SIDEConsole & console = *app.Consoles[slot];
-	if(!remoteMode)
+	if(!remoteMode && !qwenMode)
 		if_fail_fe(::consoleBrokerStart(console));
 	if_fail_fe(console.ConsoleLines.clear());
 	if_fail_fe(console.Input.SetText(gui, {}));
@@ -933,7 +1089,7 @@ sttc ::llc::err_t ideConsoleCreate(SApplication & app, bool remoteMode) {
 	if_fail_fe(::llc::controlToFront(gui, console.Viewport.IdControl));
 	if_fail_fe(console.Input.Edit(gui, true));
 	if_fail_fe(::llc::controlToFront(gui, console.Input.IdRoot));
-	if_fail_fe(::consoleWrite(console, remoteMode ? ::llc::vcst_t{"Remote console ready. Type a command and press Enter."} : ::llc::vcst_t{"Local console ready. Type a command and press Enter."}));
+	if_fail_fe(::consoleWrite(console, qwenMode ? ::llc::vcst_t{"Set a model with /model PATH_TO_GGUF, then type a message. /clear resets the chat."} : remoteMode ? ::llc::vcst_t{"Remote console ready. Type a command and press Enter."} : ::llc::vcst_t{"Local console ready. Type a command and press Enter."}));
 	rtrn ::llc::controlMetricsInvalidate(gui, console.Viewport.IdControl);
 }
 
@@ -943,11 +1099,16 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 		if_fail_fe(::ideConsoleCreate(app, false));
 	if(gui.Controls.IsAction(app.NewRemoteConsole))
 		if_fail_fe(::ideConsoleCreate(app, true));
+	if(gui.Controls.IsAction(app.NewQwenChat))
+		if_fail_fe(::ideConsoleCreate(app, false, true));
 	::llc::acid controls = {};
 	if_fail_fe(::llc::guiGetProcessableControls(gui, controls));
 	rtrn app.Consoles.for_each([&](::llc::pobj<SIDEConsole> & instance) -> ::llc::err_t {
 		SIDEConsole & console = *instance;
-		if(!console.RemoteMode)
+		if(console.QwenMode) {
+			if_fail_fe(::ideQwenWorkUpdate(console));
+		}
+		else if(!console.RemoteMode)
 			if_fail_fe(::consoleUpdate(console));
 		if(!console.Active) rtrn 0;
 		if(gui.Controls.IsAction(console.Viewport.IdControl + ::llc::VIEWPORT_CONTROL_CLOSE)) {
@@ -976,7 +1137,10 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 			if_fail_fe(result);
 			gui.Controls.SetHidden(console.Input.IdRoot, false);
 			if(result == INT_MAX && console.Input.Text.size()) {
-				if(console.RemoteMode) {
+			if(console.QwenMode) {
+				if_fail_fe(::ideQwenChatInput(console, console.Input.Text));
+			}
+			else if(console.RemoteMode) {
 					if_fail_fe(::ideClientConsoleSend(app, console, console.Input.Text));
 				}
 				else {
@@ -1038,6 +1202,11 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 	if_fail_fe(::llc::controlTextSet(gui, app.NewRemoteConsole, "Remote console"));
 	gui.Controls.Text[app.NewRemoteConsole].FontSelected = 7;
 	::sampleGUIControlThemeApply(gui, app.NewRemoteConsole, 0);
+	if_fail_fe(app.NewQwenChat = ::llc::controlCreateChild(gui, app.Sample.Desktop));
+	gui.Controls.Placement[app.NewQwenChat].Area = {{318, 76}, {140, 24}};
+	if_fail_fe(::llc::controlTextSet(gui, app.NewQwenChat, "Qwen Chat"));
+	gui.Controls.Text[app.NewQwenChat].FontSelected = 7;
+	::sampleGUIControlThemeApply(gui, app.NewQwenChat, 0);
 	if_fail_fe(::llc::tcpipInitialize());
 	cnst ::llc::u2_t firstNetworkControl = gui.Controls.Draw.size();
 	if_fail_fe(::llc::setupGUI(app.Client.UI, gui));
