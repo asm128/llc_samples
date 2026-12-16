@@ -110,14 +110,6 @@ sttc void sampleGUIControlThemeApply(::llc::SGUI & gui, ::llc::cid_t idControl, 
 		draw.Palettes[iState] = (::llc::s1_t)((theme % SAMPLE_GUI_THEME_COUNT) * ::llc::GUI_CONTROL_PALETTE_COUNT + iState);
 }
 
-sttc bool sampleGUIViewportPressed(cnst SSampleGUIViewport & app, cnst ::llc::SViewport & viewport) nxpt {
-	rtrn ::llc::viewportIsPressed(app.GUI, viewport);
-}
-
-sttc ::llc::err_t sampleGUIViewportActivate(SSampleGUIViewport & app, ::llc::u0_t iViewport) {
-	rtrn ::llc::viewportActivate(app.GUI, app.Desktop, app.Viewports, iViewport);
-}
-
 sttc void sampleGUIViewportImageUpdate(::llc::img8bgra & image, ::llc::u0_t theme, ::llc::u2_t frameIndex) nxpt {
 	cnst ::llc::SColorBGRA tone = ::sampleGUIThemeColor(theme);
 	cnst ::llc::bgra background = ::sampleGUIShade(tone, 14);
@@ -533,7 +525,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	::llc::string initialFolder = {};
 	if_fail_fe(::llc::pathAbsolute(".", initialFolder));
 	if_fail_fe(::desktopFolderOpen(app, initialFolder));
-	if_fail_fe(::sampleGUIViewportActivate(app, 2));
+	if_fail_fe(::llc::controlToFront(app.GUI, app.Viewports[2].IdControl));
 	app.GUI.Controls.Text[app.Header + ::IDE_HEADER_Performance].Text = "FPS --    Frame -- ms";
 	app.Exit = ::llc::controlCreate(app.GUI);
 	if_true_fe(app.Exit < 0);
@@ -613,11 +605,8 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		::llc::SViewport & viewport = app.Viewports[iViewport];
 		cnst ::llc::cid_t idTitle = viewport.IdControl + ::llc::VIEWPORT_CONTROL_TITLE;
 		cnst ::llc::cid_t idClose = viewport.IdControl + ::llc::VIEWPORT_CONTROL_CLOSE;
-		if(::sampleGUIViewportPressed(app, viewport))
-			if_fail_fe(::sampleGUIViewportActivate(app, iViewport));
 		if(app.GUI.Controls.IsAction(idClose))
 			app.GUI.Controls.SetHidden(viewport.IdControl, true);
-		if_fail_fe(::llc::viewportUpdate(app.GUI, *app.Window.Input, viewport));
 		if(app.GUI.Controls.IsHovered(idTitle))
 			hoveredViewport = iViewport;
 	}
@@ -671,7 +660,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 			}
 			else {
 				if_fail_fe(::desktopFileOpen(app, path));
-				if_fail_fe(::sampleGUIViewportActivate(app, 1));
+				if_fail_fe(::llc::controlToFront(app.GUI, app.Viewports[1].IdControl));
 			}
 		}
 		else if(app.GUI.Controls.IsAction(app.FolderActions[i][1])) {
@@ -959,7 +948,6 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 			gui.Controls.SetHidden(console.Viewport.IdControl, true);
 			rtrn 0;
 		}
-		if_fail_fe(::llc::viewportUpdate(gui, *app.Framework.RootWindow.Input, console.Viewport));
 		if(gui.Controls.IsAction(console.Command)) {
 			if_fail_fe(app.Consoles.for_each([&](::llc::pobj<SIDEConsole> & other) { other->Input.Editing = false; rtrn 0; }));
 			if_fail_fe(console.Input.Edit(gui, true));
