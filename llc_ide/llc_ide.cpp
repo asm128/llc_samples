@@ -464,8 +464,8 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	app.GUI.Controls.Constraints[app.Footer + ::IDE_FOOTER_FolderPath].AttachSizeToText.x = true;
 	app.GUI.Controls.Text[app.Footer + ::IDE_FOOTER_FolderPath].FontSelected = 7;
 	::sampleGUIControlThemeApply(app.GUI, app.Footer + ::IDE_FOOTER_FolderPath, 2);
-	if_fail_fe(::sampleGUIViewportCreate(app, 0, "FOLDER", {{24, 92}, {350, 500}}));
-	if_fail_fe(::sampleGUIViewportCreate(app, 1, "FILE CONTENT", {{386, 92}, {490, 500}}));
+	if_fail_fe(::sampleGUIViewportCreate(app, 0, "FOLDER", {{24, 104}, {350, 500}}));
+	if_fail_fe(::sampleGUIViewportCreate(app, 1, "FILE CONTENT", {{386, 104}, {490, 500}}));
 	if_fail_fe(::sampleGUIViewportCreate(app, 2, "MONO CPU SURFACE", {{890, 104}, {360, 230}}));
 	if_fail_fe(::desktopListCreate(app, 0, app.FolderControls));
 	if_fail_fe(app.FolderActions.resize(app.FolderControls.size()));
