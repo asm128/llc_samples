@@ -154,23 +154,48 @@ sttc void sampleGUIViewportImageUpdate(::llc::img8bgra & image, ::llc::u0_t them
 sttc ::llc::err_t sampleGUIViewportCreate(SSampleGUIViewport & app, ::llc::u0_t iViewport, ::llc::vcst_t title, cnst ::llc::rect2s1_t & area) {
 	if_true_fe(iViewport >= app.Viewports.size());
 	::llc::SViewport & viewport = app.Viewports[iViewport];
-	if_fail_fe(::llc::guiCreateViewport(app.GUI, viewport, app.Desktop, app.ViewportActions[iViewport], 1 == iViewport, 1 == iViewport, 1 == iViewport));
+	if_fail_fe(::llc::guiCreateViewport(app.GUI, viewport, app.Desktop));
+	const ::llc::GUI_VIEWPORT_ACTION layout[] = {::llc::GUI_VIEWPORT_ACTION_SELECT_ALL, ::llc::GUI_VIEWPORT_ACTION_SAVE, ::llc::GUI_VIEWPORT_ACTION_WRAP};
+	const ::llc::u0_t offsets[] = {IDE_VIEWPORT_WRAP, IDE_VIEWPORT_SAVE, IDE_VIEWPORT_SELECT_ALL};
+	const ::llc::vcst_t labels[] = {"W", "S", "A"};
+	const bool visible[] = {1 == iViewport, 1 == iViewport, 1 == iViewport};
+	const ::llc::cid_t close = viewport.IdControl + ::llc::VIEWPORT_CONTROL_CLOSE;
+	::llc::cid_t right = close;
+	::llc::s1_t buttonOffset = app.GUI.Controls.Placement[close].Area.Offset.x;
+	const ::llc::s1_t buttonWidth = app.GUI.Controls.Placement[close].Area.Size.x;
+	for(::llc::u0_t iAction = 0; iAction < ::llc::GUI_VIEWPORT_ACTION_COUNT; ++iAction) {
+		const ::llc::cid_t id = ::llc::guiCloneControl(app.GUI, close, viewport.IdControl);
+		if(id < 0 || id != viewport.IdControl + (::llc::cid_t)offsets[iAction])
+			return -1;
+		app.GUI.Controls.Text[id].Text = labels[iAction];
+		app.GUI.Controls.SetHidden(id, !visible[iAction]);
+	}
+	for(::llc::u0_t iAction = 0; iAction < ::llc::GUI_VIEWPORT_ACTION_COUNT; ++iAction) {
+		const ::llc::cid_t id = viewport.IdControl + ::llc::VIEWPORT_CONTROL_COUNT + (::llc::cid_t)layout[iAction];
+		app.GUI.Controls.Constraints[id].DockToControl.Right = -1;
+		if(visible[iAction]) {
+			buttonOffset += buttonWidth;
+			app.GUI.Controls.Placement[id].Area.Offset.x = buttonOffset;
+			right = id;
+		}
+	}
+	app.GUI.Controls.Constraints[viewport.IdControl + ::llc::VIEWPORT_CONTROL_TITLE].DockToControl.Right = right;
 	::llc::SControlPlacement & root = app.GUI.Controls.Placement[viewport.IdControl];
 	root.Area = area;
 	root.Border = {3, 3, 3, 3};
 	root.Margin = {1, 1, 1, 1};
-	cnst ::llc::cid_t idTitle = viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE];
-	cnst ::llc::cid_t idClient = viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t idTitle = viewport.IdControl + ::llc::VIEWPORT_CONTROL_TITLE;
+	cnst ::llc::cid_t idClient = viewport.IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 	app.GUI.Controls.Text[idTitle].Text = title;
 	app.GUI.Controls.Text[idTitle].FontSelected = 7;
 	app.GUI.Controls.Placement[idTitle].Border = {2, 2, 2, 2};
 	app.GUI.Controls.Placement[idClient].Area.Size = {(::llc::s1_t)(area.Size.x - 8), (::llc::s1_t)(area.Size.y - 32)};
 	app.GUI.Controls.Placement[idClient].Border = {1, 1, 1, 1};
 	::sampleGUIControlThemeApply(app.GUI, viewport.IdControl, iViewport);
-	for(::llc::u0_t iControl = 0; iControl < viewport.IdControls.size(); ++iControl)
-		::sampleGUIControlThemeApply(app.GUI, viewport.IdControls[iControl], iViewport);
-	for(::llc::u0_t iControl = 0; iControl < app.ViewportActions[iViewport].size(); ++iControl)
-		::sampleGUIControlThemeApply(app.GUI, app.ViewportActions[iViewport][iControl], iViewport);
+	for(::llc::u0_t iControl = 0; iControl < ::llc::VIEWPORT_CONTROL_COUNT; ++iControl)
+		::sampleGUIControlThemeApply(app.GUI, viewport.IdControl + (::llc::cid_t)iControl, iViewport);
+	for(::llc::u0_t iControl = 0; iControl < ::llc::GUI_VIEWPORT_ACTION_COUNT; ++iControl)
+		::sampleGUIControlThemeApply(app.GUI, viewport.IdControl + ::llc::VIEWPORT_CONTROL_COUNT + (::llc::cid_t)iControl, iViewport);
 	viewport.UnfoldedSize = area.Size;
 	rtrn ::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl);
 }
@@ -194,7 +219,7 @@ sttc ::llc::err_t desktopListCreate(SSampleGUIViewport & app, ::llc::u0_t iViewp
 	row.Area.Size = {0, 21};
 	row.Border = {1, 1, 1, 1};
 	row.Margin = {3, 1, 3, 1};
-	cnst ::llc::cid_t parent = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t parent = app.Viewports[iViewport].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 	if_fail_fe(::llc::guiCreateControlList(app.GUI, ::llc::DIRECTION_DOWN, {labels, count}, parent, row, ::llc::ALIGN_CENTER_LEFT, controls));
 	for(::llc::u2_t i = 0; i < controls.size(); ++i) {
 		app.GUI.Controls.Text[controls[i]].FontSelected = 7;
@@ -294,7 +319,7 @@ sttc ::llc::err_t desktopTextRowsRebuild(SSampleGUIViewport & app) {
 sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path) {
 	for(::llc::u2_t i = 0; i < app.FolderControls.size(); ++i)
 		if_fail_fe(::llc::controlTextSet(app.GUI, app.FolderControls[i], {}));
-	app.GUI.Controls.Text[app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = {};
+	app.GUI.Controls.Text[app.Viewports[0].IdControl + ::llc::VIEWPORT_CONTROL_TITLE].Text = {};
 	app.FolderPath = path;
 	if_fail_fe(::llc::pathList(app.FolderEntries, app.FolderPath, [] (bool folder, ::llc::vcst_c &) -> ::llc::err_t { rtrn folder ? 2 : 0; }));
 	if_fail_fe(app.FolderSelection.resize(app.FolderEntries.Name.size()));
@@ -303,10 +328,10 @@ sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path
 	if_fail_fe(::desktopFolderRowsRefresh(app));
 	::llc::vcst_t folderName = {};
 	if_fail_fe(::llc::pathFilename(app.FolderPath, folderName));
-	app.GUI.Controls.Text[app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = folderName.size() ? folderName : ::llc::vcst_t{"ROOT"};
+	app.GUI.Controls.Text[app.Viewports[0].IdControl + ::llc::VIEWPORT_CONTROL_TITLE].Text = folderName.size() ? folderName : ::llc::vcst_t{"ROOT"};
 	for(::llc::u2_t i = 0; i < app.FileControls.size(); ++i)
 		if_fail_fe(::llc::controlTextSet(app.GUI, app.FileControls[i], {}));
-	app.GUI.Controls.Text[app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = "FILE CONTENT";
+	app.GUI.Controls.Text[app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TITLE].Text = "FILE CONTENT";
 	if_fail_fe(app.TextRows.clear());
 	if_fail_fe(app.FileLines.clear());
 	if_fail_fe(app.FileBytes.clear());
@@ -319,8 +344,8 @@ sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path
 	app.GUI.Controls.SetHidden(app.Keyboard.IdRoot, true);
 	app.GUI.Controls.SetHidden(app.Editor.IdKeyboard, true);
 	app.GUI.Controls.SetHidden(app.Editor.IdCursor, true);
-	app.GUI.Controls.SetDisabled(app.ViewportActions[1][::llc::GUI_VIEWPORT_ACTION_SAVE], true);
-	app.GUI.Controls.SetDisabled(app.ViewportActions[1][::llc::GUI_VIEWPORT_ACTION_SELECT_ALL], true);
+	app.GUI.Controls.SetDisabled(app.Viewports[1].IdControl + IDE_VIEWPORT_SAVE, true);
+	app.GUI.Controls.SetDisabled(app.Viewports[1].IdControl + IDE_VIEWPORT_SELECT_ALL, true);
 	rtrn ::desktopFileRowsRefresh(app);
 }
 
@@ -328,7 +353,7 @@ sttc ::llc::err_t desktopEditorSelectionUpdate(SSampleGUIViewport & app) {
 	SFileEditor & editor = app.Editor;
 	cnst ::llc::SInput & input = *app.Window.Input;
 	::llc::u2_t characterOffset = 0;
-	cnst ::llc::cid_t client = app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t client = app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 	cnst bool textPressed = 0 <= app.FileControls.find([&app](cnst ::llc::cid_t & id) { rtrn app.GUI.Controls.IsPressed(id); });
 	cnst ::llc::err_t iControl = textPressed && ::llc::in_range(app.GUI.CursorPos.s1(), app.GUI.Controls.Area[client].Client.Global)
 		? app.FileControls.find([&app](cnst ::llc::cid_t & id) { rtrn false == app.GUI.Controls.IsHidden(id) && ::llc::in_range(app.GUI.CursorPos.s1(), app.GUI.Controls.Area[id].Total.Global); })
@@ -352,7 +377,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	for(::llc::u2_t i = 0; i < app.FileControls.size(); ++i)
 		if_fail_fe(::llc::controlTextSet(app.GUI, app.FileControls[i], {}));
 	if_fail_fe(app.TextRows.clear());
-	app.GUI.Controls.Text[app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = "FILE CONTENT";
+	app.GUI.Controls.Text[app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TITLE].Text = "FILE CONTENT";
 	if_fail_fe(app.Editor.FileLines.clear());
 	if_fail_fe(app.FileLines.clear());
 	if_fail_fe(app.FileBytes.clear());
@@ -387,8 +412,8 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		app.GUI.Controls.SetHidden(app.Editor.IdKeyboard, true);
 		app.GUI.Controls.SetHidden(app.Editor.IdCursor, true);
 	}
-	app.GUI.Controls.SetDisabled(app.ViewportActions[1][::llc::GUI_VIEWPORT_ACTION_SAVE], app.FileBytes.find((sc_t)'\0') >= 0);
-	app.GUI.Controls.SetDisabled(app.ViewportActions[1][::llc::GUI_VIEWPORT_ACTION_SELECT_ALL], app.FileBytes.find((sc_t)'\0') >= 0);
+	app.GUI.Controls.SetDisabled(app.Viewports[1].IdControl + IDE_VIEWPORT_SAVE, app.FileBytes.find((sc_t)'\0') >= 0);
+	app.GUI.Controls.SetDisabled(app.Viewports[1].IdControl + IDE_VIEWPORT_SELECT_ALL, app.FileBytes.find((sc_t)'\0') >= 0);
 	::llc::vcst_t remaining = app.FileBytes;
 	if(0 == fileLength)
 		if_fail_fe(app.FileLines.push_back(::llc::vcst_t{"Empty file"}));
@@ -411,7 +436,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		if_fail_fe(app.FileLines.push_back(::llc::vcst_t{"Preview limited to first 1 MiB"}));
 	app.FileOffset = 0;
 	app.FileColumnOffset = 0;
-	app.GUI.Controls.Text[app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = fileName;
+	app.GUI.Controls.Text[app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TITLE].Text = fileName;
 	rtrn ::desktopTextRowsRebuild(app);
 }
 
@@ -443,7 +468,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	if_fail_fe(app.FolderControls.enumerate([&app](::llc::u2_t i, ::llc::cid_t & row) {
 		if(!i) rtrn 0;
 		cnst ::llc::vcst_t labels[] = {"O", "R", " "};
-		cnst ::llc::cid_t source = app.ViewportActions[0][::llc::GUI_VIEWPORT_ACTION_SAVE];
+		cnst ::llc::cid_t source = app.Viewports[0].IdControl + IDE_VIEWPORT_SAVE;
 		cnst ::llc::s1_t width = app.GUI.Controls.Placement[source].Area.Size.x;
 		app.GUI.Controls.Placement[row].Margin.Right += width * 3;
 		if_fail_fe(::llc::view<const ::llc::vcst_t>{labels}.enumerate([&app, row, i, width, source](::llc::u2_t button, cnst ::llc::vcst_t & label) {
@@ -468,10 +493,10 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	}));
 	if_fail_fe(::desktopListCreate(app, 1, app.FileControls));
 	app.Editor.Lines.IdControls = app.FileControls;
-	app.Editor.Lines.IdRoot = app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	app.Editor.Lines.IdRoot = app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 	app.Editor.Viewport.IdRoot = app.Viewports[1].IdControl;
 	app.Editor.Viewport.IdClient = app.Editor.Lines.IdRoot;
-	app.Editor.Viewport.IdTitle = app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TITLE];
+	app.Editor.Viewport.IdTitle = app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TITLE;
 	app.Editor.IdCursor = ::llc::controlCreateChild(app.GUI, app.Editor.Lines.IdRoot);
 	if_true_fe(app.Editor.IdCursor < 0);
 	app.GUI.Controls.Placement[app.Editor.IdCursor].Area.Size = {10, 21};
@@ -486,7 +511,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		::sampleGUIControlThemeApply(app.GUI, app.Keyboard.Characters[iCharacter].IdControl, 2);
 	for(::llc::u2_t iCommand = 0; iCommand < app.Keyboard.Commands.size(); ++iCommand)
 		::sampleGUIControlThemeApply(app.GUI, app.Keyboard.Commands[iCommand].IdControl, 2);
-	app.Editor.IdKeyboard = ::llc::controlCreateChild(app.GUI, app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET]);
+	app.Editor.IdKeyboard = ::llc::controlCreateChild(app.GUI, app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TARGET);
 	if_true_fe(app.Editor.IdKeyboard < 0);
 	app.GUI.Controls.Placement[app.Editor.IdKeyboard].Area = {{18, 18}, {100, 24}};
 	app.GUI.Controls.Placement[app.Editor.IdKeyboard].Align = ::llc::ALIGN_BOTTOM_RIGHT;
@@ -553,7 +578,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 					app.Editor.FilePath = destination;
 					::llc::vcst_t title = {};
 					if_fail_fe(::llc::pathFilename(app.OpenFile, title));
-					if_fail_fe(::llc::controlTextSet(app.GUI, app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TITLE], title));
+					if_fail_fe(::llc::controlTextSet(app.GUI, app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TITLE, title));
 				}
 				if_fail_fe(::llc::pathList(app.FolderEntries, app.FolderPath, [](bool folder, ::llc::vcst_c &) -> ::llc::err_t { rtrn folder ? 2 : 0; }));
 				app.FolderSelection.fill(0);
@@ -572,7 +597,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	if_fail_fe(::sampleGUIViewportPerformanceUpdate(app, secondsLastFrame));
 	if_fail_fe((::llc::view<::llc::u2_t>{app.VisibleRows.Storage}).enumerate([&app](::llc::u2_t iViewport, ::llc::u2_t & visibleRows) {
 		cnst ::llc::acid & controls = iViewport ? app.FileControls : app.FolderControls;
-		cnst ::llc::cid_t client = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+		cnst ::llc::cid_t client = app.Viewports[iViewport].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 		cnst ::llc::s1_t rowHeight = app.GUI.Controls.Area[controls[0]].Total.Global.Size.y;
 		if(rowHeight <= 0) rtrn 0;
 		cnst ::llc::u2_t rows = (::llc::u2_t)::llc::max(1, ::llc::min((::llc::s2_t)controls.size(), app.GUI.Controls.Area[client].Client.Global.Size.y / rowHeight));
@@ -590,8 +615,8 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	::llc::u2_t hoveredViewport = app.Viewports.size();
 	for(::llc::u0_t iViewport = 0; iViewport < app.Viewports.size(); ++iViewport) {
 		::llc::SViewport & viewport = app.Viewports[iViewport];
-		cnst ::llc::cid_t idTitle = viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE];
-		cnst ::llc::cid_t idClose = viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE];
+		cnst ::llc::cid_t idTitle = viewport.IdControl + ::llc::VIEWPORT_CONTROL_TITLE;
+		cnst ::llc::cid_t idClose = viewport.IdControl + ::llc::VIEWPORT_CONTROL_CLOSE;
 		if(::sampleGUIViewportPressed(app, viewport))
 			if_fail_fe(::sampleGUIViewportActivate(app, iViewport));
 		if(app.GUI.Controls.IsAction(idClose))
@@ -604,8 +629,8 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		if_fail_fe(::llc::viewportFold(app.GUI, app.Viewports[hoveredViewport]));
 	cnst ::llc::s2_t wheel = app.Window.Input->MouseCurrent.Deltas.z;
 	if(wheel) {
-		cnst ::llc::cid_t idFolder = app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-		cnst ::llc::cid_t idFile = app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+		cnst ::llc::cid_t idFolder = app.Viewports[0].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
+		cnst ::llc::cid_t idFile = app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 		if(::llc::in_range(app.GUI.CursorPos.s1(), app.GUI.Controls.Area[idFolder].Total.Global)) {
 			cnst ::llc::u2_t maxOffset = app.FolderEntries.Name.size() > app.VisibleRows[0] - 1 ? app.FolderEntries.Name.size() - (app.VisibleRows[0] - 1) : 0;
 			app.FolderOffset = wheel > 0 ? (app.FolderOffset > 5 ? app.FolderOffset - 5 : 0) : ::llc::min(maxOffset, app.FolderOffset + 5);
@@ -696,7 +721,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 ::llc::err_t sampleGUIViewportDraw(SSampleGUIViewport & app, ::llc::img8bgra (&clientImages)[SAMPLE_GUI_VIEWPORT_COUNT], ::llc::u2_t frameIndex, ::llc::g8bgra target) {
 	if_fail_fe(target.fill(::llc::SColorBGRA{16, 14, 12}));
 	for(::llc::u0_t iViewport = 2; iViewport < SAMPLE_GUI_VIEWPORT_COUNT; ++iViewport) {
-		cnst ::llc::cid_t idClient = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+		cnst ::llc::cid_t idClient = app.Viewports[iViewport].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 		cnst ::llc::n2u2_t imageSize = app.GUI.Controls.Placement[idClient].Area.Size.u2();
 		if(clientImages[iViewport].metrics() != imageSize)
 			if_fail_fe(clientImages[iViewport].resize(imageSize));
@@ -713,7 +738,6 @@ stxp ::llc::vcst_t IDE_REMOTE_HOSTS[] = {"192.168.1.4", "192.168.1.8"};
 stxp ::llc::vcst_t IDE_ENDPOINT_LABELS[] = {"REMOTE HOST: ", "REMOTE PORT: ", "LISTEN PORT: ", "CLIENT ADAPTER: ", "SERVER ADAPTER: ", "CLIENT LOCAL IP: ", "SERVER LOCAL IP: "};
 stct SIDEConsole : SLocalConsole {
 	::llc::SViewport Viewport = {};
-	::llc::astcid<::llc::GUI_VIEWPORT_ACTION_COUNT> Actions = {};
 	::llc::SInputBox Input = {};
 	::llc::cid_t Command = ::llc::CID_INVALID;
 	::llc::string Title = {};
@@ -861,8 +885,8 @@ sttc ::llc::err_t ideConsoleCreate(SApplication & app, bool remoteMode) {
 		if_fail_fe(slot = app.Consoles.push_back(created));
 		SIDEConsole & console = *created;
 		cnst ::llc::u2_t first = gui.Controls.Draw.size();
-		if_fail_fe(::llc::guiCreateViewport(gui, console.Viewport, app.Sample.Desktop, console.Actions));
-		console.Target = console.Viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+		if_fail_fe(::llc::guiCreateViewport(gui, console.Viewport, app.Sample.Desktop));
+		console.Target = console.Viewport.IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 		console.BottomInset = 30;
 		gui.Controls.Placement[console.Viewport.IdControl].Area = {{(::llc::s1_t)(60 + slot % 8 * 24), (::llc::s1_t)(100 + slot % 8 * 24)}, {640, 360}};
 		gui.Controls.Placement[console.Target].Area.Size = {628, 326};
@@ -874,7 +898,7 @@ sttc ::llc::err_t ideConsoleCreate(SApplication & app, bool remoteMode) {
 		else {
 			if_fail_fe(::llc::append_strings(console.Title, "Local console ", ::llc::str(slot + 1)));
 		}
-		if_fail_fe(::llc::controlTextSet(gui, console.Viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE], console.Title));
+		if_fail_fe(::llc::controlTextSet(gui, console.Viewport.IdControl + ::llc::VIEWPORT_CONTROL_TITLE, console.Title));
 		::llc::vcst_t labels[100] = {};
 		::llc::SControlPlacement row = {};
 		row.Area.Size = {0, 21};
@@ -926,7 +950,7 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 		if(!console.RemoteMode)
 			if_fail_fe(::consoleUpdate(console));
 		if(!console.Active) rtrn 0;
-		if(gui.Controls.IsAction(console.Viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE])) {
+		if(gui.Controls.IsAction(console.Viewport.IdControl + ::llc::VIEWPORT_CONTROL_CLOSE)) {
 			console.Active = false;
 			if(console.PendingConsole >= 0) {
 #if defined(LLC_WINDOWS)
@@ -1171,12 +1195,12 @@ if_fail_fe(::ideRemoteConsolesUpdate(app));
 		rtrn resultSample;
 	::llc::GUI_VIEWPORT_ACTION action = ::llc::GUI_VIEWPORT_ACTION_NONE;
 	bool resized = false;
-	cnst ::llc::cid_t idFile = app.Sample.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	if_fail_fe(::llc::guiViewportEvents(app.Sample.GUI, app.Sample.ViewportActions[1], idFile, action, resized));
+	cnst ::llc::cid_t idFile = app.Sample.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
+	if_fail_fe(::llc::guiViewportEvents(app.Sample.GUI, app.Sample.Viewports[1].IdControl, idFile, action, resized));
 	if(::llc::GUI_VIEWPORT_ACTION_WRAP == action) {
 		app.Sample.WordWrap = !app.Sample.WordWrap;
 		app.Sample.FileColumnOffset = 0;
-		app.Sample.GUI.Controls.SetSelected(app.Sample.ViewportActions[1][::llc::GUI_VIEWPORT_ACTION_WRAP], app.Sample.WordWrap);
+		app.Sample.GUI.Controls.SetSelected(app.Sample.Viewports[1].IdControl + IDE_VIEWPORT_WRAP, app.Sample.WordWrap);
 	}
 	if(app.Sample.OpenFile.size() && app.Sample.FileBytes.find((sc_t)'\0') < 0) {
 		if(::llc::GUI_VIEWPORT_ACTION_SAVE == action)
@@ -1208,3 +1232,15 @@ if_fail_fe(::ideRemoteConsolesUpdate(app));
 }
 
 LLC_DEFINE_APPLICATION_ENTRY_POINT(SApplication, LLC_SAMPLE_GUI_VIEWPORT_TITLE)
+
+
+
+
+
+
+
+
+
+
+
+
