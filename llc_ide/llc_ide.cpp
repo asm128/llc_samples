@@ -478,6 +478,9 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	app.GUI.Controls.Constraints[app.HeaderOutput].AttachSizeToText.x = true;
 	app.GUI.Controls.Placement[app.Performance].Area.Size = {72, 24};
 	app.GUI.Controls.Placement[app.Performance].Align = ::llc::ALIGN_CENTER_TOP;
+	app.GUI.Controls.Text[app.HeaderBinary].FontSelected = 0;
+	app.GUI.Controls.Text[app.HeaderOutput].FontSelected = 0;
+	app.GUI.Controls.Text[app.Performance].FontSelected = 0;
 	if_fail_fe(::llc::controlTextSet(app.GUI, app.HeaderBinary, app.BinaryPath));
 	if_fail_fe(::llc::controlTextSet(app.GUI, app.HeaderOutput, app.BuildOutputPath));
 	app.Footer = ::llc::controlCreateChild(app.GUI, app.Desktop);
