@@ -24,8 +24,14 @@ stct SSampleGUIViewport {
 	::llc::SGUI			& GUI;
 
 	SSampleGUIViewport(::llc::SWindow & window, ::llc::SGUI & gui) : Window(window), GUI(gui) {}
+	::llc::cid_t		Header			= ::llc::CID_INVALID;
+	::llc::cid_t		HeaderBinary		= ::llc::CID_INVALID;
+	::llc::cid_t		HeaderOutput		= ::llc::CID_INVALID;
+	::llc::cid_t		Footer			= ::llc::CID_INVALID;
+	::llc::cid_t		FolderPathControl	= ::llc::CID_INVALID;
+	::llc::string		BinaryPath		= {};
+	::llc::string		BuildOutputPath		= {};
 	::llc::cid_t			Desktop			= ::llc::CID_INVALID;
-	::llc::cid_t			Help			= ::llc::CID_INVALID;
 	::llc::cid_t			Performance		= ::llc::CID_INVALID;
 	::llc::cid_t			Exit			= ::llc::CID_INVALID;
 	::llc::astsc_t<96>		PerformanceText		= {};
