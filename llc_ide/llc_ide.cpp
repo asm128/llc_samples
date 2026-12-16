@@ -207,8 +207,8 @@ sttc ::llc::err_t sampleGUIViewportPerformanceUpdate(SSampleGUIViewport & app, d
 		rtrn 0;
 	cnst ::llc::err_t textLength = ::llc::sprintf_s(app.PerformanceText.Storage, "FPS %.2f    Frame %.2f ms", 1.0 / secondsLastFrame, secondsLastFrame * 1000.0);
 	if_fail_fe(textLength);
-	app.GUI.Controls.Text[app.Performance].Text = {app.PerformanceText.Storage, (::llc::u2_t)textLength};
-	app.GUI.Controls.SetUpdated(app.Performance, false);
+	app.GUI.Controls.Text[app.Header + ::IDE_HEADER_Performance].Text = {app.PerformanceText.Storage, (::llc::u2_t)textLength};
+	app.GUI.Controls.SetUpdated(app.Header + ::IDE_HEADER_Performance, false);
 	rtrn 0;
 }
 
@@ -321,8 +321,8 @@ sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path
 		if_fail_fe(::llc::controlTextSet(app.GUI, app.FolderControls[i], {}));
 	app.GUI.Controls.Text[app.Viewports[0].IdControl + ::llc::VIEWPORT_CONTROL_TITLE].Text = {};
 	app.FolderPath = path;
-	if(app.FolderPathControl >= 0)
-		if_fail_fe(::llc::controlTextSet(app.GUI, app.FolderPathControl, app.FolderPath));
+	if(app.Footer >= 0)
+		if_fail_fe(::llc::controlTextSet(app.GUI, app.Footer + ::IDE_FOOTER_FolderPath, app.FolderPath));
 	if_fail_fe(::llc::pathList(app.FolderEntries, app.FolderPath, [] (bool folder, ::llc::vcst_c &) -> ::llc::err_t { rtrn folder ? 2 : 0; }));
 	if_fail_fe(app.FolderSelection.resize(app.FolderEntries.Name.size()));
 	app.FolderSelection.fill(0);
@@ -454,17 +454,15 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	app.GUI.Controls.Constraints[app.Desktop].AttachSizeToControl = {app.Desktop, app.Desktop};
 	::sampleGUIControlThemeApply(app.GUI, app.Desktop, 2);
 	app.BuildOutputPath = app.BinaryPath;
-	app.Header = ::llc::controlCreateChild(app.GUI, app.Desktop);
-	if_true_fe(app.Header < 0);
+	::llc::acid headerControls = {};
+	if_fail_fe(::llc::setupControlListWithRoot<::IDE_HEADER>(app.GUI, headerControls, app.Desktop, {0, 24}, ::llc::ALIGN_TOP_LEFT));
+	app.Header = headerControls[::IDE_HEADER_Root];
 	app.GUI.Controls.Placement[app.Header].Area.Size = {0, 24};
 	app.GUI.Controls.Placement[app.Header].Align = ::llc::ALIGN_TOP_LEFT;
 	app.GUI.Controls.Constraints[app.Header].AttachSizeToControl.x = app.Desktop;
-	app.HeaderBinary = ::llc::controlCreateChild(app.GUI, app.Header);
-	app.HeaderOutput = ::llc::controlCreateChild(app.GUI, app.Header);
-	app.Performance = ::llc::controlCreateChild(app.GUI, app.Header);
-	if_true_fe(app.HeaderBinary < 0 || app.HeaderOutput < 0 || app.Performance < 0);
-	::llc::cid_t headerControls[] = {app.HeaderBinary, app.HeaderOutput, app.Performance};
-	if_fail_fe(::llc::vcid{headerControls}.enumerate([&app](::llc::u2_t, ::llc::cid_t & id) {
+	if_fail_fe(headerControls.enumerate([&app](::llc::u2_t i, ::llc::cid_t & id) {
+		if(!i)
+			rtrn 0;
 		app.GUI.Controls.Placement[id].Area.Size = {0, 24};
 		app.GUI.Controls.Placement[id].Margin = {};
 		app.GUI.Controls.Placement[id].Border = {};
@@ -472,31 +470,28 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		::sampleGUIControlThemeApply(app.GUI, id, 2);
 		rtrn 0;
 	}));
-	app.GUI.Controls.Placement[app.HeaderBinary].Align = ::llc::ALIGN_TOP_LEFT;
-	app.GUI.Controls.Constraints[app.HeaderBinary].AttachSizeToText.x = true;
-	app.GUI.Controls.Placement[app.HeaderOutput].Align = ::llc::ALIGN_TOP_RIGHT;
-	app.GUI.Controls.Constraints[app.HeaderOutput].AttachSizeToText.x = true;
-	app.GUI.Controls.Placement[app.Performance].Area.Size = {72, 24};
-	app.GUI.Controls.Placement[app.Performance].Align = ::llc::ALIGN_CENTER_TOP;
-	app.GUI.Controls.Text[app.HeaderBinary].FontSelected = 0;
-	app.GUI.Controls.Text[app.HeaderOutput].FontSelected = 0;
-	app.GUI.Controls.Text[app.Performance].FontSelected = 0;
-	if_fail_fe(::llc::controlTextSet(app.GUI, app.HeaderBinary, app.BinaryPath));
-	if_fail_fe(::llc::controlTextSet(app.GUI, app.HeaderOutput, app.BuildOutputPath));
-	app.Footer = ::llc::controlCreateChild(app.GUI, app.Desktop);
-	if_true_fe(app.Footer < 0);
+	app.GUI.Controls.Placement[app.Header + ::IDE_HEADER_Binary].Align = ::llc::ALIGN_TOP_LEFT;
+	app.GUI.Controls.Constraints[app.Header + ::IDE_HEADER_Binary].AttachSizeToText.x = true;
+	app.GUI.Controls.Placement[app.Header + ::IDE_HEADER_Output].Align = ::llc::ALIGN_TOP_RIGHT;
+	app.GUI.Controls.Constraints[app.Header + ::IDE_HEADER_Output].AttachSizeToText.x = true;
+	app.GUI.Controls.Placement[app.Header + ::IDE_HEADER_Performance].Area.Size = {72, 24};
+	app.GUI.Controls.Placement[app.Header + ::IDE_HEADER_Performance].Align = ::llc::ALIGN_CENTER_TOP;
+	app.GUI.Controls.Text[app.Header + ::IDE_HEADER_Binary].FontSelected = 0;
+	app.GUI.Controls.Text[app.Header + ::IDE_HEADER_Output].FontSelected = 0;
+	app.GUI.Controls.Text[app.Header + ::IDE_HEADER_Performance].FontSelected = 0;
+	if_fail_fe(::llc::controlTextSet(app.GUI, app.Header + ::IDE_HEADER_Binary, app.BinaryPath));
+	if_fail_fe(::llc::controlTextSet(app.GUI, app.Header + ::IDE_HEADER_Output, app.BuildOutputPath));
+	::llc::acid footerControls = {};
+	if_fail_fe(::llc::setupControlListWithRoot<::IDE_FOOTER>(app.GUI, footerControls, app.Desktop, {0, 24}, ::llc::ALIGN_BOTTOM_LEFT));
+	app.Footer = footerControls[::IDE_FOOTER_Root];
 	app.GUI.Controls.Placement[app.Footer].Area.Size = {0, 24};
 	app.GUI.Controls.Placement[app.Footer].Align = ::llc::ALIGN_BOTTOM_LEFT;
 	app.GUI.Controls.Constraints[app.Footer].AttachSizeToControl.x = app.Desktop;
-	app.FolderPathControl = ::llc::controlCreateChild(app.GUI, app.Footer);
-	if_true_fe(app.FolderPathControl < 0);
-	app.GUI.Controls.Placement[app.FolderPathControl].Area.Size = {0, 24};
-	app.GUI.Controls.Placement[app.FolderPathControl].Align = ::llc::ALIGN_BOTTOM_LEFT;
-	app.GUI.Controls.Placement[app.FolderPathControl].Margin = {};
-	app.GUI.Controls.Placement[app.FolderPathControl].Border = {};
-	app.GUI.Controls.Constraints[app.FolderPathControl].AttachSizeToText.x = true;
-	app.GUI.Controls.Text[app.FolderPathControl].FontSelected = 7;
-	::sampleGUIControlThemeApply(app.GUI, app.FolderPathControl, 2);
+	app.GUI.Controls.Placement[app.Footer + ::IDE_FOOTER_FolderPath].Area.Size = {0, 24};
+	app.GUI.Controls.Placement[app.Footer + ::IDE_FOOTER_FolderPath].Align = ::llc::ALIGN_BOTTOM_LEFT;
+	app.GUI.Controls.Constraints[app.Footer + ::IDE_FOOTER_FolderPath].AttachSizeToText.x = true;
+	app.GUI.Controls.Text[app.Footer + ::IDE_FOOTER_FolderPath].FontSelected = 7;
+	::sampleGUIControlThemeApply(app.GUI, app.Footer + ::IDE_FOOTER_FolderPath, 2);
 	if_fail_fe(::sampleGUIViewportCreate(app, 0, "FOLDER", {{24, 92}, {350, 500}}));
 	if_fail_fe(::sampleGUIViewportCreate(app, 1, "FILE CONTENT", {{386, 92}, {490, 500}}));
 	if_fail_fe(::sampleGUIViewportCreate(app, 2, "MONO CPU SURFACE", {{890, 104}, {360, 230}}));
@@ -559,7 +554,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	if_fail_fe(::llc::pathAbsolute(".", initialFolder));
 	if_fail_fe(::desktopFolderOpen(app, initialFolder));
 	if_fail_fe(::sampleGUIViewportActivate(app, 2));
-	app.GUI.Controls.Text[app.Performance].Text = "FPS --    Frame -- ms";
+	app.GUI.Controls.Text[app.Header + ::IDE_HEADER_Performance].Text = "FPS --    Frame -- ms";
 	app.Exit = ::llc::controlCreate(app.GUI);
 	if_true_fe(app.Exit < 0);
 	app.GUI.Controls.Placement[app.Exit].Area = {{0, 0}, {96, 24}};

@@ -18,6 +18,16 @@ enum IDE_VIEWPORT_CONTROL : ::llc::u0_t
 	, IDE_VIEWPORT_TITLE, IDE_VIEWPORT_CLOSE, IDE_VIEWPORT_TARGET, IDE_VIEWPORT_WRAP, IDE_VIEWPORT_SAVE, IDE_VIEWPORT_SELECT_ALL, IDE_VIEWPORT_COUNT
 	};
 
+GDEFINE_ENUM_TYPE (IDE_HEADER, ::llc::u0_t);
+GDEFINE_ENUM_VALUE(IDE_HEADER, Root, 0);
+GDEFINE_ENUM_VALUE(IDE_HEADER, Binary, 1);
+GDEFINE_ENUM_VALUE(IDE_HEADER, Output, 2);
+GDEFINE_ENUM_VALUE(IDE_HEADER, Performance, 3);
+
+GDEFINE_ENUM_TYPE (IDE_FOOTER, ::llc::u0_t);
+GDEFINE_ENUM_VALUE(IDE_FOOTER, Root, 0);
+GDEFINE_ENUM_VALUE(IDE_FOOTER, FolderPath, 1);
+
 stct SSampleGUIViewport {
 	::llc::SEngine		Engine			= {};
 	::llc::SWindow		& Window;
@@ -25,10 +35,7 @@ stct SSampleGUIViewport {
 
 	SSampleGUIViewport(::llc::SWindow & window, ::llc::SGUI & gui) : Window(window), GUI(gui) {}
 	::llc::cid_t		Header			= ::llc::CID_INVALID;
-	::llc::cid_t		HeaderBinary		= ::llc::CID_INVALID;
-	::llc::cid_t		HeaderOutput		= ::llc::CID_INVALID;
 	::llc::cid_t		Footer			= ::llc::CID_INVALID;
-	::llc::cid_t		FolderPathControl	= ::llc::CID_INVALID;
 	::llc::string		BinaryPath		= {};
 	::llc::string		BuildOutputPath		= {};
 	::llc::cid_t			Desktop			= ::llc::CID_INVALID;
