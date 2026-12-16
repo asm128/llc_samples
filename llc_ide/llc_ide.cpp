@@ -177,7 +177,7 @@ sttc ::llc::err_t sampleGUIViewportCreate(SSampleGUIViewport & app, ::llc::u0_t 
 sttc ::llc::err_t sampleGUIViewportPerformanceUpdate(SSampleGUIViewport & app, double secondsLastFrame) {
 	if(secondsLastFrame <= 0)
 		rtrn 0;
-	cnst ::llc::err_t textLength = ::llc::sprintf_s(app.PerformanceText.Storage, "FPS %.2f    Frame %.2f ms", 1.0 / secondsLastFrame, secondsLastFrame * 1000.0);
+	cnst ::llc::err_t textLength = ::llc::sprintf_s(app.PerformanceText.Storage, "%.2f    %.2f", 1.0 / secondsLastFrame, secondsLastFrame * 1000.0);
 	if_fail_fe(textLength);
 	app.GUI.Controls.Text[app.Header + ::IDE_HEADER_Performance].Text = {app.PerformanceText.Storage, (::llc::u2_t)textLength};
 	app.GUI.Controls.SetUpdated(app.Header + ::IDE_HEADER_Performance, false);
@@ -446,8 +446,9 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	app.GUI.Controls.Constraints[app.Header + ::IDE_HEADER_Binary].AttachSizeToText.x = true;
 	app.GUI.Controls.Placement[app.Header + ::IDE_HEADER_Output].Align = ::llc::ALIGN_TOP_RIGHT;
 	app.GUI.Controls.Constraints[app.Header + ::IDE_HEADER_Output].AttachSizeToText.x = true;
-	app.GUI.Controls.Placement[app.Header + ::IDE_HEADER_Performance].Area.Size = {72, 24};
+	app.GUI.Controls.Placement[app.Header + ::IDE_HEADER_Performance].Area.Size = {0, 24};
 	app.GUI.Controls.Placement[app.Header + ::IDE_HEADER_Performance].Align = ::llc::ALIGN_CENTER_TOP;
+	app.GUI.Controls.Constraints[app.Header + ::IDE_HEADER_Performance].AttachSizeToText.x = true;
 	app.GUI.Controls.Text[app.Header + ::IDE_HEADER_Binary].FontSelected = 0;
 	app.GUI.Controls.Text[app.Header + ::IDE_HEADER_Output].FontSelected = 0;
 	app.GUI.Controls.Text[app.Header + ::IDE_HEADER_Performance].FontSelected = 0;
