@@ -10,6 +10,7 @@
 #include "llc_app_impl.h"
 #include "llc_encoding.h"
 #include "llc_file.h"
+#include "llc_io.h"
 #include "llc_cstring.h"
 #include "llc_framework.h"
 #include "llc_gui_control_list.h"
@@ -20,10 +21,8 @@
 #include "llc_system_key.h"
 #include "llc_model.h"
 #include "llc_qwen35_tokenizer.h"
-#include <atomic>
 #include <filesystem>
 #include <memory>
-#include <thread>
 #if defined(_WIN32)
 #include <psapi.h>
 #endif
@@ -760,6 +759,13 @@ enum QWEN_WORK_STAGE : ::llc::u1_t {
 	QWEN_WORK_STAGE_READY
 };
 
+stct SQwenIDEWorkerStatus {
+	::llc::u1_t Stage = 0;
+	::llc::err_t FailureCode = 0;
+	::llc::u2_t LayerCount = 0, EmbeddingSize = 0, FeedForwardSize = 0, ContextSize = 0, CacheCapacity = 0, TensorCount = 0;
+	::llc::u3_t BytesLoaded = 0, BytesTotal = 0, TokenCount = 0, Position = 0, ModelBytes = 0, StateBytes = 0, WorkspaceBytes = 0;
+};
+
 stct SQwenIDEModel {
 	::llc::SModel<::llc::u0_t, ::llc::f2_t, ::llc::SGGUFModelTensorInfo> Model = {};
 	::llc::SQwen35Config Config = {};
@@ -770,15 +776,16 @@ stct SQwenIDEModel {
 };
 
 stct SQwenIDEWork {
-	std::atomic<::llc::s2_t> Status = {};
-	std::atomic<::llc::u1_t> Stage = {};
-	std::atomic<::llc::u3_t> BytesLoaded = {}, BytesTotal = {};
-	std::atomic<::llc::u3_t> TokenCount = {};
+	::llc::s2_t Status = 0;
+	::llc::u1_t Stage = 0;
+	::llc::u3_t BytesLoaded = 0, BytesTotal = 0, TokenCount = 0;
 	::llc::err_t FailureCode = 0;
 	std::shared_ptr<SQwenIDEModel> Session = {};
 	::llc::string Result = {};
 	bool Loading = false;
 };
+
+using FQwenIDEProgress = ::llc::function<::llc::err_t(const SQwenIDEWork &, const SQwenIDEModel *)>;
 
 stct SIDEConsole : SLocalConsole {
 	::llc::SViewport Viewport = {};
@@ -788,12 +795,14 @@ stct SIDEConsole : SLocalConsole {
 	::llc::string Title = {};
 	::llc::string QwenModelPath = {};
 	::llc::string QwenStatusText = {}, QwenMetricsText = {}, QwenMemoryText = {}, QwenSystemMemoryText = {};
-	std::shared_ptr<SQwenIDEModel> QwenSession = {};
 	std::shared_ptr<SQwenIDEWork> QwenWork = {};
+	::llc::au0_t QwenWorkerOutput = {};
+	SQwenIDEWorkerStatus QwenWorkerStatus = {};
 	bool Active = false;
 	bool RemoteMode = false;
 	bool QwenMode = false;
 	bool QwenFailed = false;
+	bool QwenModelLoaded = false;
 	::llc::err_t QwenFailureCode = 0;
 	::llc::u1_t QwenFailureStage = 0;
 	SIDEConsole() = default;
@@ -813,6 +822,7 @@ stct SApplication {
 	::llc::s2_t RemoteAIClient = -1;
 	::llc::EVENT_AI RemoteAIResponse = ::llc::EVENT_AI_ChatResponse;
 	bool RemoteAIRequestPending = false;
+	bool QwenWorkerMode = false;
 	::llc::astatic<::llc::string, 7> Endpoints = {};
 	::llc::astatic<::llc::string, 7> EndpointLabels = {};
 	::llc::acid EndpointControls = {}, ConnectHosts = {};
@@ -1005,33 +1015,38 @@ sttc ::llc::err_t ideClientAIReceive(SApplication & app) {
 	return ::llc::processUDPClientQueueEvents(eventCache, 0, app.Client.QueueReceived, app, handler);
 }
 
-sttc ::llc::err_t ideQwenSessionRun(SQwenIDEWork & work, ::llc::vcst_t modelPath, ::llc::vcst_t userText) {
+sttc ::llc::err_t ideQwenSessionRun(SQwenIDEWork & work, ::llc::vcst_t modelPath, ::llc::vcst_t userText, const FQwenIDEProgress & progress = {}) {
 	std::shared_ptr<SQwenIDEModel> session = work.Session;
 	if(!session) {
 		session = std::make_shared<SQwenIDEModel>();
 		::llc::vcst_t filename = modelPath;
-		work.Stage.store(QWEN_WORK_STAGE_INDEX, std::memory_order_release);
+		work.Stage = QWEN_WORK_STAGE_INDEX;
+		if(progress) if_fail_fe(progress(work, session.get()));
 		cnst ::llc::s3_t fileBytes = ::llc::fileSize(modelPath);
 		if(fileBytes > 0)
-			work.BytesTotal.store((::llc::u3_t)fileBytes, std::memory_order_relaxed);
-		cnst ::llc::FGGUFModelLoadProgress progress = [&work](::llc::u3_t loadedBytes, ::llc::u3_t totalBytes) -> ::llc::err_t {
-			work.BytesLoaded.store(loadedBytes, std::memory_order_relaxed);
-			work.BytesTotal.store(totalBytes, std::memory_order_relaxed);
-			work.Stage.store(QWEN_WORK_STAGE_WEIGHTS, std::memory_order_release);
+			work.BytesTotal = (::llc::u3_t)fileBytes;
+		cnst ::llc::FGGUFModelLoadProgress loadProgress = [&work, &progress, &session](::llc::u3_t loadedBytes, ::llc::u3_t totalBytes) -> ::llc::err_t {
+			work.BytesLoaded = loadedBytes;
+			work.BytesTotal = totalBytes;
+			work.Stage = QWEN_WORK_STAGE_WEIGHTS;
+			if(progress) return progress(work, session.get());
 			return 0;
 		};
-		if_fail_fe(::llc::loadGGUFModel(filename, session->Model, progress));
-		work.Stage.store(QWEN_WORK_STAGE_CONFIG, std::memory_order_release);
+		if_fail_fe(::llc::loadGGUFModel(filename, session->Model, loadProgress));
+		work.Stage = QWEN_WORK_STAGE_CONFIG;
+		if(progress) if_fail_fe(progress(work, session.get()));
 		if_fail_fe(::llc::loadQwen35ConfigFromModel(session->Model, session->Config));
 		if_true_fe(0 == session->Model.Weights.size());
 		::llc::view<cnst ::llc::u0_t> modelBytes = {session->Model.Weights[0].begin(), session->Model.Weights[0].size()};
-		work.Stage.store(QWEN_WORK_STAGE_TOKENIZER, std::memory_order_release);
+		work.Stage = QWEN_WORK_STAGE_TOKENIZER;
+		if(progress) if_fail_fe(progress(work, session.get()));
 		if_fail_fe(session->Tokenizer.Load(modelBytes));
 		if_fail_fe(session->Tokenizer.FindToken("<|im_end|>", session->EndMessageToken));
 		cnst ::llc::u2_t cacheCandidates[] = {8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1};
 		::llc::u2_t cacheCapacity = 0;
 		::llc::err_t lastStateFailureCode = -8;
-		work.Stage.store(QWEN_WORK_STAGE_STATE, std::memory_order_release);
+		work.Stage = QWEN_WORK_STAGE_STATE;
+		if(progress) if_fail_fe(progress(work, session.get()));
 		cnst ::llc::err_t cacheCandidateIndex = ::llc::view<cnst ::llc::u2_t>{cacheCandidates}.find_if([&](cnst ::llc::u2_t & candidate) {
 			if(candidate > session->Config.ContextSize)
 				return false;
@@ -1048,12 +1063,14 @@ sttc ::llc::err_t ideQwenSessionRun(SQwenIDEWork & work, ::llc::vcst_t modelPath
 		});
 		if(cacheCandidateIndex < 0)
 			return lastStateFailureCode;
-		work.Stage.store(QWEN_WORK_STAGE_WORKSPACE, std::memory_order_release);
+		work.Stage = QWEN_WORK_STAGE_WORKSPACE;
+		if(progress) if_fail_fe(progress(work, session.get()));
 		if_fail_fe(::llc::qwen35InitializeWorkspaceFromModel(session->Model, session->Config, session->State, session->Workspace));
 	}
 	if(work.Loading) {
 		work.Session = session;
-		work.Stage.store(QWEN_WORK_STAGE_READY, std::memory_order_release);
+		work.Stage = QWEN_WORK_STAGE_READY;
+		if(progress) if_fail_fe(progress(work, session.get()));
 		return work.Result.append("Qwen model loaded. Type a message to chat, or /model PATH to switch.");
 	}
 	::llc::string promptText = {};
@@ -1061,42 +1078,307 @@ sttc ::llc::err_t ideQwenSessionRun(SQwenIDEWork & work, ::llc::vcst_t modelPath
 		if_fail_fe(::llc::append_strings(promptText, "<|im_end|>\n"));
 	if_fail_fe(::llc::append_strings(promptText, "<|im_start|>user\n", userText, "<|im_end|>\n<|im_start|>assistant\n"));
 	::llc::au3_t promptTokens = {}, generatedTokens = {};
-	work.Stage.store(QWEN_WORK_STAGE_TOKENIZE, std::memory_order_release);
+	work.Stage = QWEN_WORK_STAGE_TOKENIZE;
+	if(progress) if_fail_fe(progress(work, session.get()));
 	if_fail_fe(session->Tokenizer.Encode(promptText, promptTokens));
 	work.TokenCount = promptTokens.size();
 	cnst ::llc::view<cnst ::llc::u3_t> prompt = {promptTokens.begin(), promptTokens.size()};
-	work.Stage.store(QWEN_WORK_STAGE_GENERATE, std::memory_order_release);
+	work.Stage = QWEN_WORK_STAGE_GENERATE;
+	if(progress) if_fail_fe(progress(work, session.get()));
 	if_fail_fe(::llc::qwen35GenerateTokensFromModel(session->Model, session->Config, session->State, session->Workspace, prompt, 256, generatedTokens, session->EndMessageToken));
 	::llc::u2_t responseCount = generatedTokens.size();
 	if(responseCount && generatedTokens[responseCount - 1] == session->EndMessageToken)
 		--responseCount;
 	cnst ::llc::view<cnst ::llc::u3_t> responseTokens = {generatedTokens.begin(), responseCount};
 	::llc::string response = {};
-	work.Stage.store(QWEN_WORK_STAGE_DECODE, std::memory_order_release);
+	work.Stage = QWEN_WORK_STAGE_DECODE;
+	if(progress) if_fail_fe(progress(work, session.get()));
 	if_fail_fe(session->Tokenizer.Decode(responseTokens, response));
 	if_fail_fe(::llc::append_strings(work.Result, "Qwen: ", response));
 	work.Session = session;
 	work.TokenCount = responseCount;
-	work.Stage.store(QWEN_WORK_STAGE_READY, std::memory_order_release);
+	work.Stage = QWEN_WORK_STAGE_READY;
+	if(progress) if_fail_fe(progress(work, session.get()));
 	return 0;
 }
 
-sttc ::llc::err_t ideQwenWorkStart(SIDEConsole & console, ::llc::vcst_t modelPath, ::llc::vcst_t userText, bool loading) {
-	if(console.QwenWork && console.QwenWork->Status.load(std::memory_order_acquire) == 0)
+sttc ::llc::err_t ideQwenEventFrame(::llc::au0_t & output, ::llc::EVENT_AI type, ::llc::vcu0_t data) {
+	::llc::SEventSystem event = {};
+	if_fail_fe(::ideSystemEventBuild(event, ::llc::SYSTEM_EVENT_AI, type, data));
+	::llc::au0_t serialized = {};
+	if_fail_fe(event.Save(serialized));
+	if_true_fe(serialized.size() > 65535);
+	if_fail_fe(::llc::savePOD(output, (::llc::u2_t)serialized.size()));
+	rtrn output.append(serialized);
+}
+
+sttc ::llc::err_t ideQwenWorkerStatusBuild(const SQwenIDEWork & work, const SQwenIDEModel * model, SQwenIDEWorkerStatus & status) {
+	status = {};
+	status.Stage = work.Stage;
+	status.FailureCode = work.FailureCode;
+	status.BytesLoaded = work.BytesLoaded;
+	status.BytesTotal = work.BytesTotal;
+	status.TokenCount = work.TokenCount;
+	if(model) {
+		status.LayerCount = model->Config.LayerCount;
+		status.EmbeddingSize = model->Config.EmbeddingSize;
+		status.FeedForwardSize = model->Config.FeedForwardSize;
+		status.ContextSize = model->Config.ContextSize;
+		status.CacheCapacity = model->State.CacheCapacity;
+		status.TensorCount = model->Model.Tensors.size();
+		status.Position = model->State.Position;
+		if_fail_fe(model->Model.Weights.for_each([&status](const ::llc::apod<::llc::u0_t> & chunk) -> ::llc::err_t { status.ModelBytes += chunk.size(); return 0; }));
+		::llc::u3_t stateElements = 0;
+		if_fail_fe(model->State.Storage.enumerate([&stateElements](::llc::u2_t, const ::llc::apod<::llc::f2_t> & chunk) -> ::llc::err_t { stateElements += chunk.size(); return 0; }));
+		status.StateBytes = stateElements * sizeof(::llc::f2_t);
+		status.WorkspaceBytes = (::llc::u3_t)model->Workspace.Storage.size() * sizeof(::llc::f2_t);
+	}
+	rtrn 0;
+}
+
+sttc ::llc::err_t ideQwenWorkerEventWrite(::llc::EVENT_AI type, ::llc::vcu0_t data) {
+	::llc::au0_t frame = {};
+	if_fail_fe(::ideQwenEventFrame(frame, type, data));
+	rtrn ::llc::standardOutputWrite(frame);
+}
+
+sttc ::llc::err_t ideQwenWorkerStatusWrite(const SQwenIDEWork & work, const SQwenIDEModel * model) {
+	SQwenIDEWorkerStatus status = {};
+	if_fail_fe(::ideQwenWorkerStatusBuild(work, model, status));
+	rtrn ::ideQwenWorkerEventWrite(::llc::EVENT_AI_WorkStatus, {reinterpret_cast<const ::llc::u0_t*>(&status), (::llc::u2_t)sizeof(status)});
+}
+
+sttc ::llc::err_t ideQwenWorkerReadExact(::llc::vu0_t output, bool allowEnd, bool & endOfInput) {
+	endOfInput = false;
+	for(::llc::u2_t offset = 0; offset < output.size(); ) {
+		::llc::u2_t bytesRead = 0;
+		if_fail_fe(::llc::standardInputRead({output.begin() + offset, (::llc::u2_t)(output.size() - offset)}, bytesRead));
+		if(0 == bytesRead) {
+			if(allowEnd && 0 == offset) { endOfInput = true; return 0; }
+			return -1;
+		}
+		offset += bytesRead;
+	}
+	rtrn 0;
+}
+
+sttc ::llc::err_t ideQwenWorkerEventRead(::llc::SEventSystem & output) {
+	bool endOfInput = false;
+	::llc::u2_t frameSize = 0;
+	if_fail_fe(::ideQwenWorkerReadExact({reinterpret_cast<::llc::u0_t*>(&frameSize), (::llc::u2_t)sizeof(frameSize)}, true, endOfInput));
+	if(endOfInput)
+		return 1;
+	if_true_fe(0 == frameSize || frameSize > 8192);
+	::llc::au0_t serialized = {};
+	if_fail_fe(serialized.resize(frameSize));
+	if_fail_fe(::ideQwenWorkerReadExact(serialized, false, endOfInput));
+	::llc::vcu0_t input = serialized;
+	if_fail_fe(output.Load(input));
+	if_true_fe(input.size());
+	rtrn 0;
+}
+
+sttc ::llc::err_t ideQwenWorkerRun() {
+	if_fail_fe(::llc::standardStreamsBinary());
+	std::shared_ptr<SQwenIDEModel> session = {};
+	const FQwenIDEProgress progress = [](const SQwenIDEWork & work, const SQwenIDEModel * model) -> ::llc::err_t { return ::ideQwenWorkerStatusWrite(work, model); };
+	while(true) {
+		::llc::SEventSystem parentEvent = {};
+		cnst ::llc::err_t readResult = ::ideQwenWorkerEventRead(parentEvent);
+		if(1 == readResult)
+			return 0;
+		if_fail_fe(readResult);
+		if(parentEvent.Type != ::llc::SYSTEM_EVENT_AI)
+			continue;
+		::llc::SEventAI request = {};
+		if_fail_fe(parentEvent.ExtractChild(request));
+		if(request.Type != ::llc::EVENT_AI_ModelLoad && request.Type != ::llc::EVENT_AI_ChatRequest)
+			continue;
+		::llc::vcst_t prompt = request.Data.as<const ::llc::sc_t>();
+		if(request.Type == ::llc::EVENT_AI_ChatRequest && prompt == "/clear") {
+			if(!session) {
+				if_fail_fe(::ideQwenWorkerEventWrite(::llc::EVENT_AI_Error, ::llc::vcst_t{"Load a model before clearing the conversation."}.as<::llc::u0_c>()));
+				continue;
+			}
+			if_fail_fe(session->State.Storage.enumerate([](::llc::u2_t, ::llc::apod<::llc::f2_t> & chunk) -> ::llc::err_t { return chunk.enumerate([](::llc::u2_t, ::llc::f2_t & value) -> ::llc::err_t { value = 0; return 0; }); }));
+			session->State.Position = 0;
+			SQwenIDEWork statusWork = {};
+			statusWork.Stage = QWEN_WORK_STAGE_READY;
+			if_fail_fe(::ideQwenWorkerStatusWrite(statusWork, session.get()));
+			if_fail_fe(::ideQwenWorkerEventWrite(::llc::EVENT_AI_ChatResponse, ::llc::vcst_t{"Conversation cleared."}.as<::llc::u0_c>()));
+			continue;
+		}
+		SQwenIDEWork work = {};
+		work.Loading = request.Type == ::llc::EVENT_AI_ModelLoad;
+		work.Session = work.Loading ? std::shared_ptr<SQwenIDEModel>{} : session;
+		work.Stage = work.Loading || !session ? QWEN_WORK_STAGE_INDEX : QWEN_WORK_STAGE_TOKENIZE;
+		::llc::vcst_t modelPath = work.Loading ? prompt : !session ? ::llc::vcst_t{IDE_QWEN_DEFAULT_MODEL_PATH} : ::llc::vcst_t{};
+		::llc::err_t result = -1;
+		try {
+			result = ::ideQwenSessionRun(work, modelPath, work.Loading ? ::llc::vcst_t{} : prompt, progress);
+		}
+		catch(...) {
+			result = -1;
+		}
+		work.FailureCode = result;
+		if(::llc::failed(result)) {
+			if(0 == work.Result.size()) {
+				if_fail_fe(work.Result.append("Qwen model load or generation failed."));
+			}
+			else {
+				if_fail_fe(work.Result.append(" failed."));
+			}
+			if_fail_fe(::ideQwenWorkerStatusWrite(work, session.get()));
+			if_fail_fe(::ideQwenWorkerEventWrite(::llc::EVENT_AI_Error, work.Result.as<::llc::u0_c>()));
+			continue;
+		}
+		session = work.Session;
+		const ::llc::EVENT_AI responseType = work.Loading ? ::llc::EVENT_AI_ModelStatus : ::llc::EVENT_AI_ChatResponse;
+		if_fail_fe(::ideQwenWorkerEventWrite(responseType, work.Result.as<::llc::u0_c>()));
+	}
+}
+
+sttc ::llc::err_t ideQwenBrokerStart(SApplication & app, SIDEConsole & console, ::llc::EVENT_AI type, ::llc::vcu0_t data) {
+	::llc::string executable = {}, commandLine = {};
+	if_fail_fe(::llc::pathAbsolute(app.Framework.RuntimeValues.EntryPointArgs.ProgramName, executable));
+	if_fail_fe(::llc::append_strings(commandLine, "\"", executable, "\" --qwen-worker"));
+	::llc::asc_t environment = {};
+	if_fail_fe(::llc::environmentBlock(environment));
+	::llc::au0_t frame = {};
+	if_fail_fe(::ideQwenEventFrame(frame, type, data));
+	::llc::au0_t request;
+	if_fail_fe(request.append(environment.as<::llc::u0_c>()));
+	if_fail_fe(request.append(frame));
+	if_fail_fe(console.PendingConsole = ::llc::processBrokerCreate(console.ProcessBroker, request, executable, commandLine));
+	::llc::err_t result;
+	if_fail_ef(result = ::llc::processBrokerRun(console.ProcessBroker, console.PendingConsole), "Qwen worker process: %i.", console.PendingConsole);
+	if(::llc::failed(result)) {
+		if_fail_fe(::llc::processBrokerClose(console.ProcessBroker, console.PendingConsole));
+		console.PendingConsole = -1;
+		rtrn result;
+	}
+	rtrn 0;
+}
+
+sttc ::llc::err_t ideQwenBrokerSend(SApplication & app, SIDEConsole & console, ::llc::EVENT_AI type, ::llc::vcu0_t data) {
+	if(console.PendingConsole < 0)
+		return ::ideQwenBrokerStart(app, console, type, data);
+	::llc::au0_t frame = {};
+	if_fail_fe(::ideQwenEventFrame(frame, type, data));
+	rtrn ::llc::processBrokerWrite(console.ProcessBroker, console.PendingConsole, frame);
+}
+
+sttc ::llc::err_t ideQwenWorkerOutputHandle(SIDEConsole & console, cnst ::llc::SEventSystem & event) {
+	if(event.Type != ::llc::SYSTEM_EVENT_AI)
+		return 0;
+	::llc::SEventAI aiEvent = {};
+	if_fail_fe(event.ExtractChild(aiEvent));
+	if(aiEvent.Type == ::llc::EVENT_AI_WorkStatus) {
+		::llc::vcu0_t input = aiEvent.Data;
+		if_fail_fe(::llc::loadPOD(input, console.QwenWorkerStatus));
+		if_true_fe(input.size());
+		if(console.QwenWorkerStatus.LayerCount && console.QwenWorkerStatus.Stage == QWEN_WORK_STAGE_READY)
+			console.QwenModelLoaded = true;
+		if(console.QwenWork) {
+			console.QwenWork->Stage = console.QwenWorkerStatus.Stage;
+			console.QwenWork->BytesLoaded = console.QwenWorkerStatus.BytesLoaded;
+			console.QwenWork->BytesTotal = console.QwenWorkerStatus.BytesTotal;
+			console.QwenWork->TokenCount = console.QwenWorkerStatus.TokenCount;
+			console.QwenWork->FailureCode = console.QwenWorkerStatus.FailureCode;
+		}
+		return 0;
+	}
+	if(aiEvent.Type != ::llc::EVENT_AI_ModelStatus && aiEvent.Type != ::llc::EVENT_AI_ChatResponse && aiEvent.Type != ::llc::EVENT_AI_Error)
+		return 0;
+	if(!console.QwenWork)
+		return ::consoleOutputAppend(console, aiEvent.Data);
+	console.QwenWork->Result.clear();
+	if_fail_fe(console.QwenWork->Result.append(aiEvent.Data.as<const ::llc::sc_t>()));
+	if(aiEvent.Type == ::llc::EVENT_AI_Error) {
+		console.QwenWork->Status = -1;
+		console.QwenFailed = true;
+		console.QwenFailureCode = console.QwenWork->FailureCode ? console.QwenWork->FailureCode : -1;
+		console.QwenWork->FailureCode = console.QwenFailureCode;
+		console.QwenFailureStage = console.QwenWork->Stage;
+	}
+	else {
+		console.QwenWork->Status = 1;
+		console.QwenFailed = false;
+		console.QwenModelLoaded = true;
+	}
+	rtrn 0;
+}
+
+sttc ::llc::err_t ideQwenWorkerOutputAppend(SIDEConsole & console, ::llc::vcu0_t bytes) {
+	if_fail_fe(console.QwenWorkerOutput.append(bytes));
+	::llc::u2_t consumed = 0;
+	while(console.QwenWorkerOutput.size() - consumed >= sizeof(::llc::u2_t)) {
+		::llc::vcu0_t remaining = {console.QwenWorkerOutput.begin() + consumed, (::llc::u2_t)(console.QwenWorkerOutput.size() - consumed)};
+		::llc::u2_t frameSize = 0;
+		if_fail_fe(::llc::loadPOD(remaining, frameSize));
+		if(0 == frameSize || remaining.size() < frameSize)
+			break;
+		::llc::vcu0_t frame = {remaining.begin(), frameSize};
+		::llc::SEventSystem event = {};
+		if_fail_fe(event.Load(frame));
+		if_true_fe(frame.size());
+		if_fail_fe(::ideQwenWorkerOutputHandle(console, event));
+		consumed += (::llc::u2_t)(sizeof(::llc::u2_t) + frameSize);
+	}
+	if(consumed)
+		console.QwenWorkerOutput = ::llc::view<cnst ::llc::u0_t>{console.QwenWorkerOutput.begin() + consumed, (::llc::u2_t)(console.QwenWorkerOutput.size() - consumed)};
+	rtrn 0;
+}
+
+sttc ::llc::err_t ideQwenBrokerUpdate(SIDEConsole & console) {
+	if(console.PendingConsole < 0)
+		return 0;
+	::llc::TProcessEventQueue events = {};
+	if_fail_fe(::llc::processBrokerCollect(console.ProcessBroker, events));
+	rtrn events.for_each([&console](cnst auto & event) -> ::llc::err_t {
+		::llc::vcu0_t data = event->Data;
+		::llc::err_t handle = -1;
+		if_fail_fe(::llc::loadPOD(data, handle));
+		if(handle != console.PendingConsole)
+			return 0;
+		if(event->Type == ::llc::PROCESS_EVENT_Output)
+			return ::ideQwenWorkerOutputAppend(console, data);
+		if(event->Type == ::llc::PROCESS_EVENT_Error) {
+			::llc::string diagnostic = "Qwen worker stderr: ";
+			if_fail_fe(diagnostic.append(data.as<const ::llc::sc_t>()));
+			return ::consoleWrite(console, diagnostic);
+		}
+		if(event->Type == ::llc::PROCESS_EVENT_Complete) {
+			::llc::err_t workerResult = 0;
+			if_fail_fe(::llc::loadPOD(data, workerResult));
+			::llc::u2_t processId = 0, exitCode = 0;
+			if_fail_fe(::llc::processBrokerInfo(console.ProcessBroker, handle, processId, exitCode));
+			if_fail_fe(::llc::processBrokerClose(console.ProcessBroker, handle));
+			console.PendingConsole = -1;
+			console.QwenModelLoaded = false;
+			if(console.QwenWork && console.QwenWork->Status == 0) {
+				console.QwenWork->FailureCode = ::llc::failed(workerResult) ? workerResult : (::llc::err_t)exitCode;
+				console.QwenWork->Result = "Qwen worker process exited before completing the request.";
+				console.QwenWork->Status = -1;
+				console.QwenFailed = true;
+				console.QwenFailureCode = console.QwenWork->FailureCode;
+				console.QwenFailureStage = console.QwenWork->Stage;
+			}
+		}
+		return 0;
+	});
+}
+
+sttc ::llc::err_t ideQwenWorkStart(SApplication & app, SIDEConsole & console, ::llc::vcst_t modelPath, ::llc::vcst_t userText, bool loading) {
+	if(console.QwenWork && console.QwenWork->Status == 0)
 		return ::consoleWrite(console, "Qwen is still working on the previous request.");
 	std::shared_ptr<SQwenIDEWork> work = {};
-	try {
-		work = std::make_shared<SQwenIDEWork>();
-	}
-	catch(...) {
-		return -1;
-	}
-	work->Session = loading ? std::shared_ptr<SQwenIDEModel>{} : console.QwenSession;
+	try { work = std::make_shared<SQwenIDEWork>(); }
+	catch(...) { return -1; }
 	work->Loading = loading;
-	work->Stage.store(loading ? QWEN_WORK_STAGE_INDEX : QWEN_WORK_STAGE_TOKENIZE, std::memory_order_relaxed);
-	work->BytesLoaded.store(0, std::memory_order_relaxed);
+	work->Stage = loading ? QWEN_WORK_STAGE_INDEX : QWEN_WORK_STAGE_TOKENIZE;
 	cnst ::llc::s3_t modelSize = loading ? ::llc::fileSize(modelPath) : 0;
-	work->BytesTotal.store(modelSize > 0 ? (::llc::u3_t)modelSize : 0, std::memory_order_relaxed);
+	work->BytesTotal = modelSize > 0 ? (::llc::u3_t)modelSize : 0;
 	console.QwenFailed = false;
 	console.QwenWork = work;
 	if(loading) {
@@ -1109,46 +1391,31 @@ sttc ::llc::err_t ideQwenWorkStart(SIDEConsole & console, ::llc::vcst_t modelPat
 		if_fail_fe(::consoleWrite(console, prompt));
 		if_fail_fe(::consoleWrite(console, "Generating..."));
 	}
-	::llc::string modelPathCopy = modelPath, userTextCopy = userText;
-	try {
-		std::thread([work, modelPathCopy, userTextCopy] {
-			::llc::err_t result = -1;
-			try {
-				result = ::ideQwenSessionRun(*work, modelPathCopy, userTextCopy);
-			}
-			catch(...) {
-				result = -1;
-			}
-			work->FailureCode = result;
-			if(::llc::failed(result)) {
-				if(0 == work->Result.size())
-					(void)work->Result.append("Qwen model load or generation failed.");
-				else
-					(void)work->Result.append(" failed.");
-				work->Status.store(-1, std::memory_order_release);
-			}
-			else
-				work->Status.store(1, std::memory_order_release);
-		}).detach();
-	}
-	catch(...) {
-		console.QwenWork = {};
-		return ::consoleWrite(console, "Could not start Qwen worker.");
+	const ::llc::EVENT_AI type = loading ? ::llc::EVENT_AI_ModelLoad : ::llc::EVENT_AI_ChatRequest;
+	const ::llc::vcu0_t data = loading ? modelPath.as<::llc::u0_c>() : userText.as<::llc::u0_c>();
+	const ::llc::err_t sendResult = ::ideQwenBrokerSend(app, console, type, data);
+	if(::llc::failed(sendResult)) {
+		work->FailureCode = sendResult;
+		work->Status = -1;
+		console.QwenFailed = true;
+		console.QwenFailureCode = sendResult;
+		console.QwenFailureStage = work->Stage;
+		if_fail_fe(::llc::append_strings(work->Result, "Could not start or send to the Qwen worker (error ", ::llc::str(sendResult), ")."));
+		return ::consoleWrite(console, work->Result);
 	}
 	return 0;
 }
 
 sttc ::llc::err_t ideQwenWorkUpdate(SApplication & app, SIDEConsole & console) {
+	if_fail_fe(::ideQwenBrokerUpdate(console));
 	if(!console.QwenWork)
 		return 0;
-	cnst ::llc::s2_t status = console.QwenWork->Status.load(std::memory_order_acquire);
+	cnst ::llc::s2_t status = console.QwenWork->Status;
 	if(0 == status)
 		return 0;
 	console.QwenFailed = status < 0;
 	console.QwenFailureCode = console.QwenWork->FailureCode;
-	console.QwenFailureStage = console.QwenWork->Stage.load(std::memory_order_acquire);
-	if(status > 0)
-		console.QwenSession = console.QwenWork->Session;
+	console.QwenFailureStage = console.QwenWork->Stage;
 	std::shared_ptr<SQwenIDEWork> work = console.QwenWork;
 	if(work->Result.size())
 		if_fail_fe(::consoleWrite(console, work->Result));
@@ -1157,7 +1424,7 @@ sttc ::llc::err_t ideQwenWorkUpdate(SApplication & app, SIDEConsole & console) {
 			::llc::string response = work->Result;
 			::llc::EVENT_AI responseType = status < 0 ? ::llc::EVENT_AI_Error : app.RemoteAIResponse;
 			if(status < 0)
-				if_fail_fe(::llc::append_strings(response, " (error ", ::llc::str(work->FailureCode), ", stage ", ::llc::str(work->Stage.load(std::memory_order_acquire)), ")"));
+				if_fail_fe(::llc::append_strings(response, " (error ", ::llc::str(work->FailureCode), ", stage ", ::llc::str(work->Stage), ")"));
 			cnst ::llc::u2_t iClient = (::llc::u2_t)app.RemoteAIClient;
 			if(iClient < app.Server.SocketServer.Clients.size() && app.Server.SocketServer.Clients[iClient] && app.Server.SocketServer.Clients[iClient]->State == ::llc::CONNECTION_STATE_IDLE)
 				if_fail_fe(::ideAIEventSend(app.Server.SocketServer, iClient, responseType, response.as<::llc::u0_c>()));
@@ -1197,7 +1464,7 @@ sttc ::llc::err_t ideQwenStatusUpdate(SApplication & app) {
 		memory.clear();
 		systemMemoryText.clear();
 		::llc::vcst_t stageName = "idle";
-		::llc::u1_t stage = console.QwenFailed ? console.QwenFailureStage : console.QwenWork ? console.QwenWork->Stage.load(std::memory_order_acquire) : console.QwenSession ? QWEN_WORK_STAGE_READY : 0;
+		::llc::u1_t stage = console.QwenFailed ? console.QwenFailureStage : console.QwenWork ? console.QwenWork->Stage : console.QwenModelLoaded ? QWEN_WORK_STAGE_READY : 0;
 		switch(stage) {
 		case QWEN_WORK_STAGE_INDEX: stageName = "reading GGUF index"; break;
 		case QWEN_WORK_STAGE_WEIGHTS: stageName = "loading packed weights"; break;
@@ -1215,32 +1482,26 @@ sttc ::llc::err_t ideQwenStatusUpdate(SApplication & app) {
 			if_fail_fe(::llc::append_strings(status, "QWEN: FAILED at ", stageName, " (", ::llc::str(console.QwenFailureCode), ")"));
 		}
 		else if(console.QwenWork && stage == QWEN_WORK_STAGE_WEIGHTS) {
-			cnst ::llc::u3_t loaded = console.QwenWork->BytesLoaded.load(std::memory_order_relaxed);
-			cnst ::llc::u3_t total = console.QwenWork->BytesTotal.load(std::memory_order_relaxed);
+			cnst ::llc::u3_t loaded = console.QwenWork->BytesLoaded;
+			cnst ::llc::u3_t total = console.QwenWork->BytesTotal;
 			if_fail_fe(::llc::append_strings(status, "QWEN: ", stageName, " ", ::llc::str(loaded / (1024 * 1024)), " / ", ::llc::str(total / (1024 * 1024)), " MiB"));
 		}
 		else if(console.QwenWork && stage == QWEN_WORK_STAGE_GENERATE) {
-			if_fail_fe(::llc::append_strings(status, "QWEN: ", stageName, " | prompt ", ::llc::str(console.QwenWork->TokenCount.load(std::memory_order_relaxed)), " tokens"));
+			if_fail_fe(::llc::append_strings(status, "QWEN: ", stageName, " | prompt ", ::llc::str(console.QwenWork->TokenCount), " tokens"));
 		}
 		else {
 			if_fail_fe(::llc::append_strings(status, "QWEN: ", stageName));
 		}
-		if(console.QwenSession) {
-			const ::llc::SQwen35Config & config = console.QwenSession->Config;
-			::llc::u3_t modelBytes = 0;
-			if_fail_fe(console.QwenSession->Model.Weights.for_each([&](const ::llc::apod<::llc::u0_t> & chunk) -> ::llc::err_t { modelBytes += chunk.size(); return 0; }));
-			if_fail_fe(::llc::append_strings(metrics, "MODEL: ", ::llc::str(config.LayerCount), "L ", ::llc::str(config.EmbeddingSize), "D FFN ", ::llc::str(config.FeedForwardSize), " ctx ", ::llc::str(console.QwenSession->State.CacheCapacity), "/", ::llc::str(config.ContextSize), " ", ::llc::str(console.QwenSession->Model.Tensors.size()), " tensors"));
-			if(!console.QwenWork || console.QwenWork->Loading)
-				if_fail_fe(::llc::append_strings(metrics, " | pos ", ::llc::str(console.QwenSession->State.Position)));
-			::llc::u3_t stateElements = 0;
-			if_fail_fe(console.QwenSession->State.Storage.enumerate([&](::llc::u2_t, ::llc::apod<::llc::f2_t> & chunk) -> ::llc::err_t { stateElements += chunk.size(); return 0; }));
-			if_fail_fe(::llc::append_strings(memory, "ALLOC: weights ", ::llc::str(modelBytes / (1024 * 1024)), " MiB | state ", ::llc::str(stateElements * sizeof(::llc::f2_t) / (1024 * 1024)), " MiB | workspace ", ::llc::str((::llc::u3_t)console.QwenSession->Workspace.Storage.size() * sizeof(::llc::f2_t) / (1024 * 1024)), " MiB"));
+		if(console.QwenModelLoaded && console.QwenWorkerStatus.LayerCount) {
+			const SQwenIDEWorkerStatus & model = console.QwenWorkerStatus;
+			if_fail_fe(::llc::append_strings(metrics, "MODEL: ", ::llc::str(model.LayerCount), "L ", ::llc::str(model.EmbeddingSize), "D FFN ", ::llc::str(model.FeedForwardSize), " ctx ", ::llc::str(model.CacheCapacity), "/", ::llc::str(model.ContextSize), " ", ::llc::str(model.TensorCount), " tensors | pos ", ::llc::str(model.Position)));
+			if_fail_fe(::llc::append_strings(memory, "ALLOC: weights ", ::llc::str(model.ModelBytes / (1024 * 1024)), " MiB | state ", ::llc::str(model.StateBytes / (1024 * 1024)), " MiB | workspace ", ::llc::str(model.WorkspaceBytes / (1024 * 1024)), " MiB"));
 		}
 		else {
 			if_fail_fe(::llc::append_strings(metrics, "MODEL: not loaded"));
 			if_fail_fe(::llc::append_strings(memory, "ALLOC: waiting for model"));
 		}
-		if_fail_fe(::llc::append_strings(systemMemoryText, "SYSTEM: private ", ::llc::str(privateBytes / (1024 * 1024)), " MiB | resident ", ::llc::str(residentBytes / (1024 * 1024)), " MiB | available ", ::llc::str(availableBytes / (1024 * 1024)), " MiB"));
+		if_fail_fe(::llc::append_strings(systemMemoryText, "IDE: private ", ::llc::str(privateBytes / (1024 * 1024)), " MiB | resident ", ::llc::str(residentBytes / (1024 * 1024)), " MiB | available ", ::llc::str(availableBytes / (1024 * 1024)), " MiB"));
 		if_fail_fe(::llc::controlTextSet(*app.Framework.GUI, console.QwenStatus, status));
 		if_fail_fe(::llc::controlTextSet(*app.Framework.GUI, console.QwenMetrics, metrics));
 		if_fail_fe(::llc::controlTextSet(*app.Framework.GUI, console.QwenMemory, memory));
@@ -1250,7 +1511,7 @@ sttc ::llc::err_t ideQwenStatusUpdate(SApplication & app) {
 
 sttc ::llc::err_t ideQwenChatInput(SApplication & app, SIDEConsole & console, ::llc::vcst_t command) {
 	cnst bool remote = app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_DISCONNECTED;
-	if(!remote && console.QwenWork && console.QwenWork->Status.load(std::memory_order_acquire) == 0)
+	if(!remote && console.QwenWork && console.QwenWork->Status == 0)
 		return ::consoleWrite(console, "Qwen is still working on the previous request.");
 	::llc::vcst_t commandPrefix = {};
 	if(command.size() > 7 && 0 <= command.slice(commandPrefix, 0, 7) && commandPrefix == "/model ") {
@@ -1261,7 +1522,7 @@ sttc ::llc::err_t ideQwenChatInput(SApplication & app, SIDEConsole & console, ::
 			return ::ideClientAIEventSend(app, console, ::llc::EVENT_AI_ModelLoad, path.as<::llc::u0_c>());
 		console.QwenModelPath.clear();
 		if_fail_fe(console.QwenModelPath.append(path.begin(), path.size()));
-		return ::ideQwenWorkStart(console, console.QwenModelPath, {}, true);
+		return ::ideQwenWorkStart(app, console, console.QwenModelPath, {}, true);
 	}
 	if(command == "/clear") {
 		if(remote) {
@@ -1269,26 +1530,25 @@ sttc ::llc::err_t ideQwenChatInput(SApplication & app, SIDEConsole & console, ::
 			if_fail_fe(console.ConsoleLines.clear());
 			return ::consoleWrite(console, "Clearing remote conversation...");
 		}
-		if(console.QwenSession) {
-			if_fail_fe(console.QwenSession->State.Storage.enumerate([](::llc::u2_t, ::llc::apod<::llc::f2_t> & chunk) -> ::llc::err_t { return chunk.enumerate([](::llc::u2_t, ::llc::f2_t & value) -> ::llc::err_t { value = 0; return 0; }); }));
-			console.QwenSession->State.Position = 0;
-		}
+		if(console.QwenModelLoaded)
+			return ::ideQwenWorkStart(app, console, {}, command, false);
 		if_fail_fe(console.ConsoleLines.clear());
 		return ::consoleWrite(console, "Conversation cleared.");
 	}
 	if(remote)
 		return ::ideClientAIEventSend(app, console, ::llc::EVENT_AI_ChatRequest, command.as<::llc::u0_c>());
-	if(!console.QwenSession)
+	if(!console.QwenModelLoaded)
 		return ::consoleWrite(console, "Load a local GGUF first with /model PATH_TO_GGUF.");
-	return ::ideQwenWorkStart(console, {}, command, false);
+	return ::ideQwenWorkStart(app, console, {}, command, false);
 }
 
 sttc ::llc::err_t ideConsoleCreate(SApplication & app, bool remoteMode, bool qwenMode = false) {
 	::llc::SGUI & gui = *app.Framework.GUI;
 	if(remoteMode || qwenMode) {
-		cnst ::llc::err_t existing = app.Consoles.find([remoteMode, qwenMode](cnst ::llc::pobj<SIDEConsole> & console) { rtrn console->Active && console->RemoteMode == remoteMode && console->QwenMode == qwenMode; });
-		if(existing >= 0 && app.Consoles[existing]->Active) {
+		cnst ::llc::err_t existing = app.Consoles.find([remoteMode, qwenMode](cnst ::llc::pobj<SIDEConsole> & console) { rtrn console->RemoteMode == remoteMode && console->QwenMode == qwenMode && (console->Active || (qwenMode && console->PendingConsole >= 0)); });
+		if(existing >= 0) {
 			SIDEConsole & console = *app.Consoles[existing];
+			console.Active = true;
 			gui.Controls.SetHidden(console.Viewport.IdControl, false);
 			if_fail_fe(::llc::controlToFront(gui, console.Viewport.IdControl));
 			if_fail_fe(console.Input.Edit(gui, true));
@@ -1400,13 +1660,13 @@ sttc ::llc::err_t ideRemoteAIEventHandle(SApplication & app, ::llc::u2_t iClient
 		cnst ::llc::err_t consoleIndex = app.Consoles.find([](cnst ::llc::pobj<SIDEConsole> & console) { rtrn console->QwenMode; });
 		if(consoleIndex >= 0) {
 			cnst SIDEConsole & console = *app.Consoles[consoleIndex];
-			status = console.QwenSession ? ::llc::vcst_t{"loaded"} : console.QwenWork ? ::llc::vcst_t{"working"} : ::llc::vcst_t{"not loaded"};
+			status = console.QwenModelLoaded ? ::llc::vcst_t{"loaded"} : console.QwenWork ? ::llc::vcst_t{"working"} : ::llc::vcst_t{"not loaded"};
 		}
 		return ::ideAIEventSend(app.Server.SocketServer, iClient, ::llc::EVENT_AI_ModelStatus, status.as<::llc::u0_c>());
 	}
 	if(event.Type != ::llc::EVENT_AI_ModelLoad && event.Type != ::llc::EVENT_AI_ChatRequest)
 		return 0;
-	if(app.RemoteAIWork && app.RemoteAIWork->Status.load(std::memory_order_acquire) == 0)
+	if(app.RemoteAIWork && app.RemoteAIWork->Status == 0)
 		return ::ideAIEventSend(app.Server.SocketServer, iClient, ::llc::EVENT_AI_Error, ::llc::vcst_t{"Qwen host is busy with another request."}.as<::llc::u0_c>());
 	::llc::err_t consoleIndex = app.Consoles.find([](cnst ::llc::pobj<SIDEConsole> & console) { rtrn console->QwenMode; });
 	if(consoleIndex < 0) {
@@ -1416,34 +1676,37 @@ sttc ::llc::err_t ideRemoteAIEventHandle(SApplication & app, ::llc::u2_t iClient
 	if(consoleIndex < 0)
 		return ::ideAIEventSend(app.Server.SocketServer, iClient, ::llc::EVENT_AI_Error, ::llc::vcst_t{"Could not create the host Qwen session."}.as<::llc::u0_c>());
 	SIDEConsole & console = *app.Consoles[consoleIndex];
-	if(console.QwenWork && console.QwenWork->Status.load(std::memory_order_acquire) == 0)
+	if(console.QwenWork && console.QwenWork->Status == 0)
 		return ::ideAIEventSend(app.Server.SocketServer, iClient, ::llc::EVENT_AI_Error, ::llc::vcst_t{"Qwen host is busy."}.as<::llc::u0_c>());
 	if(event.Type == ::llc::EVENT_AI_ChatRequest && event.Data.as<const ::llc::sc_t>() == "/clear") {
-		if(console.QwenSession) {
-			if_fail_fe(console.QwenSession->State.Storage.enumerate([](::llc::u2_t, ::llc::apod<::llc::f2_t> & chunk) -> ::llc::err_t { return chunk.enumerate([](::llc::u2_t, ::llc::f2_t & value) -> ::llc::err_t { value = 0; return 0; }); }));
-			console.QwenSession->State.Position = 0;
-		}
-		return ::ideAIEventSend(app.Server.SocketServer, iClient, ::llc::EVENT_AI_ChatResponse, ::llc::vcst_t{"Conversation cleared."}.as<::llc::u0_c>());
+		if(!console.QwenModelLoaded)
+			return ::ideAIEventSend(app.Server.SocketServer, iClient, ::llc::EVENT_AI_ChatResponse, ::llc::vcst_t{"Conversation cleared."}.as<::llc::u0_c>());
+		if_fail_fe(::ideQwenWorkStart(app, console, {}, event.Data.as<const ::llc::sc_t>(), false));
+		app.RemoteAIResponse = ::llc::EVENT_AI_ChatResponse;
+		app.RemoteAIWork = console.QwenWork;
+		app.RemoteAIClient = (::llc::s2_t)iClient;
+		return 0;
 	}
 	::llc::vcst_t modelPath = event.Data.as<const ::llc::sc_t>();
 	if(event.Type == ::llc::EVENT_AI_ModelLoad) {
-		if(console.QwenSession && 0 == modelPath.size())
+		if(console.QwenModelLoaded && 0 == modelPath.size())
 			return ::ideAIEventSend(app.Server.SocketServer, iClient, ::llc::EVENT_AI_ModelStatus, ::llc::vcst_t{"Qwen model already loaded."}.as<::llc::u0_c>());
 		if(0 == modelPath.size())
 			modelPath = IDE_QWEN_DEFAULT_MODEL_PATH;
 		if(modelPath.size() > 1024)
 			return ::ideAIEventSend(app.Server.SocketServer, iClient, ::llc::EVENT_AI_Error, ::llc::vcst_t{"Model path exceeds 1024 bytes."}.as<::llc::u0_c>());
-		if_fail_fe(::ideQwenWorkStart(console, modelPath, {}, true));
+		console.QwenModelPath = modelPath;
+		if_fail_fe(::ideQwenWorkStart(app, console, modelPath, {}, true));
 		app.RemoteAIResponse = ::llc::EVENT_AI_ModelStatus;
 	}
 	else {
 		if(0 == event.Data.size() || event.Data.size() > 4096)
 			return ::ideAIEventSend(app.Server.SocketServer, iClient, ::llc::EVENT_AI_Error, ::llc::vcst_t{"Chat prompt must contain 1 to 4096 bytes."}.as<::llc::u0_c>());
-		if(0 == console.QwenSession)
+		if(!console.QwenModelLoaded) {
 			modelPath = IDE_QWEN_DEFAULT_MODEL_PATH;
-		else
-			modelPath = {};
-		if_fail_fe(::ideQwenWorkStart(console, modelPath, event.Data.as<const ::llc::sc_t>(), false));
+			console.QwenModelPath = modelPath;
+		}
+		if_fail_fe(::ideQwenWorkStart(app, console, {}, event.Data.as<const ::llc::sc_t>(), false));
 		app.RemoteAIResponse = ::llc::EVENT_AI_ChatResponse;
 	}
 	app.RemoteAIWork = console.QwenWork;
@@ -1474,7 +1737,7 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 		else {
 			cnst ::llc::vcst_t defaultModelPath = IDE_QWEN_DEFAULT_MODEL_PATH;
 		console.QwenModelPath = defaultModelPath;
-		if_fail_fe(::ideQwenWorkStart(console, defaultModelPath, {}, true));
+			if_fail_fe(::ideQwenWorkStart(app, console, defaultModelPath, {}, true));
 		}
 	}
 	::llc::acid controls = {};
@@ -1489,7 +1752,7 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 		if(!console.Active) rtrn 0;
 		if(gui.Controls.IsAction(console.Viewport.IdControl + ::llc::VIEWPORT_CONTROL_CLOSE)) {
 			console.Active = false;
-			if(console.PendingConsole >= 0) {
+			if(!console.QwenMode && console.PendingConsole >= 0) {
 #if defined(LLC_WINDOWS)
 				stxp ::llc::sc_t exitCommand[] = "exit\r\n";
 #else
@@ -1554,6 +1817,10 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 }
 
 ::llc::err_t setup(SApplication & app) {
+	if(0 <= ::llc::argsOptionIndex(app.Framework.RuntimeValues.EntryPointArgs, "qwen-worker")) {
+		app.QwenWorkerMode = true;
+		return ::ideQwenWorkerRun();
+	}
 	::llc::vcst_t screenshotPath = SCREENSHOT_PATH_DEFAULT;
 	::std::error_code configError = {};
 	if(::std::filesystem::exists("llc_config.json", configError) && 0 <= ::llc::jsonFileRead(app.Framework.JSONConfig, "llc_config.json")) {
@@ -1651,8 +1918,38 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 
 }
 
+sttc ::llc::err_t ideQwenBrokerStop(SIDEConsole & console) {
+	if(console.PendingConsole < 0)
+		return 0;
+	cnst ::llc::err_t closing = ::llc::processBrokerClose(console.ProcessBroker, console.PendingConsole, true);
+	if(::llc::failed(closing))
+		return closing;
+	if(0 == closing) {
+		console.PendingConsole = -1;
+		return 0;
+	}
+	for(::llc::u2_t i = 0; i < 10000; ++i) {
+		::llc::u2_t processId = 0, exitCode = 0;
+		cnst ::llc::err_t pending = ::llc::processBrokerInfo(console.ProcessBroker, console.PendingConsole, processId, exitCode);
+		if(::llc::failed(pending))
+			return pending;
+		if(0 == pending) {
+			::llc::TProcessEventQueue events = {};
+			if_fail_fe(::llc::processBrokerCollect(console.ProcessBroker, events));
+			if_fail_fe(::llc::processBrokerClose(console.ProcessBroker, console.PendingConsole));
+			console.PendingConsole = -1;
+			return 0;
+		}
+		::llc::sleep(1);
+	}
+	warning_printf("Qwen worker did not stop before shutdown: %i.", console.PendingConsole);
+	rtrn 0;
+}
+
 ::llc::err_t cleanup(SApplication & app) {
-	if_fail_w(app.Consoles.for_each([](::llc::pobj<SIDEConsole> & console) { rtrn ::consoleBrokerStop(*console); }));
+	if(app.QwenWorkerMode)
+		return 0;
+	if_fail_w(app.Consoles.for_each([](::llc::pobj<SIDEConsole> & console) { rtrn console->QwenMode ? ::ideQwenBrokerStop(*console) : ::consoleBrokerStop(*console); }));
 if_fail_w(app.RemoteConsoles.for_each([](::llc::pobj<SLocalConsole> & console) { rtrn ::consoleBrokerStop(*console); }));
 	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_DISCONNECTED)
 		if_fail_w(::llc::clientDisconnect(app.Client.SocketClient));
@@ -1675,6 +1972,8 @@ if_fail_w(app.RemoteConsoles.for_each([](::llc::pobj<SLocalConsole> & console) {
 }
 
 ::llc::err_t update(SApplication & app, bool systemRequestedExit) {
+	if(app.QwenWorkerMode)
+		rtrn ::llc::APPLICATION_STATE_EXIT;
 	if(systemRequestedExit)
 		rtrn ::llc::APPLICATION_STATE_EXIT;
 	cnst ::llc::err_t result = ::llc::updateFramework(app.Framework);
@@ -1780,6 +2079,8 @@ if_fail_fe(::ideRemoteConsolesUpdate(app));
 }
 
 ::llc::err_t draw(SApplication & app) {
+	if(app.QwenWorkerMode)
+		rtrn 0;
 	::llc::SWindow & window = app.Framework.RootWindow;
 	if(window.NoDraw)
 		rtrn 0;
