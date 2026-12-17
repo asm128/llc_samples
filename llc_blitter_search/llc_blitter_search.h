@@ -14,6 +14,15 @@
 
 stxp ::llc::u0_t SAMPLE_GUI_VIEWPORT_COUNT = 7;
 
+enum BLITTER_SEARCH_VIEWPORT_CONTROL : ::llc::u0_t
+	{ BLITTER_SEARCH_VIEWPORT_ROOT = ::llc::VIEWPORT_CONTROL_ROOT
+	, BLITTER_SEARCH_VIEWPORT_RESIZE_LEFT, BLITTER_SEARCH_VIEWPORT_RESIZE_TOP, BLITTER_SEARCH_VIEWPORT_RESIZE_RIGHT, BLITTER_SEARCH_VIEWPORT_RESIZE_BOTTOM
+	, BLITTER_SEARCH_VIEWPORT_RESIZE_TOP_LEFT, BLITTER_SEARCH_VIEWPORT_RESIZE_TOP_RIGHT, BLITTER_SEARCH_VIEWPORT_RESIZE_BOTTOM_LEFT, BLITTER_SEARCH_VIEWPORT_RESIZE_BOTTOM_RIGHT
+	, BLITTER_SEARCH_VIEWPORT_TITLE, BLITTER_SEARCH_VIEWPORT_CLOSE, BLITTER_SEARCH_VIEWPORT_TARGET
+	, BLITTER_SEARCH_VIEWPORT_WRAP, BLITTER_SEARCH_VIEWPORT_SAVE, BLITTER_SEARCH_VIEWPORT_SELECT_ALL
+	, BLITTER_SEARCH_VIEWPORT_COUNT
+	};
+
 stct SFileIndexWork {
 	::llc::string Root = {};
 	::llc::aobj<::llc::string> Paths = {};
@@ -53,12 +62,8 @@ stct SFileSearchWork {
 	::std::atomic<int> Status = 0;
 };
 
-stct SConsoleWork {
-	::llc::SProcessBrokerJob Job = {};
-	::std::atomic<int> Status = 0;
-};
-
 stct SSampleGUIViewport {
+	::llc::SProcessBroker ProcessBroker;
 	::llc::SEngine		Engine			= {};
 	::llc::SWindow		& Window;
 	::llc::SGUI			& GUI;
@@ -132,7 +137,11 @@ stct SSampleGUIViewport {
 	::llc::acid ConsoleControls = {};
 	::llc::acid ProcessableControls = {};
 	::llc::aobj<::llc::string> ConsoleLines = {};
-	::std::shared_ptr<SConsoleWork> PendingConsole = {};
+	::llc::err_t PendingConsole = -1;
+	::llc::err_t ServiceJob = -1;
+	::llc::au0_t ServiceOutput;
+	bool ConsoleLineOpen = false;
+	llc::au0_t ConsoleErrorOutput;
 	::llc::u2_t			FileOffset			= 0;
 	::llc::u2_t			FileColumnOffset	= 0;
 	::llc::u2_t			FileLineWidthMax	= 0;
@@ -141,8 +150,6 @@ stct SSampleGUIViewport {
 	bool					SelectAll		= false;
 	::llc::astatic<::llc::SViewport, SAMPLE_GUI_VIEWPORT_COUNT>
 						Viewports		= {};
-	::llc::astatic<::llc::astcid<::llc::GUI_VIEWPORT_ACTION_COUNT>, SAMPLE_GUI_VIEWPORT_COUNT>
-						ViewportActions = {};
 };
 
 ::llc::err_t	sampleGUIViewportSetup				(SSampleGUIViewport & app);

@@ -1,4 +1,6 @@
 #include "llc_remote.h"
+#include "../llc_console_event.h"
+#include "llc_file_event.h"
 
 #include "llc_app_impl.h"
 #include "llc_args.h"
@@ -307,8 +309,8 @@ sttc ::llc::err_t sampleGUIComponentsDoubleClick(cnst ::llc::TQueueSystemEvent &
 
 sttc bool sampleGUIComponentsPressed(cnst SSampleGUIComponents & app, cnst ::llc::SViewport & viewport) nxpt {
 	rtrn app.GUI.Controls.IsPressed(viewport.IdControl)
-		|| app.GUI.Controls.IsPressed(viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE])
-		|| app.GUI.Controls.IsPressed(viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET])
+		|| app.GUI.Controls.IsPressed(viewport.IdControl + ::llc::VIEWPORT_CONTROL_TITLE)
+		|| app.GUI.Controls.IsPressed(viewport.IdControl + ::llc::VIEWPORT_CONTROL_TARGET)
 		;
 }
 
@@ -325,7 +327,7 @@ sttc ::llc::err_t sampleGUIComponentsActivate(SSampleGUIComponents & app, ::llc:
 	for(::llc::u0_t iOther = 0; iOther < app.Viewports.size(); ++iOther) {
 		cnst bool active = iOther == iViewport;
 		app.GUI.Controls.SetSelected(app.Viewports[iOther].IdControl, active);
-		app.GUI.Controls.SetSelected(app.Viewports[iOther].IdControls[::llc::VIEWPORT_CONTROL_TITLE], active);
+		app.GUI.Controls.SetSelected(app.Viewports[iOther].IdControl + ::llc::VIEWPORT_CONTROL_TITLE, active);
 	}
 	rtrn 0;
 }
@@ -352,16 +354,16 @@ sttc ::llc::err_t sampleGUIComponentsCreate(SSampleGUIComponents & app, ::llc::u
 	root.Area = area;
 	root.Border = {3, 3, 3, 3};
 	root.Margin = {1, 1, 1, 1};
-	cnst ::llc::cid_t idTitle = viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE];
-	cnst ::llc::cid_t idClient = viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t idTitle = viewport.IdControl + ::llc::VIEWPORT_CONTROL_TITLE;
+	cnst ::llc::cid_t idClient = viewport.IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 	app.GUI.Controls.Text[idTitle].Text = title;
 	app.GUI.Controls.Text[idTitle].FontSelected = 2;
 	app.GUI.Controls.Placement[idTitle].Border = {2, 2, 2, 2};
 	app.GUI.Controls.Placement[idClient].Area.Size = {(::llc::s1_t)(area.Size.x - 8), (::llc::s1_t)(area.Size.y - 32)};
 	app.GUI.Controls.Placement[idClient].Border = {1, 1, 1, 1};
 	::sampleGUIControlThemeApply(app.GUI, viewport.IdControl, iViewport);
-	for(::llc::u0_t iControl = 0; iControl < viewport.IdControls.size(); ++iControl)
-		::sampleGUIControlThemeApply(app.GUI, viewport.IdControls[iControl], iViewport);
+	for(::llc::u0_t iControl = 0; iControl < ::llc::VIEWPORT_CONTROL_COUNT; ++iControl)
+		::sampleGUIControlThemeApply(app.GUI, viewport.IdControl + (::llc::cid_t)iControl, iViewport);
 	app.Viewports[iViewport].UnfoldedSize = area.Size;
 	rtrn ::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl);
 }
@@ -437,7 +439,7 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
 	::sampleGUIControlThemeApply(app.GUI, app.ComponentsPanel, 2);
 
 	if_fail_fe(::sampleCheckBoxCreate(app.CheckBox, app.GUI, app.ComponentsPanel, {{0, 0}, {32, 32}}));
-	cnst ::llc::cid_t idCheckBoxLabel = ::sampleGUIComponentsControlCreate(app, "CMD.EXE MODE | ENTER / SPACE", {{38, 0}, {212, 32}});
+	cnst ::llc::cid_t idCheckBoxLabel = ::sampleGUIComponentsControlCreate(app, "IDE HOST CONSOLE | ENTER / SPACE", {{38, 0}, {212, 32}});
 	if_true_fe(idCheckBoxLabel < 0);
 	app.GUI.Controls.Draw[idCheckBoxLabel].NoBorder = true;
 	app.GUI.Controls.Draw[idCheckBoxLabel].NoClient = true;
@@ -529,8 +531,8 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
 	::llc::u2_t hoveredViewport = app.Viewports.size();
 	for(::llc::u0_t iViewport = 0; iViewport < app.Viewports.size(); ++iViewport) {
 		::llc::SViewport & viewport = app.Viewports[iViewport];
-		cnst ::llc::cid_t idTitle = viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE];
-		cnst ::llc::cid_t idClose = viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE];
+		cnst ::llc::cid_t idTitle = viewport.IdControl + ::llc::VIEWPORT_CONTROL_TITLE;
+		cnst ::llc::cid_t idClose = viewport.IdControl + ::llc::VIEWPORT_CONTROL_CLOSE;
 		if(::sampleGUIComponentsPressed(app, viewport))
 			if_fail_fe(::sampleGUIComponentsActivate(app, iViewport));
 		if(app.GUI.Controls.IsAction(idClose))
@@ -547,7 +549,7 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
 ::llc::err_t sampleGUIComponentsDraw(SSampleGUIComponents & app, ::llc::img8bgra (&clientImages)[SAMPLE_GUI_COMPONENTS_COUNT], ::llc::u2_t frameIndex, ::llc::g8bgra target) {
 	if_fail_fe(target.fill(::llc::SColorBGRA{16, 14, 12}));
 	for(::llc::u0_t iViewport = 0; iViewport < SAMPLE_GUI_COMPONENTS_COUNT - 1; ++iViewport) {
-		cnst ::llc::cid_t idClient = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+		cnst ::llc::cid_t idClient = app.Viewports[iViewport].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 		cnst ::llc::n2u2_t imageSize = app.GUI.Controls.Placement[idClient].Area.Size.u2();
 		if(clientImages[iViewport].metrics() != imageSize)
 			if_fail_fe(clientImages[iViewport].resize(imageSize));
@@ -558,125 +560,67 @@ sttc ::llc::err_t sampleGUIComponentsControlsSetup(SSampleGUIComponents & app) {
 	rtrn ::llc::guiDraw(app.GUI, target);
 }
 
-sttc ::llc::err_t consoleRowsRefresh(SApplication & app) {
-	::llc::view<::llc::cid_t> controls = app.ConsoleControls;
-	cnst ::llc::cid_t target = app.Sample.Viewports[2].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	cnst ::llc::s1_t rowHeight = controls.size() ? ::llc::max((::llc::s1_t)1, app.Sample.GUI.Controls.Placement[controls[0]].Area.Size.y) : 1;
-	::llc::n2s1_t clientSize = app.Sample.GUI.Controls.Area[target].Client.Global.Size;
-	if(0 == clientSize.y)
-		clientSize = app.Sample.GUI.Controls.Placement[target].Area.Size;
-	cnst ::llc::u2_t visibleCount = (::llc::u2_t)::llc::min((::llc::s3_t)controls.size(), ::llc::max((::llc::s3_t)1, (::llc::s3_t)clientSize.y / rowHeight));
-	cnst ::llc::u2_t first = app.ConsoleLines.size() > visibleCount ? app.ConsoleLines.size() - visibleCount : 0;
-	rtrn controls.enumerate([&app, first, visibleCount](::llc::u2_t i, ::llc::cid_t & id) -> ::llc::err_t {
-		cnst bool visible = i < visibleCount && first + i < app.ConsoleLines.size();
-		::llc::vcst_t text = {};
-		if(visible) {
-			text = app.ConsoleLines[first + i];
-			cnst ::llc::u2_t columns = ::llc::guiViewportTextColumns(app.Sample.GUI, id);
-			if_fail_fe(text.slice(text, 0, ::llc::min(text.size(), columns)));
-		}
-		if_fail_fe(::llc::controlTextSet(app.Sample.GUI, id, text));
-		if_fail_fe(app.Sample.GUI.Controls.TextState[id].resize(text.size(), ::llc::STextState{}));
-		app.Sample.GUI.Controls.SetHidden(id, !visible);
-		rtrn 0;
-	});
-}
-
-sttc ::llc::err_t consoleWrite(SApplication & app, ::llc::vcst_t message) {
-	::llc::string & line = app.ConsoleLines[app.ConsoleLines.push_back({})];
-	if_fail_fe(::llc::append_strings(line, message));
-	if(app.ConsoleLines.size() > 512)
-		if_fail_fe(app.ConsoleLines.remove(0));
-	rtrn ::consoleRowsRefresh(app);
-}
-
-sttc ::llc::err_t consoleOutputAppend(SApplication & app, ::llc::vcu0_t output) {
-	::llc::vcst_t remaining = {(cnst char*)output.begin(), ::llc::min(output.size(), (::llc::u2_t)(64 * 1024))};
-	while(remaining.size()) {
-		::llc::vcst_t line = {}, next = {};
-		cnst ::llc::err_t found = ::llc::split('\n', remaining, line, next);
-		if(line.size() && line[line.size() - 1] == '\r')
-			if_fail_fe(line.slice(line, 0, line.size() - 1));
-		if_fail_fe(::consoleWrite(app, line));
-		remaining = found < 0 ? ::llc::vcst_t{} : next;
-	}
-	rtrn 0;
-}
-
-sttc ::llc::err_t consoleBrokerSetup(SApplication & app) {
-	char systemDirectory[MAX_PATH] = {};
-	cnst UINT directoryLength = ::GetSystemDirectoryA(systemDirectory, ::llc::size(systemDirectory));
-	if_zero_fef(directoryLength && directoryLength < ::llc::size(systemDirectory), "GetSystemDirectoryA size:%u.", directoryLength);
-	if_fail_fe(::llc::pathNameCompose(::llc::vcst_t{systemDirectory, directoryLength}, "cmd.exe", app.ProcessBroker.CommandLineApp));
-	app.ProcessBroker.CommandLine = "cmd.exe /Q /D";
-	rtrn 0;
-}
-
 sttc ::llc::err_t consoleControlsSetup(SApplication & app) {
 	::llc::vcst_t labels[100] = {};
 	::llc::SControlPlacement row = {};
 	row.Area.Size = {0, 21};
 	row.Margin = {3, 1, 3, 1};
-	cnst ::llc::cid_t target = app.Sample.Viewports[2].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	if_fail_fe(::llc::guiCreateControlList(app.Sample.GUI, ::llc::DIRECTION_DOWN, {labels, ::llc::size(labels)}, target, row, ::llc::ALIGN_CENTER_LEFT, app.ConsoleControls));
-	::llc::view<::llc::cid_t> controls = app.ConsoleControls;
+	cnst ::llc::cid_t target = app.Sample.Viewports[2].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
+	app.Console.GUI = &app.Sample.GUI;
+	app.Console.Target = target;
+	if_fail_fe(::llc::guiCreateControlList(app.Sample.GUI, ::llc::DIRECTION_DOWN, {labels, ::llc::size(labels)}, target, row, ::llc::ALIGN_CENTER_LEFT, app.Console.ConsoleControls));
+	::llc::view<::llc::cid_t> controls = app.Console.ConsoleControls;
 	if_fail_fe(controls.enumerate([&app](::llc::u2_t, ::llc::cid_t & id) -> ::llc::err_t {
 		app.Sample.GUI.Controls.Text[id].FontSelected = 7;
 		::sampleGUIControlThemeApply(app.Sample.GUI, id, 2);
 		rtrn 0;
 	}));
 	app.Sample.InputBox.MaxLength = 4096;
-	rtrn ::consoleWrite(app, "Console ready.");
+	rtrn ::consoleWrite(app.Console, "Commands run on the IDE host.");
 }
 
-sttc void consoleBrokerThread(void * workReference) {
-	::llc::pobj<SConsoleWork> work = {};
-	work.set_ref((::llc::gref<SConsoleWork>*)workReference);
-	cnst ::llc::err_t result = ::llc::processBrokerRun(work->Job);
-	llc_sync_exchange(work->Status, ::llc::failed(result) ? -1 : 1);
-}
-
-sttc ::llc::err_t consoleBrokerRun(SApplication & app, ::llc::vcst_t command) {
-	if(app.PendingConsole)
-		rtrn ::consoleWrite(app, "Previous command is still running.");
-	if_null_fe(app.PendingConsole.create());
-	::llc::SProcessBrokerJob & job = app.PendingConsole->Job;
-	job.CommandLineApp = app.ProcessBroker.CommandLineApp;
-	job.CommandLine = app.ProcessBroker.CommandLine;
-	::llc::aobj<::llc::vcst_t> environmentViews = {};
-	if_fail_fe(::llc::viewsFromEnvp(environmentViews, environ));
-	::llc::as0_t environment = {};
-	if_fail_fe(::llc::environmentBlock(environment, environmentViews));
-	if_fail_fe(job.Request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)environment.begin(), environment.size()}));
-	if_fail_fe(job.Request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)command.begin(), command.size()}));
-	stxp char tail[] = "\r\nexit\r\n";
-	if_fail_fe(job.Request.append(::llc::vcu0_t{(cnst ::llc::u0_t*)tail, ::llc::size(tail) - 1}));
-	::llc::gref<SConsoleWork> * workReference = ::llc::ref_acquire(*&app.PendingConsole);
-	if((::llc::uP_t)-1L == ::_beginthread(::consoleBrokerThread, 0, workReference)) {
-		if_fail_fe(::llc::ref_release(&workReference));
-		if_fail_fe(app.PendingConsole.clear());
-		rtrn ::consoleWrite(app, "Process launch failed.");
-	}
+sttc ::llc::err_t consoleSend(SApplication & app, ::llc::vcst_t command) {
+	::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> event;
+	if_fail_fe(::llc::sampleConsoleEventSave(event, ::llc::SAMPLE_CONSOLE_EVENT_Input, command.as<::llc::u0_c>()));
+	::llc::pobj<::llc::au0_t> payload = {};
+	if_null_fe(payload.create());
+	if_fail_fe(event.Save(*payload));
+	if_fail_fe(app.Client.QueueToSend.push_back(payload));
+	app.Console.ConsoleLineOpen = false;
 	::llc::string prompt = {};
 	if_fail_fe(::llc::append_strings(prompt, "> ", command));
-	if_fail_fe(::consoleWrite(app, prompt));
-	rtrn ::consoleWrite(app, "Command running...");
+	if_fail_fe(::consoleWrite(app.Console, prompt));
+	rtrn ::consoleWrite(app.Console, "Command queued for IDE host.");
 }
 
-sttc ::llc::err_t consoleUpdate(SApplication & app) {
-	cnst ::llc::refcount_t status = app.PendingConsole ? llc_sync_compare_exchange(app.PendingConsole->Status, 1, 1) : 0;
-	if(status) {
-		::llc::pobj<SConsoleWork> completed = app.PendingConsole;
-		if_fail_fe(app.PendingConsole.clear());
-		if_fail_fe(::consoleOutputAppend(app, completed->Job.Response));
-		if(completed->Job.ErrorOutput.size())
-			warning_printf("Process error: %.*s", (int)completed->Job.ErrorOutput.size(), completed->Job.ErrorOutput.begin());
-		if(status < 0)
-			if_fail_fe(::consoleWrite(app, "Process launch failed."));
-	}
-	rtrn 0;
+sttc ::llc::err_t consoleReceive(SApplication & app) {
+	::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> eventCache = {};
+	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> &)> handler =
+		[](::llc::u2_t, SApplication & app, cnst ::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> & event) -> ::llc::err_t {
+			if(event.Type == ::llc::SAMPLE_CONSOLE_EVENT_Output)
+				return ::consoleOutputAppend(app.Console, event.Data);
+			return (::llc::err_t)0;
+		};
+	return ::llc::processUDPClientQueueEvents(eventCache, 0, app.Client.QueueReceived, app, handler);
 }
 
+sttc ::llc::err_t fileEventReceive(SApplication & app) {
+	::llc::SEvent<::llc::FILE_EVENT> eventCache = {};
+	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEvent<::llc::FILE_EVENT> &)> handler =
+		[](::llc::u2_t, SApplication & app, cnst ::llc::SEvent<::llc::FILE_EVENT> & event) -> ::llc::err_t {
+			if(event.Type == ::llc::FILE_EVENT_WriteRange || event.Type == ::llc::FILE_EVENT_CreateDirectory)
+				return ::llc::fileEventApply(event);
+			if(event.Type != ::llc::FILE_EVENT_QueryRangeHash)
+				return 0;
+			::llc::SEvent<::llc::FILE_EVENT> response;
+			if_fail_fe(::llc::fileEventApply(event, response));
+			::llc::au0_t serialized;
+			if_fail_fe(response.Save(serialized));
+			::llc::SConnection & connection = app.Client.SocketClient.Connection;
+			return ::llc::connectionPushData(connection, connection.Queue, serialized, true, true, 3);
+		};
+	return ::llc::processUDPClientQueueEvents(eventCache, 0, app.Client.QueueReceived, app, handler);
+}
 #define LLC_REMOTE_TITLE "LLC Remote"
 
 sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSystem & sysEvent) {
@@ -694,7 +638,6 @@ sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSyste
 	if_fail_fe(window.BackBuffer->resize(window.Size.u2()));
 	if_fail_fe(::llc::mainWindowCreate(window, app.Framework.RuntimeValues.PlatformDetail, window.Input));
 	if_fail_fe(::sampleGUIComponentsSetup(app.Sample));
-	if_fail_fe(::consoleBrokerSetup(app));
 	if_fail_fe(::consoleControlsSetup(app));
 	if_fail_fe(::llc::setupGUI(app.Client.UI, *app.Framework.GUI));
 	::sampleGUIControlThemeApply(app.Sample.GUI, app.Client.UI.Root, 0);
@@ -730,18 +673,24 @@ sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSyste
 		rtrn result;
 	}));
 	if_true_vif(::llc::APPLICATION_STATE_EXIT, systemExit || systemRequestedExit, "%u || %u", systemExit, systemRequestedExit);
-	if_fail_fe(::consoleUpdate(app));
 	cnst ::llc::err_t resultSample = ::sampleGUIComponentsUpdate(app.Sample, false, framework.FrameInfo.Seconds.LastFrame);
 	if(resultSample)
 		rtrn resultSample;
-	if_fail_fe(::consoleRowsRefresh(app));
+	if_fail_fe(::consoleRowsRefresh(app.Console));
 	if(app.Sample.InputSubmitted && app.Sample.CheckBox.Checked && app.Sample.InputBox.Text.size()) {
-		::llc::string command = app.Sample.InputBox.Text;
-		if_fail_fe(::consoleBrokerRun(app, command));
-		if_fail_fe(app.Sample.InputBox.SetText(app.Sample.GUI, {}));
+		if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE) {
+			if_fail_fe(::consoleWrite(app.Console, "Not connected to the IDE host."));
+		}
+		else {
+			::llc::string command = app.Sample.InputBox.Text;
+			if_fail_fe(::consoleSend(app, command));
+			if_fail_fe(app.Sample.InputBox.SetText(app.Sample.GUI, {}));
+		}
 	}
 	::llc::s2_t clientResult;
 	if_fail_e(clientResult = ::llc::clientUpdate(app.Client, gui));
+	if_fail_fe(::consoleReceive(app));
+	if_fail_fe(::fileEventReceive(app));
 	if_true_vi(::llc::APPLICATION_STATE_EXIT, clientResult == 1);
 	::llc::sleep(1);
 	rtrn ::llc::updateFramework(framework);
@@ -756,3 +705,7 @@ sttc ::llc::err_t processSystemEvent(SApplication & app, cnst ::llc::SEventSyste
 }
 
 LLC_DEFINE_APPLICATION_ENTRY_POINT(SApplication, LLC_REMOTE_TITLE)
+
+
+
+

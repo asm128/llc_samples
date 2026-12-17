@@ -1,7 +1,10 @@
 #include "llc_ide.h"
 #include "llc_client_app.h"
+#include "llc_file_event.h"
+#include "../llc_console_event.h"
 #include "llc_server_app.h"
 #include "../llc_file_selection.h"
+#include "../llc_local_console.h"
 
 #include "llc_apod_serialize.h"
 #include "llc_app_impl.h"
@@ -22,6 +25,10 @@ stxp ::llc::u2_t DESKTOP_FILE_MAX_BYTES = 1024 * 1024;
 
 stxp ::llc::u0_t SAMPLE_GUI_THEME_COUNT = 3;
 stxp ::llc::u0_t PALETTE_SHADE_COUNT = 16;
+
+
+
+
 
 sttc ::llc::SColorBGRA sampleGUIThemeColor(::llc::u0_t theme) nxpt {
 	stxp ::llc::SColorBGRA colors[SAMPLE_GUI_THEME_COUNT] =
@@ -147,23 +154,48 @@ sttc void sampleGUIViewportImageUpdate(::llc::img8bgra & image, ::llc::u0_t them
 sttc ::llc::err_t sampleGUIViewportCreate(SSampleGUIViewport & app, ::llc::u0_t iViewport, ::llc::vcst_t title, cnst ::llc::rect2s1_t & area) {
 	if_true_fe(iViewport >= app.Viewports.size());
 	::llc::SViewport & viewport = app.Viewports[iViewport];
-	if_fail_fe(::llc::guiCreateViewport(app.GUI, viewport, app.Desktop, app.ViewportActions[iViewport], 1 == iViewport, 1 == iViewport, 1 == iViewport));
+	if_fail_fe(::llc::guiCreateViewport(app.GUI, viewport, app.Desktop));
+	const ::llc::GUI_VIEWPORT_ACTION layout[] = {::llc::GUI_VIEWPORT_ACTION_SELECT_ALL, ::llc::GUI_VIEWPORT_ACTION_SAVE, ::llc::GUI_VIEWPORT_ACTION_WRAP};
+	const ::llc::u0_t offsets[] = {IDE_VIEWPORT_WRAP, IDE_VIEWPORT_SAVE, IDE_VIEWPORT_SELECT_ALL};
+	const ::llc::vcst_t labels[] = {"W", "S", "A"};
+	const bool visible[] = {1 == iViewport, 1 == iViewport, 1 == iViewport};
+	const ::llc::cid_t close = viewport.IdControl + ::llc::VIEWPORT_CONTROL_CLOSE;
+	::llc::cid_t right = close;
+	::llc::s1_t buttonOffset = app.GUI.Controls.Placement[close].Area.Offset.x;
+	const ::llc::s1_t buttonWidth = app.GUI.Controls.Placement[close].Area.Size.x;
+	for(::llc::u0_t iAction = 0; iAction < ::llc::GUI_VIEWPORT_ACTION_COUNT; ++iAction) {
+		const ::llc::cid_t id = ::llc::guiCloneControl(app.GUI, close, viewport.IdControl);
+		if(id < 0 || id != viewport.IdControl + (::llc::cid_t)offsets[iAction])
+			return -1;
+		app.GUI.Controls.Text[id].Text = labels[iAction];
+		app.GUI.Controls.SetHidden(id, !visible[iAction]);
+	}
+	for(::llc::u0_t iAction = 0; iAction < ::llc::GUI_VIEWPORT_ACTION_COUNT; ++iAction) {
+		const ::llc::cid_t id = viewport.IdControl + ::llc::VIEWPORT_CONTROL_COUNT + (::llc::cid_t)layout[iAction];
+		app.GUI.Controls.Constraints[id].DockToControl.Right = -1;
+		if(visible[iAction]) {
+			buttonOffset += buttonWidth;
+			app.GUI.Controls.Placement[id].Area.Offset.x = buttonOffset;
+			right = id;
+		}
+	}
+	app.GUI.Controls.Constraints[viewport.IdControl + ::llc::VIEWPORT_CONTROL_TITLE].DockToControl.Right = right;
 	::llc::SControlPlacement & root = app.GUI.Controls.Placement[viewport.IdControl];
 	root.Area = area;
 	root.Border = {3, 3, 3, 3};
 	root.Margin = {1, 1, 1, 1};
-	cnst ::llc::cid_t idTitle = viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE];
-	cnst ::llc::cid_t idClient = viewport.IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t idTitle = viewport.IdControl + ::llc::VIEWPORT_CONTROL_TITLE;
+	cnst ::llc::cid_t idClient = viewport.IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 	app.GUI.Controls.Text[idTitle].Text = title;
 	app.GUI.Controls.Text[idTitle].FontSelected = 7;
 	app.GUI.Controls.Placement[idTitle].Border = {2, 2, 2, 2};
 	app.GUI.Controls.Placement[idClient].Area.Size = {(::llc::s1_t)(area.Size.x - 8), (::llc::s1_t)(area.Size.y - 32)};
 	app.GUI.Controls.Placement[idClient].Border = {1, 1, 1, 1};
 	::sampleGUIControlThemeApply(app.GUI, viewport.IdControl, iViewport);
-	for(::llc::u0_t iControl = 0; iControl < viewport.IdControls.size(); ++iControl)
-		::sampleGUIControlThemeApply(app.GUI, viewport.IdControls[iControl], iViewport);
-	for(::llc::u0_t iControl = 0; iControl < app.ViewportActions[iViewport].size(); ++iControl)
-		::sampleGUIControlThemeApply(app.GUI, app.ViewportActions[iViewport][iControl], iViewport);
+	for(::llc::u0_t iControl = 0; iControl < ::llc::VIEWPORT_CONTROL_COUNT; ++iControl)
+		::sampleGUIControlThemeApply(app.GUI, viewport.IdControl + (::llc::cid_t)iControl, iViewport);
+	for(::llc::u0_t iControl = 0; iControl < ::llc::GUI_VIEWPORT_ACTION_COUNT; ++iControl)
+		::sampleGUIControlThemeApply(app.GUI, viewport.IdControl + ::llc::VIEWPORT_CONTROL_COUNT + (::llc::cid_t)iControl, iViewport);
 	viewport.UnfoldedSize = area.Size;
 	rtrn ::llc::controlMetricsInvalidate(app.GUI, viewport.IdControl);
 }
@@ -187,7 +219,7 @@ sttc ::llc::err_t desktopListCreate(SSampleGUIViewport & app, ::llc::u0_t iViewp
 	row.Area.Size = {0, 21};
 	row.Border = {1, 1, 1, 1};
 	row.Margin = {3, 1, 3, 1};
-	cnst ::llc::cid_t parent = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t parent = app.Viewports[iViewport].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 	if_fail_fe(::llc::guiCreateControlList(app.GUI, ::llc::DIRECTION_DOWN, {labels, count}, parent, row, ::llc::ALIGN_CENTER_LEFT, controls));
 	for(::llc::u2_t i = 0; i < controls.size(); ++i) {
 		app.GUI.Controls.Text[controls[i]].FontSelected = 7;
@@ -287,7 +319,7 @@ sttc ::llc::err_t desktopTextRowsRebuild(SSampleGUIViewport & app) {
 sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path) {
 	for(::llc::u2_t i = 0; i < app.FolderControls.size(); ++i)
 		if_fail_fe(::llc::controlTextSet(app.GUI, app.FolderControls[i], {}));
-	app.GUI.Controls.Text[app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = {};
+	app.GUI.Controls.Text[app.Viewports[0].IdControl + ::llc::VIEWPORT_CONTROL_TITLE].Text = {};
 	app.FolderPath = path;
 	if_fail_fe(::llc::pathList(app.FolderEntries, app.FolderPath, [] (bool folder, ::llc::vcst_c &) -> ::llc::err_t { rtrn folder ? 2 : 0; }));
 	if_fail_fe(app.FolderSelection.resize(app.FolderEntries.Name.size()));
@@ -296,10 +328,10 @@ sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path
 	if_fail_fe(::desktopFolderRowsRefresh(app));
 	::llc::vcst_t folderName = {};
 	if_fail_fe(::llc::pathFilename(app.FolderPath, folderName));
-	app.GUI.Controls.Text[app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = folderName.size() ? folderName : ::llc::vcst_t{"ROOT"};
+	app.GUI.Controls.Text[app.Viewports[0].IdControl + ::llc::VIEWPORT_CONTROL_TITLE].Text = folderName.size() ? folderName : ::llc::vcst_t{"ROOT"};
 	for(::llc::u2_t i = 0; i < app.FileControls.size(); ++i)
 		if_fail_fe(::llc::controlTextSet(app.GUI, app.FileControls[i], {}));
-	app.GUI.Controls.Text[app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = "FILE CONTENT";
+	app.GUI.Controls.Text[app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TITLE].Text = "FILE CONTENT";
 	if_fail_fe(app.TextRows.clear());
 	if_fail_fe(app.FileLines.clear());
 	if_fail_fe(app.FileBytes.clear());
@@ -312,8 +344,8 @@ sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path
 	app.GUI.Controls.SetHidden(app.Keyboard.IdRoot, true);
 	app.GUI.Controls.SetHidden(app.Editor.IdKeyboard, true);
 	app.GUI.Controls.SetHidden(app.Editor.IdCursor, true);
-	app.GUI.Controls.SetDisabled(app.ViewportActions[1][::llc::GUI_VIEWPORT_ACTION_SAVE], true);
-	app.GUI.Controls.SetDisabled(app.ViewportActions[1][::llc::GUI_VIEWPORT_ACTION_SELECT_ALL], true);
+	app.GUI.Controls.SetDisabled(app.Viewports[1].IdControl + IDE_VIEWPORT_SAVE, true);
+	app.GUI.Controls.SetDisabled(app.Viewports[1].IdControl + IDE_VIEWPORT_SELECT_ALL, true);
 	rtrn ::desktopFileRowsRefresh(app);
 }
 
@@ -321,7 +353,7 @@ sttc ::llc::err_t desktopEditorSelectionUpdate(SSampleGUIViewport & app) {
 	SFileEditor & editor = app.Editor;
 	cnst ::llc::SInput & input = *app.Window.Input;
 	::llc::u2_t characterOffset = 0;
-	cnst ::llc::cid_t client = app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	cnst ::llc::cid_t client = app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 	cnst bool textPressed = 0 <= app.FileControls.find([&app](cnst ::llc::cid_t & id) { rtrn app.GUI.Controls.IsPressed(id); });
 	cnst ::llc::err_t iControl = textPressed && ::llc::in_range(app.GUI.CursorPos.s1(), app.GUI.Controls.Area[client].Client.Global)
 		? app.FileControls.find([&app](cnst ::llc::cid_t & id) { rtrn false == app.GUI.Controls.IsHidden(id) && ::llc::in_range(app.GUI.CursorPos.s1(), app.GUI.Controls.Area[id].Total.Global); })
@@ -345,7 +377,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	for(::llc::u2_t i = 0; i < app.FileControls.size(); ++i)
 		if_fail_fe(::llc::controlTextSet(app.GUI, app.FileControls[i], {}));
 	if_fail_fe(app.TextRows.clear());
-	app.GUI.Controls.Text[app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = "FILE CONTENT";
+	app.GUI.Controls.Text[app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TITLE].Text = "FILE CONTENT";
 	if_fail_fe(app.Editor.FileLines.clear());
 	if_fail_fe(app.FileLines.clear());
 	if_fail_fe(app.FileBytes.clear());
@@ -380,8 +412,8 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		app.GUI.Controls.SetHidden(app.Editor.IdKeyboard, true);
 		app.GUI.Controls.SetHidden(app.Editor.IdCursor, true);
 	}
-	app.GUI.Controls.SetDisabled(app.ViewportActions[1][::llc::GUI_VIEWPORT_ACTION_SAVE], app.FileBytes.find((sc_t)'\0') >= 0);
-	app.GUI.Controls.SetDisabled(app.ViewportActions[1][::llc::GUI_VIEWPORT_ACTION_SELECT_ALL], app.FileBytes.find((sc_t)'\0') >= 0);
+	app.GUI.Controls.SetDisabled(app.Viewports[1].IdControl + IDE_VIEWPORT_SAVE, app.FileBytes.find((sc_t)'\0') >= 0);
+	app.GUI.Controls.SetDisabled(app.Viewports[1].IdControl + IDE_VIEWPORT_SELECT_ALL, app.FileBytes.find((sc_t)'\0') >= 0);
 	::llc::vcst_t remaining = app.FileBytes;
 	if(0 == fileLength)
 		if_fail_fe(app.FileLines.push_back(::llc::vcst_t{"Empty file"}));
@@ -404,7 +436,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		if_fail_fe(app.FileLines.push_back(::llc::vcst_t{"Preview limited to first 1 MiB"}));
 	app.FileOffset = 0;
 	app.FileColumnOffset = 0;
-	app.GUI.Controls.Text[app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TITLE]].Text = fileName;
+	app.GUI.Controls.Text[app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TITLE].Text = fileName;
 	rtrn ::desktopTextRowsRebuild(app);
 }
 
@@ -436,7 +468,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	if_fail_fe(app.FolderControls.enumerate([&app](::llc::u2_t i, ::llc::cid_t & row) {
 		if(!i) rtrn 0;
 		cnst ::llc::vcst_t labels[] = {"O", "R", " "};
-		cnst ::llc::cid_t source = app.ViewportActions[0][::llc::GUI_VIEWPORT_ACTION_SAVE];
+		cnst ::llc::cid_t source = app.Viewports[0].IdControl + IDE_VIEWPORT_SAVE;
 		cnst ::llc::s1_t width = app.GUI.Controls.Placement[source].Area.Size.x;
 		app.GUI.Controls.Placement[row].Margin.Right += width * 3;
 		if_fail_fe(::llc::view<const ::llc::vcst_t>{labels}.enumerate([&app, row, i, width, source](::llc::u2_t button, cnst ::llc::vcst_t & label) {
@@ -461,10 +493,10 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	}));
 	if_fail_fe(::desktopListCreate(app, 1, app.FileControls));
 	app.Editor.Lines.IdControls = app.FileControls;
-	app.Editor.Lines.IdRoot = app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+	app.Editor.Lines.IdRoot = app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 	app.Editor.Viewport.IdRoot = app.Viewports[1].IdControl;
 	app.Editor.Viewport.IdClient = app.Editor.Lines.IdRoot;
-	app.Editor.Viewport.IdTitle = app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TITLE];
+	app.Editor.Viewport.IdTitle = app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TITLE;
 	app.Editor.IdCursor = ::llc::controlCreateChild(app.GUI, app.Editor.Lines.IdRoot);
 	if_true_fe(app.Editor.IdCursor < 0);
 	app.GUI.Controls.Placement[app.Editor.IdCursor].Area.Size = {10, 21};
@@ -479,7 +511,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		::sampleGUIControlThemeApply(app.GUI, app.Keyboard.Characters[iCharacter].IdControl, 2);
 	for(::llc::u2_t iCommand = 0; iCommand < app.Keyboard.Commands.size(); ++iCommand)
 		::sampleGUIControlThemeApply(app.GUI, app.Keyboard.Commands[iCommand].IdControl, 2);
-	app.Editor.IdKeyboard = ::llc::controlCreateChild(app.GUI, app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET]);
+	app.Editor.IdKeyboard = ::llc::controlCreateChild(app.GUI, app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TARGET);
 	if_true_fe(app.Editor.IdKeyboard < 0);
 	app.GUI.Controls.Placement[app.Editor.IdKeyboard].Area = {{18, 18}, {100, 24}};
 	app.GUI.Controls.Placement[app.Editor.IdKeyboard].Align = ::llc::ALIGN_BOTTOM_RIGHT;
@@ -546,7 +578,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 					app.Editor.FilePath = destination;
 					::llc::vcst_t title = {};
 					if_fail_fe(::llc::pathFilename(app.OpenFile, title));
-					if_fail_fe(::llc::controlTextSet(app.GUI, app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TITLE], title));
+					if_fail_fe(::llc::controlTextSet(app.GUI, app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TITLE, title));
 				}
 				if_fail_fe(::llc::pathList(app.FolderEntries, app.FolderPath, [](bool folder, ::llc::vcst_c &) -> ::llc::err_t { rtrn folder ? 2 : 0; }));
 				app.FolderSelection.fill(0);
@@ -565,7 +597,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	if_fail_fe(::sampleGUIViewportPerformanceUpdate(app, secondsLastFrame));
 	if_fail_fe((::llc::view<::llc::u2_t>{app.VisibleRows.Storage}).enumerate([&app](::llc::u2_t iViewport, ::llc::u2_t & visibleRows) {
 		cnst ::llc::acid & controls = iViewport ? app.FileControls : app.FolderControls;
-		cnst ::llc::cid_t client = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+		cnst ::llc::cid_t client = app.Viewports[iViewport].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 		cnst ::llc::s1_t rowHeight = app.GUI.Controls.Area[controls[0]].Total.Global.Size.y;
 		if(rowHeight <= 0) rtrn 0;
 		cnst ::llc::u2_t rows = (::llc::u2_t)::llc::max(1, ::llc::min((::llc::s2_t)controls.size(), app.GUI.Controls.Area[client].Client.Global.Size.y / rowHeight));
@@ -583,8 +615,8 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	::llc::u2_t hoveredViewport = app.Viewports.size();
 	for(::llc::u0_t iViewport = 0; iViewport < app.Viewports.size(); ++iViewport) {
 		::llc::SViewport & viewport = app.Viewports[iViewport];
-		cnst ::llc::cid_t idTitle = viewport.IdControls[::llc::VIEWPORT_CONTROL_TITLE];
-		cnst ::llc::cid_t idClose = viewport.IdControls[::llc::VIEWPORT_CONTROL_CLOSE];
+		cnst ::llc::cid_t idTitle = viewport.IdControl + ::llc::VIEWPORT_CONTROL_TITLE;
+		cnst ::llc::cid_t idClose = viewport.IdControl + ::llc::VIEWPORT_CONTROL_CLOSE;
 		if(::sampleGUIViewportPressed(app, viewport))
 			if_fail_fe(::sampleGUIViewportActivate(app, iViewport));
 		if(app.GUI.Controls.IsAction(idClose))
@@ -597,8 +629,8 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		if_fail_fe(::llc::viewportFold(app.GUI, app.Viewports[hoveredViewport]));
 	cnst ::llc::s2_t wheel = app.Window.Input->MouseCurrent.Deltas.z;
 	if(wheel) {
-		cnst ::llc::cid_t idFolder = app.Viewports[0].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-		cnst ::llc::cid_t idFile = app.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+		cnst ::llc::cid_t idFolder = app.Viewports[0].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
+		cnst ::llc::cid_t idFile = app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 		if(::llc::in_range(app.GUI.CursorPos.s1(), app.GUI.Controls.Area[idFolder].Total.Global)) {
 			cnst ::llc::u2_t maxOffset = app.FolderEntries.Name.size() > app.VisibleRows[0] - 1 ? app.FolderEntries.Name.size() - (app.VisibleRows[0] - 1) : 0;
 			app.FolderOffset = wheel > 0 ? (app.FolderOffset > 5 ? app.FolderOffset - 5 : 0) : ::llc::min(maxOffset, app.FolderOffset + 5);
@@ -689,7 +721,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 ::llc::err_t sampleGUIViewportDraw(SSampleGUIViewport & app, ::llc::img8bgra (&clientImages)[SAMPLE_GUI_VIEWPORT_COUNT], ::llc::u2_t frameIndex, ::llc::g8bgra target) {
 	if_fail_fe(target.fill(::llc::SColorBGRA{16, 14, 12}));
 	for(::llc::u0_t iViewport = 2; iViewport < SAMPLE_GUI_VIEWPORT_COUNT; ++iViewport) {
-		cnst ::llc::cid_t idClient = app.Viewports[iViewport].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
+		cnst ::llc::cid_t idClient = app.Viewports[iViewport].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 		cnst ::llc::n2u2_t imageSize = app.GUI.Controls.Placement[idClient].Area.Size.u2();
 		if(clientImages[iViewport].metrics() != imageSize)
 			if_fail_fe(clientImages[iViewport].resize(imageSize));
@@ -704,7 +736,22 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 
 stxp ::llc::vcst_t IDE_REMOTE_HOSTS[] = {"192.168.1.4", "192.168.1.8"};
 stxp ::llc::vcst_t IDE_ENDPOINT_LABELS[] = {"REMOTE HOST: ", "REMOTE PORT: ", "LISTEN PORT: ", "CLIENT ADAPTER: ", "SERVER ADAPTER: ", "CLIENT LOCAL IP: ", "SERVER LOCAL IP: "};
+stct SIDEConsole : SLocalConsole {
+	::llc::SViewport Viewport = {};
+	::llc::SInputBox Input = {};
+	::llc::cid_t Command = ::llc::CID_INVALID;
+	::llc::string Title = {};
+	bool Active = false;
+	bool RemoteMode = false;
+	SIDEConsole() = default;
+	SIDEConsole(::llc::SGUI & gui) : SLocalConsole(gui) {}
+};
+
 stct SApplication {
+	::llc::apobj<SIDEConsole> Consoles = {};
+::llc::apobj<SLocalConsole> RemoteConsoles = {};
+	::llc::cid_t NewConsole = ::llc::CID_INVALID;
+	::llc::cid_t NewRemoteConsole = ::llc::CID_INVALID;
 	::llc::SClient Client = {};
 	::llc::SServer Server = {};
 	::llc::astatic<::llc::string, 7> Endpoints = {};
@@ -723,6 +770,224 @@ stct SApplication {
 		if_fail_e(::llc::rasterFontDefaults(Sample.Engine.Scene->Graphics->Fonts));
 	}
 };
+
+sttc ::llc::err_t ideConsoleEventSend(::llc::SSocketServer & server, ::llc::u2_t iClient, ::llc::SAMPLE_CONSOLE_EVENT type, ::llc::vcu0_t data) {
+	if_true_fe(iClient >= server.Clients.size() || !server.Clients[iClient]);
+	::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> event;
+	if_fail_fe(::llc::sampleConsoleEventSave(event, type, data));
+	::llc::au0_t serialized;
+	if_fail_fe(event.Save(serialized));
+	::llc::SConnection & client = *server.Clients[iClient];
+	rtrn ::llc::connectionPushData(client, client.Queue, serialized, true, true, 3);
+}
+
+sttc ::llc::err_t ideRemoteConsoleGet(SApplication & app, ::llc::u2_t iClient, ::llc::err_t & outputIndex) {
+	::llc::err_t slot = app.RemoteConsoles.find([iClient](cnst ::llc::pobj<SLocalConsole> & console) { rtrn console->RemoteClient == (::llc::err_t)iClient; });
+	if(slot < 0) {
+		slot = app.RemoteConsoles.find([](cnst ::llc::pobj<SLocalConsole> & console) { rtrn console->RemoteClient < 0 && console->PendingConsole < 0; });
+		if(slot < 0) {
+			::llc::pobj<SLocalConsole> created = {};
+			if_null_fe(created.create());
+			if_fail_fe(app.RemoteConsoles.push_back(created));
+			slot = app.RemoteConsoles.size() - 1;
+		}
+		SLocalConsole & console = *app.RemoteConsoles[slot];
+		console.RemoteClient = iClient;
+		console.RemoteOutputEnabled = true;
+		if_fail_fe(::consoleBrokerSetup(console));
+		if_fail_fe(::consoleBrokerStart(console));
+	}
+	outputIndex = slot;
+	if(app.RemoteConsoles[slot]->PendingConsole < 0)
+		if_fail_fe(::consoleBrokerStart(*app.RemoteConsoles[slot]));
+	rtrn 0;
+}
+
+sttc ::llc::err_t receiveConsoleEvents(SApplication & app) {
+	return ::llc::processEvents<::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT>, SApplication>(app.Server.QueueReceived, app,
+		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> & event) {
+			if(event.Type != ::llc::SAMPLE_CONSOLE_EVENT_Input)
+				return (::llc::err_t)0;
+			::llc::err_t console = -1;
+			if_fail_fe(::ideRemoteConsoleGet(app, iClient, console));
+			return ::consoleBrokerRun(*app.RemoteConsoles[console], event.Data.as<const char>());
+		});
+}
+
+sttc ::llc::err_t ideRemoteConsolesUpdate(SApplication & app) {
+	return app.RemoteConsoles.for_each([&app](::llc::pobj<SLocalConsole> & instance) -> ::llc::err_t {
+		SLocalConsole & console = *instance;
+		if(console.RemoteClient < 0)
+			rtrn 0;
+		cnst ::llc::u2_t iClient = (::llc::u2_t)console.RemoteClient;
+		if(iClient >= app.Server.SocketServer.Clients.size() || !app.Server.SocketServer.Clients[iClient] || app.Server.SocketServer.Clients[iClient]->State == ::llc::CONNECTION_STATE_DISCONNECTED) {
+			if_fail_fe(::consoleBrokerStop(console));
+			console.RemoteClient = -1;
+			if_fail_fe(console.RemoteOutput.clear());
+			rtrn 0;
+		}
+		if_fail_fe(::consoleUpdate(console));
+		if(console.RemoteOutput.size()) {
+			if_fail_fe(::ideConsoleEventSend(app.Server.SocketServer, iClient, ::llc::SAMPLE_CONSOLE_EVENT_Output, console.RemoteOutput.as<::llc::u0_c>()));
+			if_fail_fe(console.RemoteOutput.clear());
+		}
+		rtrn 0;
+	});
+}
+
+sttc ::llc::err_t ideClientConsoleSend(SApplication & app, SIDEConsole & console, ::llc::vcst_t command) {
+	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE)
+		rtrn ::consoleWrite(console, "Not connected to the IDE host.");
+	::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> event;
+	if_fail_fe(::llc::sampleConsoleEventSave(event, ::llc::SAMPLE_CONSOLE_EVENT_Input, command.as<::llc::u0_c>()));
+	::llc::pobj<::llc::au0_t> payload = {};
+	if_null_fe(payload.create());
+	if_fail_fe(event.Save(*payload));
+	if_fail_fe(app.Client.QueueToSend.push_back(payload));
+	console.ConsoleLineOpen = false;
+	::llc::string prompt = {};
+	if_fail_fe(::llc::append_strings(prompt, "> ", command));
+	if_fail_fe(::consoleWrite(console, prompt));
+	rtrn ::consoleWrite(console, "Command queued for IDE host.");
+}
+
+sttc ::llc::err_t ideClientConsoleReceive(SApplication & app) {
+	::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> eventCache = {};
+	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> &)> handler =
+		[](::llc::u2_t, SApplication & app, cnst ::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> & event) -> ::llc::err_t {
+			if(event.Type != ::llc::SAMPLE_CONSOLE_EVENT_Output)
+				return (::llc::err_t)0;
+			cnst ::llc::err_t consoleIndex = app.Consoles.find([](cnst ::llc::pobj<SIDEConsole> & console) { rtrn console->RemoteMode; });
+			if(consoleIndex < 0)
+				return (::llc::err_t)0;
+			return ::consoleOutputAppend(*app.Consoles[consoleIndex], event.Data);
+		};
+	return ::llc::processUDPClientQueueEvents(eventCache, 0, app.Client.QueueReceived, app, handler);
+}
+
+sttc ::llc::err_t ideConsoleCreate(SApplication & app, bool remoteMode) {
+	::llc::SGUI & gui = *app.Framework.GUI;
+	if(remoteMode) {
+		cnst ::llc::err_t existing = app.Consoles.find([](cnst ::llc::pobj<SIDEConsole> & console) { rtrn console->RemoteMode; });
+		if(existing >= 0 && app.Consoles[existing]->Active) {
+			SIDEConsole & console = *app.Consoles[existing];
+			gui.Controls.SetHidden(console.Viewport.IdControl, false);
+			if_fail_fe(::llc::controlToFront(gui, console.Viewport.IdControl));
+			if_fail_fe(console.Input.Edit(gui, true));
+			if_fail_fe(::llc::controlToFront(gui, console.Input.IdRoot));
+			rtrn ::llc::controlMetricsInvalidate(gui, console.Viewport.IdControl);
+		}
+	}
+	::llc::err_t slot = app.Consoles.find([remoteMode](cnst ::llc::pobj<SIDEConsole> & console) { rtrn !console->Active && console->PendingConsole < 0 && console->RemoteMode == remoteMode; });
+	if(slot < 0) {
+		::llc::pobj<SIDEConsole> created = {};
+		if_null_fe(created.create(gui));
+		if_fail_fe(slot = app.Consoles.push_back(created));
+		SIDEConsole & console = *created;
+		cnst ::llc::u2_t first = gui.Controls.Draw.size();
+		if_fail_fe(::llc::guiCreateViewport(gui, console.Viewport, app.Sample.Desktop));
+		console.Target = console.Viewport.IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
+		console.BottomInset = 30;
+		gui.Controls.Placement[console.Viewport.IdControl].Area = {{(::llc::s1_t)(60 + slot % 8 * 24), (::llc::s1_t)(100 + slot % 8 * 24)}, {640, 360}};
+		gui.Controls.Placement[console.Target].Area.Size = {628, 326};
+		console.Viewport.UnfoldedSize = {640, 360};
+		console.RemoteMode = remoteMode;
+		if(remoteMode) {
+			if_fail_fe(::llc::append_strings(console.Title, "Remote console ", ::llc::str(slot + 1)));
+		}
+		else {
+			if_fail_fe(::llc::append_strings(console.Title, "Local console ", ::llc::str(slot + 1)));
+		}
+		if_fail_fe(::llc::controlTextSet(gui, console.Viewport.IdControl + ::llc::VIEWPORT_CONTROL_TITLE, console.Title));
+		::llc::vcst_t labels[100] = {};
+		::llc::SControlPlacement row = {};
+		row.Area.Size = {0, 21};
+		row.Margin = {3, 1, 3, 1};
+		if_fail_fe(::llc::guiCreateControlList(gui, ::llc::DIRECTION_DOWN, {labels, ::llc::size(labels)}, console.Target, row, ::llc::ALIGN_CENTER_LEFT, console.ConsoleControls));
+		if_fail_fe(::llc::inputBoxCreate(console.Input, gui, console.Viewport.IdControl));
+		console.Command = console.Input.IdText;
+		gui.Controls.SetHidden(console.Input.VirtualKeyboard.IdRoot, true);
+		gui.Controls.Placement[console.Input.IdRoot].Area = {{6, 6}, {620, 22}};
+		gui.Controls.Placement[console.Input.IdRoot].Align = ::llc::ALIGN_BOTTOM_LEFT;
+		gui.Controls.Constraints[console.Input.IdRoot].AttachSizeToControl.x = console.Target;
+		gui.Controls.Constraints[console.Input.IdText].AttachSizeToControl.x = console.Input.IdRoot;
+		console.Input.MaxLength = 4096;
+		if(!remoteMode)
+			if_fail_fe(::consoleBrokerSetup(console));
+		if_fail_fe(gui.Controls.Draw.enumerate([&gui, first](::llc::u2_t i, ::llc::SControlDraw &) {
+			if(i >= first) {
+				::sampleGUIControlThemeApply(gui, (::llc::cid_t)i, 0);
+				gui.Controls.Text[i].FontSelected = 7;
+			}
+			rtrn 0;
+		}));
+	}
+	SIDEConsole & console = *app.Consoles[slot];
+	if(!remoteMode)
+		if_fail_fe(::consoleBrokerStart(console));
+	if_fail_fe(console.ConsoleLines.clear());
+	if_fail_fe(console.Input.SetText(gui, {}));
+	if_fail_fe(app.Consoles.for_each([&](::llc::pobj<SIDEConsole> & other) { other->Input.Editing = false; rtrn 0; }));
+	console.Active = true;
+	gui.Controls.SetHidden(console.Viewport.IdControl, false);
+	if_fail_fe(::llc::controlToFront(gui, console.Viewport.IdControl));
+	if_fail_fe(console.Input.Edit(gui, true));
+	if_fail_fe(::llc::controlToFront(gui, console.Input.IdRoot));
+	if_fail_fe(::consoleWrite(console, remoteMode ? ::llc::vcst_t{"Remote console ready. Type a command and press Enter."} : ::llc::vcst_t{"Local console ready. Type a command and press Enter."}));
+	rtrn ::llc::controlMetricsInvalidate(gui, console.Viewport.IdControl);
+}
+
+sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
+	::llc::SGUI & gui = *app.Framework.GUI;
+	if(gui.Controls.IsAction(app.NewConsole))
+		if_fail_fe(::ideConsoleCreate(app, false));
+	if(gui.Controls.IsAction(app.NewRemoteConsole))
+		if_fail_fe(::ideConsoleCreate(app, true));
+	::llc::acid controls = {};
+	if_fail_fe(::llc::guiGetProcessableControls(gui, controls));
+	rtrn app.Consoles.for_each([&](::llc::pobj<SIDEConsole> & instance) -> ::llc::err_t {
+		SIDEConsole & console = *instance;
+		if(!console.RemoteMode)
+			if_fail_fe(::consoleUpdate(console));
+		if(!console.Active) rtrn 0;
+		if(gui.Controls.IsAction(console.Viewport.IdControl + ::llc::VIEWPORT_CONTROL_CLOSE)) {
+			console.Active = false;
+			if(console.PendingConsole >= 0) {
+#if defined(LLC_WINDOWS)
+				stxp ::llc::sc_t exitCommand[] = "exit\r\n";
+#else
+				stxp ::llc::sc_t exitCommand[] = "exit\n";
+#endif
+				if_fail_fe(::llc::processBrokerWrite(console.ProcessBroker, console.PendingConsole, {(::llc::u0_t*)exitCommand, ::llc::size(exitCommand) - 1}));
+			}
+			if_fail_fe(console.Input.Edit(gui, false));
+			gui.Controls.SetHidden(console.Viewport.IdControl, true);
+			rtrn 0;
+		}
+		if_fail_fe(::llc::viewportUpdate(gui, *app.Framework.RootWindow.Input, console.Viewport));
+		if(gui.Controls.IsAction(console.Command)) {
+			if_fail_fe(app.Consoles.for_each([&](::llc::pobj<SIDEConsole> & other) { other->Input.Editing = false; rtrn 0; }));
+			if_fail_fe(console.Input.Edit(gui, true));
+			if_fail_fe(::llc::controlToFront(gui, console.Input.IdRoot));
+		}
+		if(console.Input.Editing) {
+			editing = true;
+			cnst ::llc::err_t result = console.Input.Update(gui, console.Input.VirtualKeyboard, app.Framework.RootWindow.EventQueue, controls);
+			if_fail_fe(result);
+			gui.Controls.SetHidden(console.Input.IdRoot, false);
+			if(result == INT_MAX && console.Input.Text.size()) {
+				if(console.RemoteMode) {
+					if_fail_fe(::ideClientConsoleSend(app, console, console.Input.Text));
+				}
+				else {
+					if_fail_fe(::consoleBrokerRun(console, console.Input.Text));
+				}
+				if_fail_fe(console.Input.SetText(gui, {}));
+			}
+		}
+		rtrn ::consoleRowsRefresh(console);
+	});
+}
 
 ::llc::err_t ideEndpointSettings(SApplication & app, ::llc::SGUI & gui) {
 	app.Server.Adapter = app.Endpoints[4];
@@ -763,6 +1028,16 @@ stct SApplication {
 	if_fail_fe(::llc::mainWindowCreate(window, app.Framework.RuntimeValues.PlatformDetail, window.Input));
 	if_fail_fe(::sampleGUIViewportSetup(app.Sample));
 	::llc::SGUI & gui = *app.Framework.GUI;
+	if_fail_fe(app.NewConsole = ::llc::controlCreateChild(gui, app.Sample.Desktop));
+	gui.Controls.Placement[app.NewConsole].Area = {{18, 76}, {140, 24}};
+	if_fail_fe(::llc::controlTextSet(gui, app.NewConsole, "New console"));
+	gui.Controls.Text[app.NewConsole].FontSelected = 7;
+	::sampleGUIControlThemeApply(gui, app.NewConsole, 0);
+	if_fail_fe(app.NewRemoteConsole = ::llc::controlCreateChild(gui, app.Sample.Desktop));
+	gui.Controls.Placement[app.NewRemoteConsole].Area = {{168, 76}, {140, 24}};
+	if_fail_fe(::llc::controlTextSet(gui, app.NewRemoteConsole, "Remote console"));
+	gui.Controls.Text[app.NewRemoteConsole].FontSelected = 7;
+	::sampleGUIControlThemeApply(gui, app.NewRemoteConsole, 0);
 	if_fail_fe(::llc::tcpipInitialize());
 	cnst ::llc::u2_t firstNetworkControl = gui.Controls.Draw.size();
 	if_fail_fe(::llc::setupGUI(app.Client.UI, gui));
@@ -772,7 +1047,7 @@ stct SApplication {
 	::llc::s2_t configNode = {};
 	if(app.Framework.JSONConfig.Reader.size()) {
 		if(0 <= (configNode = ::llc::jsonExpressionResolve("application.test_udp_client", app.Framework.JSONConfig.Reader, 0)))
-			if_fail_w(::llc::loadClientConfig(app.Framework.JSONConfig.Reader, configNode, app.Client.RemoteIp, app.Client.RemotePort));
+			if_fail_w(::llc::loadClientConfig(app.Framework.JSONConfig.Reader, configNode, app.Client));
 		if(0 <= (configNode = ::llc::jsonExpressionResolve("application.test_udp_server", app.Framework.JSONConfig.Reader, 0)))
 			if_fail_w(::llc::loadServerConfig(app.Framework.JSONConfig.Reader, configNode, app.Server.Port, app.Server.Adapter));
 	}
@@ -818,17 +1093,33 @@ stct SApplication {
 		rtrn 0;
 	}));
 	if_fail_fe(::ideEndpointSettings(app, gui));
-	rtrn ::llc::guiUpdateMetrics(gui, window.Size, false);
+	if_fail_fe(::llc::guiUpdateMetrics(gui, window.Size, false));
+	if_fail_w(::llc::serverStart(app.Server, gui));
+	rtrn 0;
 
 }
 
 ::llc::err_t cleanup(SApplication & app) {
+	if_fail_w(app.Consoles.for_each([](::llc::pobj<SIDEConsole> & console) { rtrn ::consoleBrokerStop(*console); }));
+if_fail_w(app.RemoteConsoles.for_each([](::llc::pobj<SLocalConsole> & console) { rtrn ::consoleBrokerStop(*console); }));
 	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_DISCONNECTED)
 		if_fail_w(::llc::clientDisconnect(app.Client.SocketClient));
 	if(app.Server.SocketServer.Listen)
 		if_fail_w(::llc::serverStop(app.Server.SocketServer));
 	if_fail_w(::llc::tcpipShutdown());
 	rtrn ::llc::mainWindowDestroy(app.Framework.RootWindow);
+}
+
+::llc::err_t receiveFileEvents(SApplication & app) {
+	rtrn ::llc::processEvents<::llc::SEvent<::llc::FILE_EVENT>, SApplication>(app.Server.QueueReceived, app,
+		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEvent<::llc::FILE_EVENT> & event) {
+			if(event.Type == ::llc::FILE_EVENT_WriteRange || event.Type == ::llc::FILE_EVENT_CreateDirectory) {
+				if_fail_w(::llc::fileEventApply(event));
+				rtrn 0;
+			}
+			if(event.Type == ::llc::FILE_EVENT_QueryRangeHash) { ::llc::SEvent<::llc::FILE_EVENT> reply; if_fail_fe(::llc::fileEventApply(event, reply)); if_true_fe(iClient >= app.Server.SocketServer.Clients.size() || !app.Server.SocketServer.Clients[iClient]); ::llc::SConnection & client = *app.Server.SocketServer.Clients[iClient]; ::llc::au0_t serialized; if_fail_fe(reply.Save(serialized)); rtrn ::llc::connectionPushData(client, client.Queue, serialized, true, true, 3); }
+			rtrn 0;
+		});
 }
 
 ::llc::err_t update(SApplication & app, bool systemRequestedExit) {
@@ -838,6 +1129,8 @@ stct SApplication {
 	if(result)
 		rtrn result;
 		::llc::SGUI & gui = *app.Framework.GUI;
+	bool consoleEditing = false;
+	if_fail_fe(::ideConsolesUpdate(app, consoleEditing));
 	if_fail_fe(gui.Controls.EventQueue.for_each([&app, &gui](cnst ::llc::pobj<::llc::SEventSystem> & event) {
 		if(event->Type == ::llc::SYSTEM_EVENT_GUI)
 			if_fail_w(::llc::eventExtractAndHandle<::llc::EVENT_GUI_CONTROL>(*event, [&app, &gui](cnst ::llc::SEventView<::llc::EVENT_GUI_CONTROL> & controlEvent) {
@@ -861,7 +1154,11 @@ stct SApplication {
 		rtrn 0;
 	}));
 	if_fail_w(::llc::clientUpdate(app.Client, gui));
+	if_fail_fe(::ideClientConsoleReceive(app));
 	if_fail_w(::llc::serverUpdate(app.Server, gui));
+	if_fail_fe(::receiveFileEvents(app));
+if_fail_fe(::receiveConsoleEvents(app));
+if_fail_fe(::ideRemoteConsolesUpdate(app));
 	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE)
 		if_fail_fe(::llc::controlTextSet(gui, app.Client.UI.Info[::llc::UI_CLIENT_INFO_Connected], app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_HANDSHAKE ? ::llc::vcst_t{"Connecting"} : ::llc::vcst_t{"Disconnected"}));
 	if_fail_fe(::llc::controlTextSet(gui, app.Server.UI.Input[::llc::UI_SERVER_INPUT_Stop], app.Server.SocketServer.Listen ? ::llc::vcst_t{"Stop server"} : ::llc::vcst_t{"Start server"}));
@@ -891,19 +1188,19 @@ stct SApplication {
 		}
 		rtrn 0;
 	}));
-	if(app.EndpointInput.Editing)
+	if(app.EndpointInput.Editing || consoleEditing)
 		rtrn 0;
 	cnst ::llc::err_t resultSample = ::sampleGUIViewportUpdate(app.Sample, false, app.Framework.FrameInfo.Seconds.LastFrame);
 	if(resultSample)
 		rtrn resultSample;
 	::llc::GUI_VIEWPORT_ACTION action = ::llc::GUI_VIEWPORT_ACTION_NONE;
 	bool resized = false;
-	cnst ::llc::cid_t idFile = app.Sample.Viewports[1].IdControls[::llc::VIEWPORT_CONTROL_TARGET];
-	if_fail_fe(::llc::guiViewportEvents(app.Sample.GUI, app.Sample.ViewportActions[1], idFile, action, resized));
+	cnst ::llc::cid_t idFile = app.Sample.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
+	if_fail_fe(::llc::guiViewportEvents(app.Sample.GUI, app.Sample.Viewports[1].IdControl, idFile, action, resized));
 	if(::llc::GUI_VIEWPORT_ACTION_WRAP == action) {
 		app.Sample.WordWrap = !app.Sample.WordWrap;
 		app.Sample.FileColumnOffset = 0;
-		app.Sample.GUI.Controls.SetSelected(app.Sample.ViewportActions[1][::llc::GUI_VIEWPORT_ACTION_WRAP], app.Sample.WordWrap);
+		app.Sample.GUI.Controls.SetSelected(app.Sample.Viewports[1].IdControl + IDE_VIEWPORT_WRAP, app.Sample.WordWrap);
 	}
 	if(app.Sample.OpenFile.size() && app.Sample.FileBytes.find((sc_t)'\0') < 0) {
 		if(::llc::GUI_VIEWPORT_ACTION_SAVE == action)
@@ -935,3 +1232,15 @@ stct SApplication {
 }
 
 LLC_DEFINE_APPLICATION_ENTRY_POINT(SApplication, LLC_SAMPLE_GUI_VIEWPORT_TITLE)
+
+
+
+
+
+
+
+
+
+
+
+
