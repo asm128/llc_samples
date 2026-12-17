@@ -1,5 +1,5 @@
 #include "llc_remote.h"
-#include "../llc_console_event.h"
+#include "llc_process_event.h"
 #include "llc_file_event.h"
 
 #include "llc_app_impl.h"
@@ -580,8 +580,8 @@ sttc ::llc::err_t consoleControlsSetup(SApplication & app) {
 }
 
 sttc ::llc::err_t consoleSend(SApplication & app, ::llc::vcst_t command) {
-	::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> event;
-	if_fail_fe(::llc::sampleConsoleEventSave(event, ::llc::SAMPLE_CONSOLE_EVENT_Input, command.as<::llc::u0_c>()));
+	::llc::SEvent<::llc::EVENT_PROCESS> event;
+	if_fail_fe(::llc::processEventSave(event, ::llc::EVENT_PROCESS_Input, command.as<::llc::u0_c>()));
 	::llc::pobj<::llc::au0_t> payload = {};
 	if_null_fe(payload.create());
 	if_fail_fe(event.Save(*payload));
@@ -594,10 +594,10 @@ sttc ::llc::err_t consoleSend(SApplication & app, ::llc::vcst_t command) {
 }
 
 sttc ::llc::err_t consoleReceive(SApplication & app) {
-	::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> eventCache = {};
-	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> &)> handler =
-		[](::llc::u2_t, SApplication & app, cnst ::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> & event) -> ::llc::err_t {
-			if(event.Type == ::llc::SAMPLE_CONSOLE_EVENT_Output)
+	::llc::SEvent<::llc::EVENT_PROCESS> eventCache = {};
+	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEvent<::llc::EVENT_PROCESS> &)> handler =
+		[](::llc::u2_t, SApplication & app, cnst ::llc::SEvent<::llc::EVENT_PROCESS> & event) -> ::llc::err_t {
+			if(event.Type == ::llc::EVENT_PROCESS_Output)
 				return ::consoleOutputAppend(app.Console, event.Data);
 			return (::llc::err_t)0;
 		};

@@ -1,7 +1,7 @@
 #include "llc_ide.h"
 #include "llc_client_app.h"
 #include "llc_file_event.h"
-#include "../llc_console_event.h"
+#include "llc_process_event.h"
 #include "llc_server_app.h"
 #include "../llc_file_selection.h"
 #include "../llc_local_console.h"
@@ -745,10 +745,10 @@ stct SApplication {
 	}
 };
 
-sttc ::llc::err_t ideConsoleEventSend(::llc::SSocketServer & server, ::llc::u2_t iClient, ::llc::SAMPLE_CONSOLE_EVENT type, ::llc::vcu0_t data) {
+sttc ::llc::err_t ideConsoleEventSend(::llc::SSocketServer & server, ::llc::u2_t iClient, ::llc::EVENT_PROCESS type, ::llc::vcu0_t data) {
 	if_true_fe(iClient >= server.Clients.size() || !server.Clients[iClient]);
-	::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> event;
-	if_fail_fe(::llc::sampleConsoleEventSave(event, type, data));
+	::llc::SEvent<::llc::EVENT_PROCESS> event;
+	if_fail_fe(::llc::processEventSave(event, type, data));
 	::llc::au0_t serialized;
 	if_fail_fe(event.Save(serialized));
 	::llc::SConnection & client = *server.Clients[iClient];
@@ -778,9 +778,9 @@ sttc ::llc::err_t ideRemoteConsoleGet(SApplication & app, ::llc::u2_t iClient, :
 }
 
 sttc ::llc::err_t receiveConsoleEvents(SApplication & app) {
-	return ::llc::processEvents<::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT>, SApplication>(app.Server.QueueReceived, app,
-		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> & event) {
-			if(event.Type != ::llc::SAMPLE_CONSOLE_EVENT_Input)
+	return ::llc::processEvents<::llc::SEvent<::llc::EVENT_PROCESS>, SApplication>(app.Server.QueueReceived, app,
+		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEvent<::llc::EVENT_PROCESS> & event) {
+			if(event.Type != ::llc::EVENT_PROCESS_Input)
 				return (::llc::err_t)0;
 			::llc::err_t console = -1;
 			if_fail_fe(::ideRemoteConsoleGet(app, iClient, console));
@@ -802,7 +802,7 @@ sttc ::llc::err_t ideRemoteConsolesUpdate(SApplication & app) {
 		}
 		if_fail_fe(::consoleUpdate(console));
 		if(console.RemoteOutput.size()) {
-			if_fail_fe(::ideConsoleEventSend(app.Server.SocketServer, iClient, ::llc::SAMPLE_CONSOLE_EVENT_Output, console.RemoteOutput.as<::llc::u0_c>()));
+			if_fail_fe(::ideConsoleEventSend(app.Server.SocketServer, iClient, ::llc::EVENT_PROCESS_Output, console.RemoteOutput.as<::llc::u0_c>()));
 			if_fail_fe(console.RemoteOutput.clear());
 		}
 		rtrn 0;
