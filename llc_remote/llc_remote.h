@@ -3,7 +3,7 @@
 #include "llc_client_app.h"
 #include "llc_window.h"
 #include "llc_gui_inputbox.h"
-#include "llc_gui_viewport.h"
+#include "llc_gui_composite.h"
 #include "llc_minmax.h"
 #include "../llc_local_console.h"
 
@@ -48,7 +48,7 @@ stct SSampleGUIComponents {
 	bool					InputBoxDragCanceled	= false;
 	bool					InputSubmitted		= false;
 	::llc::acid			ControlsKeyboard	= {};
-	::llc::astatic<::llc::SViewport, SAMPLE_GUI_COMPONENTS_COUNT>
+	::llc::astcid<SAMPLE_GUI_COMPONENTS_COUNT>
 						Viewports		= {};
 
 	SSampleGUIComponents(::llc::SWindow & window, ::llc::SGUI & gui) : Window(window), GUI(gui) {}

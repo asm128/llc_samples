@@ -2,7 +2,7 @@
 #include "ssiege_handle.h"
 #include "ssiege_event_args.h"
 
-#include "llc_gui_control_list.h"
+#include "llc_gui_composite.h"
 
 #include "llc_event_screen.h"
 #include "llc_path.h"
