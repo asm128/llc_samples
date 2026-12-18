@@ -216,8 +216,7 @@ sttc ::llc::err_t sampleGUIViewportPerformanceUpdate(SSampleGUIViewport & app, d
 		rtrn 0;
 	cnst ::llc::err_t textLength = ::llc::sprintf_s(app.PerformanceText.Storage, "FPS %.2f    Frame %.2f ms", 1.0 / secondsLastFrame, secondsLastFrame * 1000.0);
 	if_fail_fe(textLength);
-	app.GUI.Controls.Text[app.Performance].Text = {app.PerformanceText.Storage, (::llc::u2_t)textLength};
-	app.GUI.Controls.SetUpdated(app.Performance, false);
+	if_fail_fe(::llc::controlTextSet(app.GUI, app.Performance, {app.PerformanceText.Storage, (::llc::u2_t)textLength}));
 	if(4 == app.GUI.DiagnosticsControls.size()) {
 		cnst ::llc::err_t diagnosticsRootLength = ::llc::sprintf_s(app.GUI.DiagnosticsText[::llc::GUI_VIEWPORT_Root].Storage, "SGUI DIAGNOSTICS");
 		cnst ::llc::err_t diagnosticsTitleLength = ::llc::sprintf_s(app.GUI.DiagnosticsText[::llc::GUI_VIEWPORT_TitleBar].Storage, "FONT %u THEME %u CONTROLS %u", app.GUI.SelectedFont, app.GUI.ThemeDefault, (::llc::u2_t)app.GUI.Controls.States.size());
@@ -227,14 +226,10 @@ sttc ::llc::err_t sampleGUIViewportPerformanceUpdate(SSampleGUIViewport & app, d
 		if_fail_fe(diagnosticsTitleLength);
 		if_fail_fe(diagnosticsResizeLength);
 		if_fail_fe(diagnosticsClientLength);
-		app.GUI.Controls.Text[app.GUI.DiagnosticsControls[::llc::GUI_VIEWPORT_Root]].Text = {app.GUI.DiagnosticsText[::llc::GUI_VIEWPORT_Root].Storage, (::llc::u2_t)diagnosticsRootLength};
-		app.GUI.Controls.Text[app.GUI.DiagnosticsControls[::llc::GUI_VIEWPORT_TitleBar]].Text = {app.GUI.DiagnosticsText[::llc::GUI_VIEWPORT_TitleBar].Storage, (::llc::u2_t)diagnosticsTitleLength};
-		app.GUI.Controls.Text[app.GUI.DiagnosticsControls[::llc::GUI_VIEWPORT_Resize]].Text = {app.GUI.DiagnosticsText[::llc::GUI_VIEWPORT_Resize].Storage, (::llc::u2_t)diagnosticsResizeLength};
-		app.GUI.Controls.Text[app.GUI.DiagnosticsControls[::llc::GUI_VIEWPORT_Client]].Text = {app.GUI.DiagnosticsText[::llc::GUI_VIEWPORT_Client].Storage, (::llc::u2_t)diagnosticsClientLength};
-		app.GUI.Controls.SetUpdated(app.GUI.DiagnosticsControls[::llc::GUI_VIEWPORT_Root], false);
-		app.GUI.Controls.SetUpdated(app.GUI.DiagnosticsControls[::llc::GUI_VIEWPORT_TitleBar], false);
-		app.GUI.Controls.SetUpdated(app.GUI.DiagnosticsControls[::llc::GUI_VIEWPORT_Resize], false);
-		app.GUI.Controls.SetUpdated(app.GUI.DiagnosticsControls[::llc::GUI_VIEWPORT_Client], false);
+		if_fail_fe(::llc::controlTextSet(app.GUI, app.GUI.DiagnosticsControls[::llc::GUI_VIEWPORT_Root], {app.GUI.DiagnosticsText[::llc::GUI_VIEWPORT_Root].Storage, (::llc::u2_t)diagnosticsRootLength}));
+		if_fail_fe(::llc::controlTextSet(app.GUI, app.GUI.DiagnosticsControls[::llc::GUI_VIEWPORT_TitleBar], {app.GUI.DiagnosticsText[::llc::GUI_VIEWPORT_TitleBar].Storage, (::llc::u2_t)diagnosticsTitleLength}));
+		if_fail_fe(::llc::controlTextSet(app.GUI, app.GUI.DiagnosticsControls[::llc::GUI_VIEWPORT_Resize], {app.GUI.DiagnosticsText[::llc::GUI_VIEWPORT_Resize].Storage, (::llc::u2_t)diagnosticsResizeLength}));
+		if_fail_fe(::llc::controlTextSet(app.GUI, app.GUI.DiagnosticsControls[::llc::GUI_VIEWPORT_Client], {app.GUI.DiagnosticsText[::llc::GUI_VIEWPORT_Client].Storage, (::llc::u2_t)diagnosticsClientLength}));
 	}
 	rtrn 0;
 }
