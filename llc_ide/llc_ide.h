@@ -35,14 +35,14 @@ stct SSampleGUIViewport {
 	::llc::aobj<::llc::acid> FolderActions = {};
 	::llc::au0_t FolderSelection = {};
 	::llc::astu2_t<2> VisibleRows = {{20, 20}};
-	::llc::SInputBox RenameInput = {};
+	::llc::SInputBox Input = {};
+	::llc::SControlPlacement InputPlacement = {};
 	::llc::string RenamePath = {};
 	::llc::u2_t			FolderOffset		= 0;
 	::llc::string			OpenFile			= {};
 	::llc::string			FileBytes			= {};
 	::llc::string			FileDisplay		= {};
 	SFileEditor				Editor			= {};
-	::llc::SVirtualKeyboard	Keyboard		= {};
 	::llc::SJSONFile		JSONDocument	= {};
 	::llc::err_t			JSONParseResult = 0;
 	::llc::aobj<::llc::vcst_t> FileLines		= {};

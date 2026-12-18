@@ -20,7 +20,7 @@
 #include "llc_event_ai.h"
 #include "llc_system_key.h"
 #include "llc_model.h"
-#include "llc_qwen35_tokenizer.h"
+#include "llc_qwen.h"
 #include <filesystem>
 #include <memory>
 #if defined(_WIN32)
@@ -218,6 +218,24 @@ sttc ::llc::err_t sampleGUIViewportPerformanceUpdate(SSampleGUIViewport & app, d
 	if_fail_fe(textLength);
 	app.GUI.Controls.Text[app.Performance].Text = {app.PerformanceText.Storage, (::llc::u2_t)textLength};
 	app.GUI.Controls.SetUpdated(app.Performance, false);
+	if(4 == app.GUI.DiagnosticsControls.size()) {
+		cnst ::llc::err_t diagnosticsRootLength = ::llc::sprintf_s(app.GUI.DiagnosticsText[::llc::GUI_VIEWPORT_Root].Storage, "SGUI DIAGNOSTICS");
+		cnst ::llc::err_t diagnosticsTitleLength = ::llc::sprintf_s(app.GUI.DiagnosticsText[::llc::GUI_VIEWPORT_TitleBar].Storage, "FONT %u THEME %u CONTROLS %u", app.GUI.SelectedFont, app.GUI.ThemeDefault, (::llc::u2_t)app.GUI.Controls.States.size());
+		cnst ::llc::err_t diagnosticsResizeLength = ::llc::sprintf_s(app.GUI.DiagnosticsText[::llc::GUI_VIEWPORT_Resize].Storage, "EVENTS IN %u PRE %u", app.GUI.DiagnosticsEventsEnter, app.GUI.DiagnosticsEventsBefore);
+		cnst ::llc::err_t diagnosticsClientLength = ::llc::sprintf_s(app.GUI.DiagnosticsText[::llc::GUI_VIEWPORT_Client].Storage, "ROOT TITLEBAR RESIZE CLIENT");
+		if_fail_fe(diagnosticsRootLength);
+		if_fail_fe(diagnosticsTitleLength);
+		if_fail_fe(diagnosticsResizeLength);
+		if_fail_fe(diagnosticsClientLength);
+		app.GUI.Controls.Text[app.GUI.DiagnosticsControls[::llc::GUI_VIEWPORT_Root]].Text = {app.GUI.DiagnosticsText[::llc::GUI_VIEWPORT_Root].Storage, (::llc::u2_t)diagnosticsRootLength};
+		app.GUI.Controls.Text[app.GUI.DiagnosticsControls[::llc::GUI_VIEWPORT_TitleBar]].Text = {app.GUI.DiagnosticsText[::llc::GUI_VIEWPORT_TitleBar].Storage, (::llc::u2_t)diagnosticsTitleLength};
+		app.GUI.Controls.Text[app.GUI.DiagnosticsControls[::llc::GUI_VIEWPORT_Resize]].Text = {app.GUI.DiagnosticsText[::llc::GUI_VIEWPORT_Resize].Storage, (::llc::u2_t)diagnosticsResizeLength};
+		app.GUI.Controls.Text[app.GUI.DiagnosticsControls[::llc::GUI_VIEWPORT_Client]].Text = {app.GUI.DiagnosticsText[::llc::GUI_VIEWPORT_Client].Storage, (::llc::u2_t)diagnosticsClientLength};
+		app.GUI.Controls.SetUpdated(app.GUI.DiagnosticsControls[::llc::GUI_VIEWPORT_Root], false);
+		app.GUI.Controls.SetUpdated(app.GUI.DiagnosticsControls[::llc::GUI_VIEWPORT_TitleBar], false);
+		app.GUI.Controls.SetUpdated(app.GUI.DiagnosticsControls[::llc::GUI_VIEWPORT_Resize], false);
+		app.GUI.Controls.SetUpdated(app.GUI.DiagnosticsControls[::llc::GUI_VIEWPORT_Client], false);
+	}
 	rtrn 0;
 }
 
@@ -350,7 +368,9 @@ sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path
 	app.Editor.SelectionAnchor = app.Editor.SelectionActive = (::llc::u2_t)-1;
 	app.FileOffset = 0;
 	app.FileColumnOffset = 0;
-	app.GUI.Controls.SetHidden(app.Keyboard.IdRoot, true);
+	app.GUI.Controls.SetHidden(app.Input.IdRoot, true);
+	app.GUI.Controls.SetHidden(app.Input.IdText, false);
+	app.GUI.Controls.Placement[app.Input.IdRoot] = app.InputPlacement;
 	app.GUI.Controls.SetHidden(app.Editor.IdKeyboard, true);
 	app.GUI.Controls.SetHidden(app.Editor.IdCursor, true);
 	app.GUI.Controls.SetDisabled(app.Viewports[1].IdControl + IDE_VIEWPORT_SAVE, true);
@@ -460,6 +480,12 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	app.GUI.Controls.States[app.Desktop].Mask = ::llc::bit_clear(app.GUI.Controls.States[app.Desktop].Mask, ::llc::GUI_CONTROL_FLAG_DrawClient);
 	app.GUI.Controls.Constraints[app.Desktop].AttachSizeToControl = {app.Desktop, app.Desktop};
 	::sampleGUIControlThemeApply(app.GUI, app.Desktop, 2);
+	::llc::SControlPlacement diagnosticsRow = {};
+	diagnosticsRow.Area = {{18, 0}, {360, 24}};
+	diagnosticsRow.Border = {1, 1, 1, 1};
+	diagnosticsRow.Margin = {1, 1, 1, 1};
+	diagnosticsRow.Align = ::llc::ALIGN_BOTTOM_LEFT;
+	if_fail_fe(::llc::guiCreateControlList<::llc::GUI_VIEWPORT>(app.GUI, ::llc::DIRECTION_UP, ::llc::CID_INVALID, diagnosticsRow, ::llc::ALIGN_CENTER_LEFT, app.GUI.DiagnosticsControls));
 	app.Help = ::llc::controlCreateChild(app.GUI, app.Desktop);
 	if_true_fe(app.Help < 0);
 	app.GUI.Controls.Placement[app.Help].Area = {{18, 18}, {1040, 42}};
@@ -493,9 +519,10 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		}));
 		rtrn 0;
 	}));
-	if_fail_fe(::llc::inputBoxCreate(app.RenameInput, app.GUI));
-	app.RenameInput.MaxLength = 255;
-	app.GUI.Controls.Placement[app.RenameInput.IdRoot].Align = ::llc::ALIGN_CENTER_BOTTOM;
+	if_fail_fe(::llc::inputBoxCreate(app.Input, app.GUI));
+	app.Input.MaxLength = 255;
+	app.GUI.Controls.Placement[app.Input.IdRoot].Align = ::llc::ALIGN_CENTER_BOTTOM;
+	app.InputPlacement = app.GUI.Controls.Placement[app.Input.IdRoot];
 	if_fail_fe(app.GUI.Controls.Draw.enumerate([&app](::llc::u2_t i, ::llc::SControlDraw & draw) {
 		if(!draw.UseNewPalettes) ::sampleGUIControlThemeApply(app.GUI, (::llc::cid_t)i, 2);
 		rtrn 0;
@@ -514,12 +541,11 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 	::sampleGUIControlThemeApply(app.GUI, app.Editor.IdCursor, 1);
 	app.GUI.Controls.SetDisabled(app.Editor.IdCursor, true);
 	app.GUI.Controls.SetHidden(app.Editor.IdCursor, true);
-	if_fail_fe(::llc::virtualKeyboardSetup437(app.GUI, app.Keyboard));
-	::sampleGUIControlThemeApply(app.GUI, app.Keyboard.IdRoot, 2);
-	for(::llc::u2_t iCharacter = 0; iCharacter < app.Keyboard.Characters.size(); ++iCharacter)
-		::sampleGUIControlThemeApply(app.GUI, app.Keyboard.Characters[iCharacter].IdControl, 2);
-	for(::llc::u2_t iCommand = 0; iCommand < app.Keyboard.Commands.size(); ++iCommand)
-		::sampleGUIControlThemeApply(app.GUI, app.Keyboard.Commands[iCommand].IdControl, 2);
+	::sampleGUIControlThemeApply(app.GUI, app.Input.VirtualKeyboard.IdRoot, 2);
+	for(::llc::u2_t iCharacter = 0; iCharacter < app.Input.VirtualKeyboard.Characters.size(); ++iCharacter)
+		::sampleGUIControlThemeApply(app.GUI, app.Input.VirtualKeyboard.Characters[iCharacter].IdControl, 2);
+	for(::llc::u2_t iCommand = 0; iCommand < app.Input.VirtualKeyboard.Commands.size(); ++iCommand)
+		::sampleGUIControlThemeApply(app.GUI, app.Input.VirtualKeyboard.Commands[iCommand].IdControl, 2);
 	app.Editor.IdKeyboard = ::llc::controlCreateChild(app.GUI, app.Viewports[1].IdControl + ::llc::VIEWPORT_CONTROL_TARGET);
 	if_true_fe(app.Editor.IdKeyboard < 0);
 	app.GUI.Controls.Placement[app.Editor.IdKeyboard].Area = {{18, 18}, {100, 24}};
@@ -557,13 +583,13 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		rtrn ::llc::APPLICATION_STATE_EXIT;
 	if(app.GUI.Controls.IsAction(app.Exit))
 		rtrn ::llc::APPLICATION_STATE_EXIT;
-	if(app.RenameInput.Editing) {
+	if(app.Input.Editing) {
 		::llc::acid controls = {};
 		if_fail_fe(::llc::guiGetProcessableControls(app.GUI, controls));
-		cnst ::llc::err_t action = app.RenameInput.Update(app.GUI, app.RenameInput.VirtualKeyboard, app.Window.EventQueue, controls);
+		cnst ::llc::err_t action = app.Input.Update(app.GUI, app.Input.VirtualKeyboard, app.Window.EventQueue, controls);
 		if_fail_fe(action);
 		if(action == INT_MAX) {
-			cnst ::llc::vcst_t name = app.RenameInput.Text;
+			cnst ::llc::vcst_t name = app.Input.Text;
 			if(!name.size() || name == "." || name == ".." || name.find('/') >= 0 || name.find((sc_t)92) >= 0 || name.find(':') >= 0) {
 				if_fail_fe(::llc::controlTextSet(app.GUI, app.Help, "RENAME: enter a filename, without a path"));
 				rtrn 0;
@@ -593,7 +619,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 				app.FolderSelection.fill(0);
 				if_fail_fe(::desktopFolderRowsRefresh(app));
 			}
-			app.RenameInput.Edit(app.GUI, false);
+			app.Input.Edit(app.GUI, false);
 		}
 		rtrn 0;
 	}
@@ -691,19 +717,40 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		}
 		else if(app.GUI.Controls.IsAction(app.FolderActions[i][1])) {
 			if_fail_fe(::llc::pathNameCompose(app.FolderPath, app.FolderEntries.Name[entry], app.RenamePath));
-			if_fail_fe(app.RenameInput.SetText(app.GUI, app.FolderEntries.Name[entry]));
-			app.RenameInput.Edit(app.GUI, true);
+			app.Input.MaxLength = 255;
+			if_fail_fe(::llc::controlSetParent(app.GUI, app.Input.IdRoot, ::llc::CID_INVALID));
+			app.GUI.Controls.Constraints[app.Input.IdRoot] = {};
+			app.GUI.Controls.Constraints[app.Input.IdText] = {};
+			app.GUI.Controls.Placement[app.Input.IdRoot] = app.InputPlacement;
+			app.GUI.Controls.SetHidden(app.Input.IdText, false);
+			app.GUI.Controls.SetHidden(app.Input.VirtualKeyboard.IdRoot, false);
+			if_fail_fe(app.Input.SetText(app.GUI, app.FolderEntries.Name[entry]));
+			app.Input.Edit(app.GUI, true);
 		}
 		rtrn 0;
 	}));
-	if(app.RenameInput.Editing) rtrn 0;
+	if(app.Input.Editing) rtrn 0;
 	if(app.OpenFile.size() && app.FileBytes.find((sc_t)'\0') < 0) {
 		cnst ::llc::n2u2_t cursorBefore = app.Editor.Cursor;
-		if(app.GUI.Controls.IsAction(app.Editor.IdKeyboard))
-			app.GUI.Controls.SetHidden(app.Keyboard.IdRoot, false == app.GUI.Controls.IsHidden(app.Keyboard.IdRoot));
+		if(app.GUI.Controls.IsAction(app.Editor.IdKeyboard)) {
+			cnst bool showKeyboard = app.GUI.Controls.IsHidden(app.Input.IdRoot);
+			if(showKeyboard) {
+				if_fail_fe(::llc::controlSetParent(app.GUI, app.Input.IdRoot, ::llc::CID_INVALID));
+				app.GUI.Controls.Constraints[app.Input.IdRoot] = {};
+				app.GUI.Controls.Constraints[app.Input.IdText] = {};
+				app.GUI.Controls.Placement[app.Input.IdRoot] = app.InputPlacement;
+				app.GUI.Controls.SetHidden(app.Input.IdText, true);
+				app.GUI.Controls.SetHidden(app.Input.VirtualKeyboard.IdRoot, false);
+				app.GUI.Controls.SetHidden(app.Input.IdRoot, false);
+			}
+			else {
+				app.GUI.Controls.SetHidden(app.Input.IdRoot, true);
+				app.GUI.Controls.SetHidden(app.Input.IdText, false);
+			}
+		}
 		if_fail_fe(::desktopEditorSelectionUpdate(app));
 		if(app.GUI.Controls.IsSelected(app.Viewports[1].IdControl))
-			if_fail_fe(::fileViewerEditorInput(app.GUI, app.Keyboard, app.Editor, app.Window.EventQueue, *app.Window.Input));
+			if_fail_fe(::fileViewerEditorInput(app.GUI, app.Input.VirtualKeyboard, app.Editor, app.Window.EventQueue, *app.Window.Input));
 		if(app.TextBytesBegin != app.Editor.FileText.begin() || app.TextBytesSize != app.Editor.FileText.size() || app.TextLineCount != app.Editor.FileLines.size())
 			if_fail_fe(::desktopTextRowsRebuild(app));
 		if(!app.WordWrap && cursorBefore != app.Editor.Cursor) {
@@ -771,7 +818,7 @@ stct SQwenIDEModel {
 	::llc::SQwen35Config Config = {};
 	::llc::SQwen35State State = {};
 	::llc::SQwen35Workspace Workspace = {};
-	::llc::SQwen35Tokenizer Tokenizer = {};
+	::llc::SGGUFTokenizer Tokenizer = {};
 	::llc::u3_t EndMessageToken = (::llc::u3_t)-1;
 };
 
@@ -789,7 +836,6 @@ using FQwenIDEProgress = ::llc::function<::llc::err_t(const SQwenIDEWork &, cons
 
 stct SIDEConsole : SLocalConsole {
 	::llc::SViewport Viewport = {};
-	::llc::SInputBox Input = {};
 	::llc::cid_t QwenStatus = ::llc::CID_INVALID, QwenMetrics = ::llc::CID_INVALID, QwenMemory = ::llc::CID_INVALID, QwenSystemMemory = ::llc::CID_INVALID;
 	::llc::cid_t Command = ::llc::CID_INVALID;
 	::llc::string Title = {};
@@ -826,8 +872,8 @@ stct SApplication {
 	::llc::astatic<::llc::string, 7> Endpoints = {};
 	::llc::astatic<::llc::string, 7> EndpointLabels = {};
 	::llc::acid EndpointControls = {}, ConnectHosts = {};
-	::llc::SInputBox EndpointInput = {};
 	::llc::s2_t EndpointEditing = -1;
+	SIDEConsole * InputConsole = nullptr;
 	::llc::SFramework	Framework;
 	SSampleGUIViewport	Sample;
 	::llc::string		ScreenshotDirectory = {};
@@ -1080,7 +1126,7 @@ sttc ::llc::err_t ideQwenSessionRun(SQwenIDEWork & work, ::llc::vcst_t modelPath
 	::llc::au3_t promptTokens = {}, generatedTokens = {};
 	work.Stage = QWEN_WORK_STAGE_TOKENIZE;
 	if(progress) if_fail_fe(progress(work, session.get()));
-	if_fail_fe(session->Tokenizer.Encode(promptText, promptTokens));
+	if_fail_fe(::llc::qwenEncode(session->Tokenizer, promptText, promptTokens));
 	work.TokenCount = promptTokens.size();
 	cnst ::llc::view<cnst ::llc::u3_t> prompt = {promptTokens.begin(), promptTokens.size()};
 	work.Stage = QWEN_WORK_STAGE_GENERATE;
@@ -1093,7 +1139,7 @@ sttc ::llc::err_t ideQwenSessionRun(SQwenIDEWork & work, ::llc::vcst_t modelPath
 	::llc::string response = {};
 	work.Stage = QWEN_WORK_STAGE_DECODE;
 	if(progress) if_fail_fe(progress(work, session.get()));
-	if_fail_fe(session->Tokenizer.Decode(responseTokens, response));
+	if_fail_fe(session->Tokenizer.DecodeGPT2(responseTokens, response));
 	if_fail_fe(::llc::append_strings(work.Result, "Qwen: ", response));
 	work.Session = session;
 	work.TokenCount = responseCount;
@@ -1549,10 +1595,19 @@ sttc ::llc::err_t ideConsoleCreate(SApplication & app, bool remoteMode, bool qwe
 		if(existing >= 0) {
 			SIDEConsole & console = *app.Consoles[existing];
 			console.Active = true;
+			app.InputConsole = &console;
+			if_fail_fe(::llc::controlSetParent(gui, app.Sample.Input.IdRoot, console.Viewport.IdControl));
+			gui.Controls.Placement[app.Sample.Input.IdRoot].Area = {{6, 6}, {620, 22}};
+			gui.Controls.Placement[app.Sample.Input.IdRoot].Align = ::llc::ALIGN_BOTTOM_LEFT;
+			gui.Controls.Constraints[app.Sample.Input.IdRoot].AttachSizeToControl.x = console.Target;
+			gui.Controls.Constraints[app.Sample.Input.IdText].AttachSizeToControl.x = app.Sample.Input.IdRoot;
+			app.Sample.Input.MaxLength = 4096;
+			gui.Controls.SetHidden(app.Sample.Input.IdText, false);
+			gui.Controls.SetHidden(app.Sample.Input.VirtualKeyboard.IdRoot, true);
 			gui.Controls.SetHidden(console.Viewport.IdControl, false);
 			if_fail_fe(::llc::controlToFront(gui, console.Viewport.IdControl));
-			if_fail_fe(console.Input.Edit(gui, true));
-			if_fail_fe(::llc::controlToFront(gui, console.Input.IdRoot));
+			if_fail_fe(app.Sample.Input.Edit(gui, true));
+			if_fail_fe(::llc::controlToFront(gui, app.Sample.Input.IdRoot));
 			rtrn ::llc::controlMetricsInvalidate(gui, console.Viewport.IdControl);
 		}
 	}
@@ -1621,14 +1676,7 @@ sttc ::llc::err_t ideConsoleCreate(SApplication & app, bool remoteMode, bool qwe
 		row.Area.Size = {0, 21};
 		row.Margin = {3, 1, 3, 1};
 		if_fail_fe(::llc::guiCreateControlList(gui, ::llc::DIRECTION_DOWN, {labels, ::llc::size(labels)}, console.Target, row, ::llc::ALIGN_CENTER_LEFT, console.ConsoleControls));
-		if_fail_fe(::llc::inputBoxCreate(console.Input, gui, console.Viewport.IdControl));
-		console.Command = console.Input.IdText;
-		gui.Controls.SetHidden(console.Input.VirtualKeyboard.IdRoot, true);
-		gui.Controls.Placement[console.Input.IdRoot].Area = {{6, 6}, {620, 22}};
-		gui.Controls.Placement[console.Input.IdRoot].Align = ::llc::ALIGN_BOTTOM_LEFT;
-		gui.Controls.Constraints[console.Input.IdRoot].AttachSizeToControl.x = console.Target;
-		gui.Controls.Constraints[console.Input.IdText].AttachSizeToControl.x = console.Input.IdRoot;
-		console.Input.MaxLength = 4096;
+		console.Command = app.Sample.Input.IdText;
 		if(!remoteMode && !qwenMode)
 			if_fail_fe(::consoleBrokerSetup(console));
 		if_fail_fe(gui.Controls.Draw.enumerate([&gui, first](::llc::u2_t i, ::llc::SControlDraw &) {
@@ -1643,13 +1691,21 @@ sttc ::llc::err_t ideConsoleCreate(SApplication & app, bool remoteMode, bool qwe
 	if(!remoteMode && !qwenMode)
 		if_fail_fe(::consoleBrokerStart(console));
 	if_fail_fe(console.ConsoleLines.clear());
-	if_fail_fe(console.Input.SetText(gui, {}));
-	if_fail_fe(app.Consoles.for_each([&](::llc::pobj<SIDEConsole> & other) { other->Input.Editing = false; rtrn 0; }));
+	if_fail_fe(app.Sample.Input.SetText(gui, {}));
+	app.InputConsole = &console;
+	if_fail_fe(::llc::controlSetParent(gui, app.Sample.Input.IdRoot, console.Viewport.IdControl));
+	gui.Controls.Placement[app.Sample.Input.IdRoot].Area = {{6, 6}, {620, 22}};
+	gui.Controls.Placement[app.Sample.Input.IdRoot].Align = ::llc::ALIGN_BOTTOM_LEFT;
+	gui.Controls.Constraints[app.Sample.Input.IdRoot].AttachSizeToControl.x = console.Target;
+	gui.Controls.Constraints[app.Sample.Input.IdText].AttachSizeToControl.x = app.Sample.Input.IdRoot;
+	app.Sample.Input.MaxLength = 4096;
+	gui.Controls.SetHidden(app.Sample.Input.IdText, false);
+	gui.Controls.SetHidden(app.Sample.Input.VirtualKeyboard.IdRoot, true);
 	console.Active = true;
 	gui.Controls.SetHidden(console.Viewport.IdControl, false);
 	if_fail_fe(::llc::controlToFront(gui, console.Viewport.IdControl));
-	if_fail_fe(console.Input.Edit(gui, true));
-	if_fail_fe(::llc::controlToFront(gui, console.Input.IdRoot));
+	if_fail_fe(app.Sample.Input.Edit(gui, true));
+	if_fail_fe(::llc::controlToFront(gui, app.Sample.Input.IdRoot));
 	if_fail_fe(::consoleWrite(console, qwenMode ? ::llc::vcst_t{"Set a model with /model PATH_TO_GGUF, then type a message. /clear resets the chat."} : remoteMode ? ::llc::vcst_t{"Remote console ready. Type a command and press Enter."} : ::llc::vcst_t{"Local console ready. Type a command and press Enter."}));
 	rtrn ::llc::controlMetricsInvalidate(gui, console.Viewport.IdControl);
 }
@@ -1760,32 +1816,40 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 #endif
 				if_fail_fe(::llc::processBrokerWrite(console.ProcessBroker, console.PendingConsole, {(::llc::u0_t*)exitCommand, ::llc::size(exitCommand) - 1}));
 			}
-			if_fail_fe(console.Input.Edit(gui, false));
+			if(app.InputConsole == &console) {
+				if_fail_fe(app.Sample.Input.Edit(gui, false));
+				if_fail_fe(::llc::controlSetParent(gui, app.Sample.Input.IdRoot, ::llc::CID_INVALID));
+				gui.Controls.Constraints[app.Sample.Input.IdRoot] = {};
+				gui.Controls.Constraints[app.Sample.Input.IdText] = {};
+				gui.Controls.Placement[app.Sample.Input.IdRoot] = app.Sample.InputPlacement;
+				gui.Controls.SetHidden(app.Sample.Input.IdText, false);
+				app.InputConsole = nullptr;
+			}
 			gui.Controls.SetHidden(console.Viewport.IdControl, true);
 			rtrn 0;
 		}
 		if_fail_fe(::llc::viewportUpdate(gui, *app.Framework.RootWindow.Input, console.Viewport));
-		if(gui.Controls.IsAction(console.Command)) {
-			if_fail_fe(app.Consoles.for_each([&](::llc::pobj<SIDEConsole> & other) { other->Input.Editing = false; rtrn 0; }));
-			if_fail_fe(console.Input.Edit(gui, true));
-			if_fail_fe(::llc::controlToFront(gui, console.Input.IdRoot));
+		if(gui.Controls.IsAction(console.Command) && gui.Controls.States[app.Sample.Input.IdRoot].Parent == console.Viewport.IdControl) {
+			app.InputConsole = &console;
+			if_fail_fe(app.Sample.Input.Edit(gui, true));
+			if_fail_fe(::llc::controlToFront(gui, app.Sample.Input.IdRoot));
 		}
-		if(console.Input.Editing) {
+		if(app.InputConsole == &console && app.Sample.Input.Editing) {
 			editing = true;
-			cnst ::llc::err_t result = console.Input.Update(gui, console.Input.VirtualKeyboard, app.Framework.RootWindow.EventQueue, controls);
+			cnst ::llc::err_t result = app.Sample.Input.Update(gui, app.Sample.Input.VirtualKeyboard, app.Framework.RootWindow.EventQueue, controls);
 			if_fail_fe(result);
-			gui.Controls.SetHidden(console.Input.IdRoot, false);
-			if(result == INT_MAX && console.Input.Text.size()) {
+			gui.Controls.SetHidden(app.Sample.Input.IdRoot, false);
+			if(result == INT_MAX && app.Sample.Input.Text.size()) {
 			if(console.QwenMode) {
-				if_fail_fe(::ideQwenChatInput(app, console, console.Input.Text));
+				if_fail_fe(::ideQwenChatInput(app, console, app.Sample.Input.Text));
 			}
 			else if(console.RemoteMode) {
-					if_fail_fe(::ideClientConsoleSend(app, console, console.Input.Text));
+					if_fail_fe(::ideClientConsoleSend(app, console, app.Sample.Input.Text));
 				}
 				else {
-					if_fail_fe(::consoleBrokerRun(console, console.Input.Text));
+					if_fail_fe(::consoleBrokerRun(console, app.Sample.Input.Text));
 				}
-				if_fail_fe(console.Input.SetText(gui, {}));
+				if_fail_fe(app.Sample.Input.SetText(gui, {}));
 			}
 		}
 		rtrn ::consoleRowsRefresh(console);
@@ -1904,8 +1968,6 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 			gui.Controls.States[id].Mask &= ~(::llc::GUI_CONTROL_FLAG_Hovered | ::llc::GUI_CONTROL_FLAG_Pressed | ::llc::GUI_CONTROL_FLAG_Action);
 		rtrn 0;
 	}));
-	if_fail_fe(::llc::inputBoxCreate(app.EndpointInput, gui));
-	gui.Controls.Placement[app.EndpointInput.IdRoot].Align = ::llc::ALIGN_CENTER_BOTTOM;
 	if_fail_fe(gui.Controls.Draw.enumerate([&gui, firstNetworkControl](::llc::u2_t i, ::llc::SControlDraw & draw) {
 		if(i >= firstNetworkControl && !draw.UseNewPalettes)
 			::sampleGUIControlThemeApply(gui, (::llc::cid_t)i, 2);
@@ -1966,7 +2028,7 @@ if_fail_w(app.RemoteConsoles.for_each([](::llc::pobj<SLocalConsole> & console) {
 				if_fail_w(::llc::fileEventApply(event));
 				rtrn 0;
 			}
-			if(event.Type == ::llc::FILE_EVENT_QueryRangeHash) { ::llc::SEvent<::llc::FILE_EVENT> reply; if_fail_fe(::llc::fileEventApply(event, reply)); if_true_fe(iClient >= app.Server.SocketServer.Clients.size() || !app.Server.SocketServer.Clients[iClient]); ::llc::SConnection & client = *app.Server.SocketServer.Clients[iClient]; ::llc::au0_t serialized; if_fail_fe(reply.Save(serialized)); rtrn ::llc::connectionPushData(client, client.Queue, serialized, true, true, 3); }
+			if(event.Type == ::llc::FILE_EVENT_QueryRangeHash || event.Type == ::llc::FILE_EVENT_QueryWorkingDirectory || event.Type == ::llc::FILE_EVENT_QueryDirectory) { ::llc::SEvent<::llc::FILE_EVENT> reply; if_fail_fe(::llc::fileEventApply(event, reply)); if_true_fe(iClient >= app.Server.SocketServer.Clients.size() || !app.Server.SocketServer.Clients[iClient]); ::llc::SConnection & client = *app.Server.SocketServer.Clients[iClient]; ::llc::au0_t serialized; if_fail_fe(reply.Save(serialized)); rtrn ::llc::connectionPushData(client, client.Queue, serialized, true, true, 3); }
 			rtrn 0;
 		});
 }
@@ -2015,33 +2077,46 @@ if_fail_fe(::ideRemoteConsolesUpdate(app));
 	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE)
 		if_fail_fe(::llc::controlTextSet(gui, app.Client.UI.Info[::llc::UI_CLIENT_INFO_Connected], app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_HANDSHAKE ? ::llc::vcst_t{"Connecting"} : ::llc::vcst_t{"Disconnected"}));
 	if_fail_fe(::llc::controlTextSet(gui, app.Server.UI.Input[::llc::UI_SERVER_INPUT_Stop], app.Server.SocketServer.Listen ? ::llc::vcst_t{"Stop server"} : ::llc::vcst_t{"Start server"}));
-	if(app.EndpointInput.Editing) {
+	if(app.EndpointEditing >= 0 && app.Sample.Input.Editing) {
 		::llc::acid controlsToProcess = {};
 		if_fail_fe(::llc::guiGetProcessableControls(gui, controlsToProcess));
-		cnst ::llc::err_t editResult = app.EndpointInput.Update(gui, app.EndpointInput.VirtualKeyboard, app.Framework.RootWindow.EventQueue, controlsToProcess);
+		cnst ::llc::err_t editResult = app.Sample.Input.Update(gui, app.Sample.Input.VirtualKeyboard, app.Framework.RootWindow.EventQueue, controlsToProcess);
 		if_fail_fe(editResult);
-		if(INT_MAX == editResult && app.EndpointInput.Text.size()) {
+		if(INT_MAX == editResult && app.Sample.Input.Text.size()) {
 			cnst ::llc::u2_t i = (::llc::u2_t)app.EndpointEditing;
-			app.Endpoints[i] = app.EndpointInput.Text;
+			app.Endpoints[i] = app.Sample.Input.Text;
 			app.Client.RemoteIp = app.Endpoints[0];
 			app.Client.RemotePort = app.Endpoints[1];
 			app.Server.Port = app.Endpoints[2];
 			if_fail_w(::ideEndpointSettings(app, gui));
-			app.EndpointInput.Edit(gui, false);
+			if_fail_fe(app.Sample.Input.Edit(gui, false));
+			if_fail_fe(::llc::controlSetParent(gui, app.Sample.Input.IdRoot, ::llc::CID_INVALID));
+			gui.Controls.Constraints[app.Sample.Input.IdRoot] = {};
+			gui.Controls.Constraints[app.Sample.Input.IdText] = {};
+			gui.Controls.Placement[app.Sample.Input.IdRoot] = app.Sample.InputPlacement;
+			gui.Controls.SetHidden(app.Sample.Input.IdText, false);
+			app.EndpointEditing = -1;
 		}
 		rtrn 0;
 	}
-	if_fail_fe(app.EndpointControls.enumerate([&app, &gui](::llc::u2_t i, ::llc::cid_t & id) {
+	if_fail_fe(app.EndpointControls.enumerate([&app, &gui, &consoleEditing](::llc::u2_t i, ::llc::cid_t & id) {
 		if(gui.Controls.IsAction(id)
-			&& i < 5 && ((i == 2 || i == 4) ? !app.Server.SocketServer.Listen : app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_DISCONNECTED)) {
+			&& !consoleEditing && i < 5 && ((i == 2 || i == 4) ? !app.Server.SocketServer.Listen : app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_DISCONNECTED)) {
 			app.EndpointEditing = (::llc::s2_t)i;
-			app.EndpointInput.MaxLength = i == 0 ? 255 : 5;
-			if_fail_fe(app.EndpointInput.SetText(gui, app.Endpoints[i]));
-			app.EndpointInput.Edit(gui, true);
+			app.InputConsole = nullptr;
+			if_fail_fe(::llc::controlSetParent(gui, app.Sample.Input.IdRoot, ::llc::CID_INVALID));
+			gui.Controls.Constraints[app.Sample.Input.IdRoot] = {};
+			gui.Controls.Constraints[app.Sample.Input.IdText] = {};
+			gui.Controls.Placement[app.Sample.Input.IdRoot] = app.Sample.InputPlacement;
+			app.Sample.Input.MaxLength = i == 0 ? 255 : 5;
+			gui.Controls.SetHidden(app.Sample.Input.IdText, false);
+			gui.Controls.SetHidden(app.Sample.Input.VirtualKeyboard.IdRoot, false);
+			if_fail_fe(app.Sample.Input.SetText(gui, app.Endpoints[i]));
+			app.Sample.Input.Edit(gui, true);
 		}
 		rtrn 0;
 	}));
-	if(app.EndpointInput.Editing || consoleEditing) {
+	if((app.EndpointEditing >= 0 && app.Sample.Input.Editing) || consoleEditing) {
 		::llc::sleep(1);
 		rtrn 0;
 	}
