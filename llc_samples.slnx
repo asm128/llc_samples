@@ -115,4 +115,14 @@
     <BuildType Solution="Debug-MT|*" Project="Debug" />
     <BuildType Solution="Release-MT|*" Project="Release" />
   </Project>
+  <Project Path="battleground/battleground.vcxproj" Id="bd91b21c-c6c5-40ea-9e8a-b18487441561">
+    <BuildDependency Project="../llc/llc/llc.vcxproj" />
+  </Project>
+  <Project Path="mineback/mineback.vcxproj" Id="0b91e3d1-5583-4018-9ec-a8fc8ddc62c7">
+    <BuildDependency Project="../llc/llc/llc.vcxproj" />
+    <BuildDependency Project="battleground/battleground.vcxproj" />
+  </Project>
+  <Project Path="minefront/minefront.vcxproj" Id="360d4612-5135-4d1e-98f8-2744cb2ed936">
+    <BuildDependency Project="../llc/llc/llc.vcxproj" />
+  </Project>
 </Solution>
