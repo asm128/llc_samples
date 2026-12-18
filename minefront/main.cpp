@@ -323,7 +323,6 @@ static	int											cgiRelay			(const ::llc::SCGIRuntimeValues & runtimeValues,
 			if_fail_fef(::llc::append_string(output, " </tr>")				, "%s", "Out of memory?");
 
 			//uint32_t							timeElapsed					= 0;
-			//::llc::parseIntegerDecimal(strTimeElapsed, &timeElapsed);
 			if_fail_fef(::llc::append_string(output, " <tr>")				, "%s", "Out of memory?");
 			if_fail_fef(::llc::append_string(output, " <td colspan=6 style=\"text-align:center;\">")	, "%s", "Out of memory?");
 
