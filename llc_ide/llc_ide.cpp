@@ -989,8 +989,8 @@ sttc ::llc::err_t ideRemoteConsolesUpdate(SApplication & app) {
 sttc ::llc::err_t ideClientConsoleSend(SApplication & app, SIDEConsole & console, ::llc::vcst_t command) {
 	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE)
 		rtrn ::consoleWrite(console, "Not connected to the IDE host.");
-	::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> event;
-	if_fail_fe(::llc::sampleConsoleEventSave(event, ::llc::SAMPLE_CONSOLE_EVENT_Input, command.as<::llc::u0_c>()));
+	::llc::SEvent<::llc::EVENT_PROCESS> event;
+	if_fail_fe(::llc::processEventSave(event, ::llc::EVENT_PROCESS_Input, command.as<::llc::u0_c>()));
 	::llc::pobj<::llc::au0_t> payload = {};
 	if_null_fe(payload.create());
 	if_fail_fe(event.Save(*payload));
@@ -1026,10 +1026,10 @@ sttc ::llc::err_t ideClientAIEventSend(SApplication & app, SIDEConsole & console
 }
 
 sttc ::llc::err_t ideClientConsoleReceive(SApplication & app) {
-	::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> eventCache = {};
-	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> &)> handler =
-		[](::llc::u2_t, SApplication & app, cnst ::llc::SEvent<::llc::SAMPLE_CONSOLE_EVENT> & event) -> ::llc::err_t {
-			if(event.Type != ::llc::SAMPLE_CONSOLE_EVENT_Output)
+	::llc::SEvent<::llc::EVENT_PROCESS> eventCache = {};
+	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEvent<::llc::EVENT_PROCESS> &)> handler =
+		[](::llc::u2_t, SApplication & app, cnst ::llc::SEvent<::llc::EVENT_PROCESS> & event) -> ::llc::err_t {
+			if(event.Type != ::llc::EVENT_PROCESS_Output)
 				return (::llc::err_t)0;
 			cnst ::llc::err_t consoleIndex = app.Consoles.find([](cnst ::llc::pobj<SIDEConsole> & console) { rtrn console->RemoteMode; });
 			if(consoleIndex < 0)
