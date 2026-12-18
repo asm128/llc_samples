@@ -9,10 +9,11 @@
 #include "llc_chrono.h"
 #include "llc_parse.h"
 #include "llc_base64.h"
+#include "llc_keyval_view.h"
 
 LLC_USING_TYPEINT();
 
-LLC_CGI_JSON_APP_IMPL();
+LLC_OS_ENTRY_POINT(::llc::cgiMain);
 
 ::llc::err_t									gameStateId						(::llc::array_pod<sc_t> & fileName, const ::llc::vcst_t & ip, const ::llc::vcst_t & port)	{
 	::llc::array_pod<sc_t>							temp;
@@ -23,7 +24,7 @@ LLC_CGI_JSON_APP_IMPL();
 	uint64_t											now								= ::llc::timeCurrentInUs();
 	sprintf_s(nowstr, "_%.llu", now);
 	if_fail_fef(temp.append(::llc::vcst_t{nowstr}), "%s", "Out of memory?");
-	if_fail_fef(::llc::base64EncodeFS(temp, fileName)		, "%s", "Out of memory?");
+	if_fail_fef(::llc::base64EncodeFS(temp.as<::llc::u0_c>(), fileName)		, "%s", "Out of memory?");
 	return 0;
 }
 
@@ -85,48 +86,62 @@ struct SMineBackOutputSymbols {
 };
 
 ::llc::err_t									output_cell						(const SMineBackOutputSymbols & symbols, const ::btl::SMineBackCell & cellData, const uint8_t cellHint, ::llc::array_pod<sc_t> & output)	{
-	if(cellData.Boom)
+	if(cellData.Boom) {
 		if_fail_fef(output.append(symbols.Boom), "%s", "Out of memory?");
+	}
 	else if(false == cellData.Show) {
-		if(cellData.Flag)
+		if(cellData.Flag) {
 			if_fail_fef(output.append(symbols.Flag), "%s", "Out of memory?");
-		else if(cellData.What)
+		}
+		else if(cellData.What) {
 			if_fail_fef(output.append(symbols.What), "%s", "Out of memory?");
-		else
+		}
+		else {
 			if_fail_fef(output.append(symbols.Hide), "%s", "Out of memory?");
+		}
 	}
 	else {
 		if_fail_fef(output.push_back('"')			, "%s", "Out of memory?");
-		if(cellHint > 0)
+		if(cellHint > 0) {
 			if_fail_fef(output.push_back('0' + cellHint)	, "%s", "Out of memory?");
-		else
+		}
+		else {
 			if_fail_fef(output.push_back(' ')	, "%s", "Out of memory?");
+		}
 		if_fail_fef(output.push_back('"')			, "%s", "Out of memory?");
 	}
 	return 0;
 }
 
 ::llc::err_t									output_cell_ad					(const SMineBackOutputSymbols & symbols, const ::btl::SMineBackCell & cellData, const uint8_t cellHint, ::llc::array_pod<sc_t> & output)	{
-	if(cellData.Boom)
+	if(cellData.Boom) {
 		if_fail_fef(output.append(symbols.Boom), "%s", "Out of memory?");
+	}
 	else if(false == cellData.Show) {
-		if(cellData.Flag && false == cellData.Mine)
+		if(cellData.Flag && false == cellData.Mine) {
 			if_fail_fef(output.append(symbols.Fail), "%s", "Out of memory?");
-		else if(cellData.Flag)
+		}
+		else if(cellData.Flag) {
 			if_fail_fef(output.append(symbols.Flag), "%s", "Out of memory?");
-		else if(cellData.Mine)
+		}
+		else if(cellData.Mine) {
 			if_fail_fef(output.append(symbols.Mine), "%s", "Out of memory?");
-		else if(cellData.What)
+		}
+		else if(cellData.What) {
 			if_fail_fef(output.append(symbols.What), "%s", "Out of memory?");
-		else
+		}
+		else {
 			if_fail_fef(output.append(symbols.Hide), "%s", "Out of memory?");
+		}
 	}
 	else {
 		if_fail_fef(output.push_back('"')			, "%s", "Out of memory?");
-		if(cellHint > 0)
+		if(cellHint > 0) {
 			if_fail_fef(output.push_back('0' + cellHint)	, "%s", "Out of memory?");
-		else
+		}
+		else {
 			if_fail_fef(output.push_back(' ')	, "%s", "Out of memory?");
+		}
 		if_fail_fef(output.push_back('"')			, "%s", "Out of memory?");
 	}
 	return 0;
@@ -252,17 +267,18 @@ struct SActionResult {
 	::llc::view_const_string							actionCellY;
 	::llc::n2<uint32_t>							actionCellCoord						= {(uint32_t)-1, (uint32_t)-1};
 	::llc::view_const_string							action;
+	const ::llc::view<const ::llc::kv<::llc::vcst_t>>	queryStringKeyVals = requestReceived.QueryStringKeyVals;
 	if(requestReceived.Method == ::llc::HTTP_METHOD_GET) {
-		if(::llc::view_const_string{"start"}		== requestPath) {
+		if(::llc::vcst_t{"start"}		== ::llc::vcst_t{requestPath.begin(), requestPath.size()}) {
 			::llc::view_const_string						boardWidth						= {};
 			::llc::view_const_string						boardHeigth						= {};
 			::llc::view_const_string						mineCount						= {};
-			::llc::find(::llc::vcst_t{"width"	}, requestReceived.QueryStringKeyVals, boardWidth	);
-			::llc::find(::llc::vcst_t{"height"	}, requestReceived.QueryStringKeyVals, boardHeigth	);
-			::llc::find(::llc::vcst_t{"mines"	}, requestReceived.QueryStringKeyVals, mineCount	);
+			::llc::find(::llc::vcst_t{"width"	}, queryStringKeyVals, boardWidth	);
+			::llc::find(::llc::vcst_t{"height"	}, queryStringKeyVals, boardHeigth	);
+			::llc::find(::llc::vcst_t{"mines"	}, queryStringKeyVals, mineCount	);
 			::llc::n2<uint32_t>						boardMetrics					= {};
-			::llc::parseIntegerDecimal(boardWidth , &boardMetrics.x);
-			::llc::parseIntegerDecimal(boardHeigth, &boardMetrics.y);
+			::llc::parseIntegerDecimal(boardWidth , boardMetrics.x);
+			::llc::parseIntegerDecimal(boardHeigth, boardMetrics.y);
 			if( false == ::llc::in_range(boardMetrics.x, 2U, 256U)
 			 || false == ::llc::in_range(boardMetrics.y, 2U, 256U)
 			 ) {
@@ -273,7 +289,7 @@ struct SActionResult {
 			}
 			const uint32_t									totalCells						= boardMetrics.x * boardMetrics.y;
 			uint32_t										countMines						= 0;
-			::llc::parseIntegerDecimal(mineCount, &countMines);
+			::llc::parseIntegerDecimal(mineCount, countMines);
 
 			if(0 == countMines || countMines > (totalCells / 2)) countMines
 				= (totalCells > 500) ? (uint32_t)::llc::max(1.0, boardMetrics.Length()) * 4
@@ -288,15 +304,15 @@ struct SActionResult {
 			if_fail_fef(::gameStateSave(gameState, actionResult.IdGame), "Cannot save file state. %s", "Unknown error");
 			return 0;
 		}
-		else if(::llc::view_const_string{"action"} ==	requestPath) {
-			if failed(::llc::find(::llc::vcst_t{"game_id"}, requestReceived.QueryStringKeyVals, actionResult.IdGame))	{
+		else if(::llc::vcst_t{"action"} == ::llc::vcst_t{requestPath.begin(), requestPath.size()}) {
+			if(::llc::failed(::llc::find(::llc::vcst_t{"game_id"}, queryStringKeyVals, actionResult.IdGame))) {
 				static constexpr	const char					responseFormat	[]				= "{ \"status\" : 400, \"description\" :\"Bad Request - 'game_id' element not found in querystring.\" }\r\n";
 				if_fail_fef(output.append(::llc::view_const_string{responseFormat}), "%s", "Out of memory?");
 				return -1;
 			}
-			::llc::err_t									idxCommandNode						= ::llc::find(::llc::vcst_t{"name"	}, requestReceived.QueryStringKeyVals, action)		; (void)idxCommandNode;
-			::llc::err_t									idxActionCellX						= ::llc::find(::llc::vcst_t{"x"	}, requestReceived.QueryStringKeyVals, actionCellX)	; (void)idxActionCellX;
-			::llc::err_t									idxActionCellY						= ::llc::find(::llc::vcst_t{"y"	}, requestReceived.QueryStringKeyVals, actionCellY)	; (void)idxActionCellY;
+			::llc::err_t									idxCommandNode						= ::llc::find(::llc::vcst_t{"name"	}, queryStringKeyVals, action)		; (void)idxCommandNode;
+			::llc::err_t									idxActionCellX						= ::llc::find(::llc::vcst_t{"x"	}, queryStringKeyVals, actionCellX)	; (void)idxActionCellX;
+			::llc::err_t									idxActionCellY						= ::llc::find(::llc::vcst_t{"y"	}, queryStringKeyVals, actionCellY)	; (void)idxActionCellY;
 		}
 		else {
 			if_fail_fef(::llc::append_string(output, "{ \"status\" : 400, \"description\" :\"Bad Request - Invalid command: '")	, "%s", "Out of memory?");
@@ -307,13 +323,13 @@ struct SActionResult {
 	}
 	else {	// Pick up action from POST body
 		::llc::SJSONReader								requestCommands					= {};
-		if failed(::llc::jsonParse(requestCommands, {requestReceived.ContentBody.begin(), requestReceived.ContentBody.size()})) {
+		if(::llc::failed(::llc::readerRead(requestCommands.Reader, {requestReceived.ContentBody.begin(), requestReceived.ContentBody.size()}, ::llc::jsonReaderRulesSet(requestCommands.Reader), (::llc::u1_t)::llc::JSON_PARSE_LLC))) {
 			static constexpr	const char					responseFormat	[]				= "{ \"status\" : 400, \"description\" :\"Bad Request - Content body received is not a valid application/json document. Error at position %u.\" }\r\n";
-			sprintf_s(temp, responseFormat, requestCommands.StateRead.IndexCurrentChar);
+			sprintf_s(temp, responseFormat, requestCommands.Reader.State.IndexCurrentChar);
 			if_fail_fef(output.append(::llc::view_const_string{temp}), "%s", "Out of memory?");
 			return -1;
 		}
-		if failed(::llc::jsonExpressionResolve(::llc::vcst_t{"game_id"}, requestCommands, 0, actionResult.IdGame))	{
+		if(::llc::failed(::llc::jsonExpressionResolve(::llc::vcst_t{"game_id"}, requestCommands, 0, actionResult.IdGame))) {
 			static constexpr	const char					responseFormat	[]				= "{ \"status\" : 400, \"description\" :\"Bad Request - 'game_id' element not found in json document.\" }\r\n";
 			if_fail_fef(output.append(::llc::view_const_string{responseFormat}), "%s", "Out of memory?");
 			return -1;
@@ -322,10 +338,10 @@ struct SActionResult {
 		::llc::err_t									idxActionCellX						= ::llc::jsonExpressionResolve(::llc::vcst_t{"action.x"	}, requestCommands, 0, actionCellX)	; (void)idxActionCellX;
 		::llc::err_t									idxActionCellY						= ::llc::jsonExpressionResolve(::llc::vcst_t{"action.y"	}, requestCommands, 0, actionCellY)	; (void)idxActionCellY;
 	}
-	::llc::parseIntegerDecimal(actionCellX, &actionCellCoord.x);
-	::llc::parseIntegerDecimal(actionCellY, &actionCellCoord.y);
+	::llc::parseIntegerDecimal(actionCellX, actionCellCoord.x);
+	::llc::parseIntegerDecimal(actionCellY, actionCellCoord.y);
 	::llc::err_t									isGameFinished						= ::gameStateLoad(gameState, actionResult.IdGame);
-	if failed(isGameFinished)	{
+	if(::llc::failed(isGameFinished)) {
 		if_fail_fef(::llc::append_string(output, "{ \"status\" : 400, \"description\" :\"Bad Request - Cannot load state for game_id: '"), "%s", "Out of memory?");
 		if_fail_fef(output.append(actionResult.IdGame)																			, "%s", "Out of memory?");
 		if_fail_fef(::llc::append_string(output, "'.\" }\r\n")																			, "%s", "Out of memory?");
@@ -360,12 +376,12 @@ struct SActionResult {
 	return 0;
 }
 
-::llc::err_t									llc_cgi_generate_output			(::llc::SCGIRuntimeValues & runtimeValues, ::llc::array_pod<sc_t> & output)	{
+::llc::err_t									llc_cgi_generate_output			(::llc::SCGIRuntimeValues & runtimeValues, ::llc::string & output)	{
 	::srand((uint32_t)::llc::timeCurrentInUs());
 
 	::llc::SHTTPAPIRequest								requestReceived					= {};
 	bool												isCGIEnviron					= ::llc::httpRequestInit(requestReceived, runtimeValues, true);
-	::llc::aobj<::llc::TKeyValConstString>			environViews;
+	::llc::aobj<::llc::kv<::llc::vcst_t>>			environViews;
 	if (isCGIEnviron) {
 		if_fail_fef(::llc::append_string(output, "Content-type: application/json\r\nCache-Control: no-cache\r\n"), "%s", "Out of memory?");
 		if_fail_fef(::llc::append_string(output, "\r\n")								, "%s", "Out of memory?");
@@ -373,7 +389,7 @@ struct SActionResult {
 			{ ::llc::vcst_t{"GET"}
 			, ::llc::vcst_t{"POST"}
 			};
-		if_fail_fef(::llc::environmentBlockViews(runtimeValues.EntryPointArgs.EnvironmentBlock, environViews), "%s", "If this breaks, we better know ASAP.");
+		environViews = runtimeValues.RuntimeValues.EntryPointArgs.Environment;
 		if(-1 == ::llc::keyValVerify(environViews, "REQUEST_METHOD", allowedMethods)) {
 			if_fail_fef(output.append(STR_RESPONSE_METHOD_INVALID), "%s", "Out of memory?");
 			return 1;
