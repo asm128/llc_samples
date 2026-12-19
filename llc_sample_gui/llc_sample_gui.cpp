@@ -238,6 +238,83 @@ sttc ::llc::cid_t sampleGUIHoveredControl(cnst SSampleGUI & app) nxpt {
 	rtrn ::llc::CID_INVALID;
 }
 
+sttc ::llc::err_t sampleGUIFocusedControlUpdate(SSampleGUI & app) {
+	::llc::cid_t idFocusedSet = ::llc::CID_INVALID;
+	bool focusedCurrentCleared = false;
+	if_fail_fe(app.GUI.Controls.EventQueue.for_each([&](cnst ::llc::pobj<::llc::SEventSystem> & event) -> ::llc::err_t {
+		if(0 == event.get_ref() || event->Type != ::llc::SYSTEM_EVENT_GUI)
+			rtrn 0;
+		rtrn ::llc::eventExtractAndHandle<::llc::EVENT_GUI_CONTROL>(*event, [&](cnst ::llc::SEView<::llc::EVENT_GUI_CONTROL> & child) {
+			if(child.Type != ::llc::EVENT_GUI_CONTROL_StateChange)
+				rtrn (::llc::err_t)0;
+			::llc::vcu0_t payload = child.Data;
+			::llc::SChangeControlState change = {};
+			if_fail_fe(::llc::loadPOD(payload, change));
+			if(change.Set & ::llc::GUI_CONTROL_FLAG_Focused)
+				idFocusedSet = change.Id;
+			if(change.Id == app.ControlFocused && (change.Clear & ::llc::GUI_CONTROL_FLAG_Focused))
+				focusedCurrentCleared = true;
+			rtrn (::llc::err_t)0;
+		});
+	}));
+	if(false == ::llc::controlInvalid(app.GUI, idFocusedSet))
+		app.ControlFocused = idFocusedSet;
+	else if(focusedCurrentCleared)
+		app.ControlFocused = ::llc::CID_INVALID;
+	rtrn 0;
+}
+
+sttc bool sampleGUIKeyboardEnabled(cnst SSampleGUI & app, ::llc::cid_t idControl) nxpt {
+	if(::llc::controlInvalid(app.GUI, idControl))
+		rtrn false;
+	cnst ::llc::SControlState & state = app.GUI.Controls.States[idControl];
+	rtrn 0 != (state.Mask & ::llc::GUI_CONTROL_FLAG_Focused)
+		&& 0 == ::llc::controlHidden(app.GUI, idControl)
+		&& 0 == ::llc::controlDisabled(app.GUI, idControl)
+		;
+}
+
+sttc ::llc::cid_t sampleGUIFocusMove(SSampleGUI & app, bool roots, bool reverse) {
+	cnst ::llc::cid_t idFocused = app.ControlFocused;
+	cnst ::llc::cid_t idParent = roots || ::llc::controlInvalid(app.GUI, idFocused) ? ::llc::CID_INVALID : app.GUI.Controls.States[idFocused].Parent;
+	::llc::acid controls = {};
+	cnst ::llc::vcid controlsKeyboard = app.ControlsKeyboard;
+	if_fail_fe(controlsKeyboard.for_each([&](cnst ::llc::cid_t & idControl) -> ::llc::err_t {
+		if(false == ::sampleGUIKeyboardEnabled(app, idControl) || app.GUI.Controls.States[idControl].Parent != idParent)
+			rtrn 0;
+		rtrn controls.push_back(idControl);
+	}));
+	if(0 == controls.size())
+		rtrn ::llc::CID_INVALID;
+	cnst ::llc::err_t iFocused = controls.find(idFocused);
+	cnst ::llc::u2_t iOrigin = iFocused >= 0 ? (::llc::u2_t)iFocused : (reverse ? 0U : controls.size() - 1U);
+	cnst ::llc::u2_t iNext = reverse ? (iOrigin + controls.size() - 1U) % controls.size() : (iOrigin + 1U) % controls.size();
+	cnst ::llc::cid_t idNext = controls[iNext];
+	if(false == ::llc::controlInvalid(app.GUI, idFocused) && idFocused != idNext)
+		app.GUI.Controls.SetFocused(idFocused, false);
+	app.GUI.Controls.SetFocused(idNext, true);
+	app.ControlFocused = idNext;
+	rtrn idNext;
+}
+
+sttc ::llc::err_t sampleGUIKeyboardUpdate(SSampleGUI & app) {
+	if_fail_fe(::sampleGUIFocusedControlUpdate(app));
+	::llc::cid_t idFocused = app.ControlFocused;
+	if(app.Window.Input->KeyDown(::llc::SYSTEM_KEY_Tab)) {
+		cnst bool roots = 0 != app.Window.Input->KeyboardCurrent.KeyState[::llc::SYSTEM_KEY_Control];
+		cnst bool reverse = 0 != app.Window.Input->KeyboardCurrent.KeyState[::llc::SYSTEM_KEY_Shift];
+		idFocused = ::sampleGUIFocusMove(app, roots, reverse);
+	}
+	cnst ::llc::vcid controlsKeyboard = app.ControlsKeyboard;
+	if(::llc::controlInvalid(app.GUI, idFocused) || controlsKeyboard.find(idFocused) < 0 || false == ::sampleGUIKeyboardEnabled(app, idFocused))
+		rtrn 0;
+	if(app.Window.Input->KeyDown(::llc::SYSTEM_KEY_Enter))
+		app.GUI.Controls.SetAction(idFocused, true);
+	if(app.Window.Input->KeyDown(::llc::SYSTEM_KEY_Space))
+		app.GUI.Controls.SetSelected(idFocused, false == app.GUI.Controls.IsSelected(idFocused));
+	rtrn 0;
+}
+
 sttc ::llc::err_t sampleGUILiveTextUpdate(SSampleGUI & app) {
 	cnst ::llc::SControlState & state = app.GUI.Controls.States[app.ControlLive];
 	cnst bool disabled = 0 != ::llc::controlDisabled(app.GUI, app.ControlLive);
@@ -294,7 +371,7 @@ sttc ::llc::err_t sampleGUIInspectorTextUpdate(SSampleGUI & app, ::llc::cid_t id
 	}
 	if_fail_fe(::sampleGUIControlCreate(app, app.ControlLive, "LIVE", {{24, 138}, {884, 64}}, 2, ::llc::ALIGN_BOTTOM_LEFT));
 	if_fail_fe(::sampleGUIControlCreate(app, app.ControlInspector, "GUI | HOVER:NONE", {{24, 68}, {884, 56}}, 1, ::llc::ALIGN_BOTTOM_LEFT));
-	if_fail_fe(::sampleGUIControlCreate(app, app.ControlHelp, "TAB FOCUS | ENTER/SPACE ACTIVATE | ESC/EXIT CLOSE | PALETTES SHARE ONE 16-SHADE TONE", {{136, 18}, {772, 36}}, 1, ::llc::ALIGN_BOTTOM_LEFT));
+	if_fail_fe(::sampleGUIControlCreate(app, app.ControlHelp, "TAB/SHIFT+TAB LEVEL | CTRL+TAB ROOTS | ENTER ACTIVATE | SPACE SELECT | ESC CLOSE", {{136, 18}, {772, 36}}, 1, ::llc::ALIGN_BOTTOM_LEFT));
 	if_fail_fe(::sampleGUIControlCreate(app, app.ControlExit, "EXIT", {{24, 18}, {96, 36}}, 2, ::llc::ALIGN_BOTTOM_LEFT));
 	if_fail_fe(::sampleGUIControlCreate(app, app.ControlAlignmentTitle, "CONTROL ALIGNMENT / OPPOSITE TEXT ALIGNMENT", {{24, 18}, {332, 42}}, 1, ::llc::ALIGN_TOP_RIGHT));
 	if_fail_fe(::sampleGUIControlCreate(app, app.ControlAlignmentRoot, "", {{24, 76}, {332, 446}}, -1, ::llc::ALIGN_TOP_RIGHT));
@@ -302,6 +379,7 @@ sttc ::llc::err_t sampleGUIInspectorTextUpdate(SSampleGUI & app, ::llc::cid_t id
 		if_fail_fe(::sampleGUIControlCreate(app, app.ControlsAlignment[iAlignment], ::sampleGUIAlignmentText(iAlignment), {{0, 0}, {108, 58}}, 1, ::sampleGUIControlAlignment(iAlignment)));
 		app.GUI.Controls.Text[app.ControlsAlignment[iAlignment]].Align = ::sampleGUITextAlignment(iAlignment);
 		if_fail_fe(::llc::controlSetParent(app.GUI, app.ControlsAlignment[iAlignment], app.ControlAlignmentRoot));
+		app.ControlsKeyboard[6 + iAlignment] = app.ControlsAlignment[iAlignment];
 	}
 	app.ControlsKeyboard[0] = app.ControlMode;
 	for(::llc::u0_t iTheme = 0; iTheme < THEME_COUNT; ++iTheme) {
@@ -320,6 +398,7 @@ sttc ::llc::err_t sampleGUIInspectorTextUpdate(SSampleGUI & app, ::llc::cid_t id
 ::llc::err_t sampleGUIUpdate(SSampleGUI & app, bool systemRequestedExit) {
 	if(systemRequestedExit || app.Window.Closed || app.Window.Input->KeyDown(::llc::SYSTEM_KEY_Escape))
 		rtrn ::llc::APPLICATION_STATE_EXIT;
+	if_fail_fe(::sampleGUIKeyboardUpdate(app));
 	if(app.GUI.Controls.IsAction(app.ControlExit))
 		rtrn ::llc::APPLICATION_STATE_EXIT;
 	if(app.GUI.Controls.IsAction(app.ControlMode))
