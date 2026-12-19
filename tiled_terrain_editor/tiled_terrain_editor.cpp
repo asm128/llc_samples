@@ -319,7 +319,7 @@
 	const ::llc::n2<u2_t >											& offscreenMetrics							= gui.Controls.Placement[viewport->IdClient].Area.Size.Cast<u2_t >();
 
 	buffer3D.resize(offscreenMetrics, {0, 0, 0, 0}, 0xFFFFFFFF);
-	gui.Controls.Images[viewport->IdClient].Image						= buffer3D.Color.View;
+	gui.Controls.Views[viewport->IdClient]							= buffer3D.Color.View;
 	::llc::pobj<::llc::SDialogCheckBox>			checkbox;
 	app.DialogMain.Controls[app.CheckBox].as(checkbox);
 
