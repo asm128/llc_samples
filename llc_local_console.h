@@ -12,6 +12,7 @@ struct SLocalConsole {
 	::llc::SGUI * GUI = {};
 	::llc::cid_t Target = ::llc::CID_INVALID;
 	::llc::s1_t BottomInset = 0;
+	::llc::u2_t ScrollOffset = 0;
 	::llc::string CommandLineApp = {}, CommandLine = {};
 	::llc::astcid<100> ConsoleControls = {};
 	::llc::aobj<::llc::string> ConsoleLines = {};
@@ -35,7 +36,9 @@ inline ::llc::err_t consoleRowsRefresh(SLocalConsole & app) {
 	if(0 == clientSize.y)
 		clientSize = (*app.GUI).Controls.Placement[target].Area.Size;
 	cnst ::llc::u2_t visibleCount = (::llc::u2_t)::llc::min((::llc::s3_t)controls.size(), ::llc::max((::llc::s3_t)0, ((::llc::s3_t)clientSize.y - app.BottomInset) / rowHeight));
-	cnst ::llc::u2_t first = app.ConsoleLines.size() > visibleCount ? app.ConsoleLines.size() - visibleCount : 0;
+	cnst ::llc::u2_t maxOffset = app.ConsoleLines.size() > visibleCount ? app.ConsoleLines.size() - visibleCount : 0;
+	app.ScrollOffset = ::llc::min(app.ScrollOffset, maxOffset);
+	cnst ::llc::u2_t first = maxOffset - app.ScrollOffset;
 	rtrn controls.enumerate([&app, first, visibleCount](::llc::u2_t i, ::llc::cid_t & id) -> ::llc::err_t {
 		cnst bool visible = i < visibleCount && first + i < app.ConsoleLines.size();
 		::llc::vcst_t text = {};
