@@ -222,7 +222,7 @@ sttc ::llc::err_t samplePaletteSetup(SApplication & app) {
 	gui.Controls.Placement[app.DiagnosticControl].Border = {12, 12, 12, 12};
 	gui.Controls.Draw[app.DiagnosticControl].ColorTheme = 1;
 	gui.Controls.Draw[app.DiagnosticControl].Palettes = {};
-	if_fail_fe(::sampleControlCreate(app, app.PaletteDiagnostics, {{18, 302}, {420, 24}}, "AREA COLORS / THEMES 0 - 15", ::llc::ALIGN_CENTER_LEFT));
+	if_fail_fe(::sampleControlCreate(app, app.PaletteDiagnostics, {{18, 302}, {420, 24}}, "AREA COLORS / TONES 0 - 15", ::llc::ALIGN_CENTER_LEFT));
 	if_fail_fe(::sampleControlCreate(app, app.PaletteDiagnostics, {{18, 372}, {420, 24}}, "INDEXED COLORS / PALETTES 0 - 13", ::llc::ALIGN_CENTER_LEFT));
 	sttc cnst ::llc::vcst_t indices[] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"};
 	if_fail_fe((::llc::view<cnst ::llc::vcst_t>{indices}).enumerate([&app, &gui](::llc::u2_t index, cnst ::llc::vcst_t & label) {
@@ -230,7 +230,7 @@ sttc ::llc::err_t samplePaletteSetup(SApplication & app) {
 		::llc::cid_t area = ::sampleControlCreate(app, app.PaletteDiagnostics, {{x, 332}, {24, 30}}, label, ::llc::ALIGN_CENTER, false, false);
 		if_fail_fe(area);
 		gui.Controls.Draw[area].UseNewPalettes = false;
-		gui.Controls.Draw[area].ColorTheme = (::llc::s1_t)(index + 1);
+		gui.Controls.Draw[area].ColorTheme = (::llc::s1_t)(index * ::llc::ASCII_COLOR_COUNT + 1);
 		if(index < gui.Colors->Palettes.size()) {
 			::llc::cid_t indexed = ::sampleControlCreate(app, app.PaletteDiagnostics, {{x, 402}, {24, 30}}, label, ::llc::ALIGN_CENTER, false, false);
 			if_fail_fe(indexed);
