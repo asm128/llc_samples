@@ -21,8 +21,9 @@ stct SSampleGUI {
 	::llc::cid_t		ControlExit				= ::llc::CID_INVALID;
 	::llc::cid_t		ControlAlignmentTitle	= ::llc::CID_INVALID;
 	::llc::cid_t		ControlAlignmentRoot	= ::llc::CID_INVALID;
+	::llc::cid_t		ControlFocused			= ::llc::CID_INVALID;
 	::llc::astcid<9>	ControlsAlignment		= {};
-	::llc::astcid<6>	ControlsKeyboard		= {};
+	::llc::astcid<15>	ControlsKeyboard		= {};
 	::llc::astsc_t<512>	TextLive				= {};
 	::llc::astsc_t<512>	TextInspector			= {};
 	::llc::u0_t			Theme					= 0;
