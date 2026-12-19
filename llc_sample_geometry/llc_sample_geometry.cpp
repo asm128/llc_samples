@@ -247,7 +247,7 @@ sttc ::llc::err_t sampleGeometryGUIUpdate(SSampleGeometry & app, double secondsL
 		if_fail_fe(length);
 		if_fail_fe(::llc::controlTextSet(gui, app.Performance, {app.PerformanceText.Storage, (::llc::u2_t)length}));
 	}
-	rtrn ::llc::guiUpdateMetrics(gui, app.Window.Size, gui.LastSize != app.Window.Size || gui.LastZoom != gui.Zoom);
+	rtrn ::llc::guiUpdateMetrics(gui, app.Window.Size, false);
 }
 ::llc::err_t sampleGeometrySetup(SSampleGeometry & app) {
 	::llc::SParamsBox			paramsBox		= {};
@@ -293,7 +293,7 @@ sttc ::llc::err_t sampleGeometryGUIUpdate(SSampleGeometry & app, double secondsL
 
 ::llc::err_t sampleGeometryDraw(SSampleGeometry & app, ::llc::SWindow::TOffscreen & target) {
 	::llc::SGUI & gui = app.GUI;
-	if_fail_fe(::llc::guiUpdateMetrics(gui, target.Color.metrics().u1(), gui.LastSize != target.Color.metrics().u1() || gui.LastZoom != gui.Zoom));
+	if_fail_fe(::llc::guiUpdateMetrics(gui, target.Color.metrics().u1(), false));
 	if_fail_fe(target.Color.View.fill(SAMPLE_CLEAR_COLOR));
 	::llc::SEngineScene & scene = *app.Engine.Scene;
 	for(::llc::u0_t i = 0; i < SAMPLE_GEOMETRY_COUNT; ++i) {
@@ -429,7 +429,7 @@ sttc ::llc::err_t sampleGeometryDrawD3D(SApplication & app) {
 	::llc::SD3DApplication & d3d = *app.D3D;
 	SSampleGeometry & sample = app.Sample;
 	::llc::SGUI & gui = sample.GUI;
-	if_fail_fe(::llc::guiUpdateMetrics(gui, sample.Window.Size, gui.LastSize != sample.Window.Size || gui.LastZoom != gui.Zoom));
+	if_fail_fe(::llc::guiUpdateMetrics(gui, sample.Window.Size, false));
 	auto & resources = *d3d.DeviceResources;
 	auto context = resources.GetD3DDeviceContext();
 	ID3D11RenderTargetView * target = resources.GetBackBufferRenderTargetView();
