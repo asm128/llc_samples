@@ -25,11 +25,6 @@
 stxp ::llc::u2_t DESKTOP_ROW_CAPACITY = 100;
 stxp ::llc::vcst_c SCREENSHOT_PATH_DEFAULT = "d:/enterprise/logs/screenshots";
 stxp ::llc::u2_t DESKTOP_FILE_MAX_BYTES = 1024 * 1024;
-#if defined(_WIN32)
-stxp ::llc::vcst_c IDE_QWEN_DEFAULT_MODEL_PATH = "E:\\enterprise\\logs\\Storagesmith\\2026-12-11-melina-qwen-hermes\\staging\\model\\Qwen3.5-4B-Q4_K_M.gguf";
-#else
-stxp ::llc::vcst_c IDE_QWEN_DEFAULT_MODEL_PATH = "/media/drives/sda3/models/Qwen3.5-4B-Q4_K_M.gguf";
-#endif
 
 stxp ::llc::u0_t SAMPLE_GUI_THEME_COUNT = 3;
 stxp ::llc::u0_t PALETTE_SHADE_COUNT = 16;
@@ -779,7 +774,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 		if(clientImages[iViewport].metrics() != imageSize)
 			if_fail_fe(clientImages[iViewport].resize(imageSize));
 		::sampleGUIViewportImageUpdate(clientImages[iViewport], iViewport, frameIndex);
-		app.GUI.Controls.Images[idClient].Image = clientImages[iViewport].View;
+		app.GUI.Controls.Views[idClient] = clientImages[iViewport].View;
 		app.GUI.Controls.Images[idClient].ImageAlign = ::llc::ALIGN_CENTER;
 	}
 	rtrn ::llc::guiDraw(app.GUI, target);
@@ -789,6 +784,56 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 
 stxp ::llc::vcst_t IDE_REMOTE_HOSTS[] = {"192.168.1.4", "192.168.1.8"};
 stxp ::llc::vcst_t IDE_ENDPOINT_LABELS[] = {"REMOTE HOST: ", "REMOTE PORT: ", "LISTEN PORT: ", "CLIENT ADAPTER: ", "SERVER ADAPTER: ", "CLIENT LOCAL IP: ", "SERVER LOCAL IP: "};
+
+#if defined(_WIN32)
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_PROFILE = "application.llc_ide_win32";
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_JSON = R"LLC({
+    "application": {
+        "llc_ide": { "desktop_row_capacity": 100, "desktop_file_max_bytes": 1048576, "screenshot_path": "d:/enterprise/logs/screenshots" },
+        "llc_ide_win32": {
+            "test_udp_client": { "remote_ip": "192.168.1.5", "remote_port": "9865", "adapter": "0" },
+            "test_udp_server": { "listen_port": "9989", "adapter": "0" },
+            "default_model_path": "E:\\enterprise\\logs\\Storagesmith\\2026-12-11-melina-qwen-hermes\\staging\\model\\Qwen3.5-4B-Q4_K_M.gguf"
+        }
+    }
+})LLC";
+#elif defined(LLC_XCB)
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_PROFILE = "application.llc_ide_xcb";
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_JSON = R"LLC({
+    "application": {
+        "llc_ide": { "desktop_row_capacity": 100, "desktop_file_max_bytes": 1048576, "screenshot_path": "d:/enterprise/logs/screenshots" },
+        "llc_ide_xcb": {
+            "test_udp_client": { "remote_ip": "192.168.1.4", "remote_port": "9898", "adapter": "0" },
+            "test_udp_server": { "listen_port": "9898", "adapter": "0" },
+            "default_model_path": "/media/drives/sda3/models/Qwen3.5-4B-Q4_K_M.gguf"
+        }
+    }
+})LLC";
+#elif defined(LLC_FRAMEBUFFER)
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_PROFILE = "application.llc_ide_fb0";
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_JSON = R"LLC({
+    "application": {
+        "llc_ide": { "desktop_row_capacity": 100, "desktop_file_max_bytes": 1048576, "screenshot_path": "/var/log/melina/screenshots" },
+        "llc_ide_fb0": {
+            "test_udp_client": { "remote_ip": "192.168.1.2", "remote_port": "29866", "adapter": "0" },
+            "test_udp_server": { "listen_port": "9865", "adapter": "0" },
+            "default_model_path": "/media/drives/sda3/models/Qwen3.5-4B-Q4_K_M.gguf"
+        }
+    }
+})LLC";
+#else
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_PROFILE = "application.llc_ide";
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_JSON = R"LLC({
+    "application": {
+        "llc_ide": {
+            "test_udp_client": { "remote_ip": "192.168.1.4", "remote_port": "9898", "adapter": "0" },
+            "test_udp_server": { "listen_port": "9898", "adapter": "0" },
+            "default_model_path": "/media/drives/sda3/models/Qwen3.5-4B-Q4_K_M.gguf",
+            "desktop_row_capacity": 100, "desktop_file_max_bytes": 1048576, "screenshot_path": "d:/enterprise/logs/screenshots"
+        }
+    }
+})LLC";
+#endif
 
 enum QWEN_WORK_STAGE : ::llc::u1_t {
 	QWEN_WORK_STAGE_INDEX = 1,
@@ -881,6 +926,7 @@ stct SApplication {
 	::llc::SFramework	Framework;
 	SSampleGUIViewport	Sample;
 	::llc::string		ScreenshotDirectory = {};
+	::llc::vcst_t		QwenDefaultModelPath = {};
 	::llc::img8bgra	ClientImages[SAMPLE_GUI_VIEWPORT_COUNT] = {};
 	::llc::u2_t		FrameIndex = 0;
 	double QwenStatusUpdateSeconds = -1;
@@ -1331,7 +1377,7 @@ sttc ::llc::err_t ideQwenWorkerRun() {
 		if(!work.Loading)
 			work.Session = session;
 		work.Stage = work.Loading || !session ? QWEN_WORK_STAGE_INDEX : QWEN_WORK_STAGE_TOKENIZE;
-		::llc::vcst_t modelPath = work.Loading ? prompt : !session ? ::llc::vcst_t{IDE_QWEN_DEFAULT_MODEL_PATH} : ::llc::vcst_t{};
+		::llc::vcst_t modelPath = work.Loading ? prompt : ::llc::vcst_t{};
 		::llc::err_t result = -1;
 		try {
 			result = ::ideQwenSessionRun(work, modelPath, work.Loading ? ::llc::vcst_t{} : prompt, progress);
@@ -1886,7 +1932,7 @@ sttc ::llc::err_t ideRemoteAIEventHandle(SApplication & app, ::llc::u2_t iClient
 		if(console.QwenModelLoaded && 0 == modelPath.size())
 			return ::ideAIEventSend(app.Server.SocketServer, iClient, ::llc::EVENT_AI_ModelStatus, ::llc::vcst_t{"Qwen model already loaded."}.as<::llc::u0_c>());
 		if(0 == modelPath.size())
-			modelPath = IDE_QWEN_DEFAULT_MODEL_PATH;
+			modelPath = app.QwenDefaultModelPath;
 		if(modelPath.size() > 1024)
 			return ::ideAIEventSend(app.Server.SocketServer, iClient, ::llc::EVENT_AI_Error, ::llc::vcst_t{"Model path exceeds 1024 bytes."}.as<::llc::u0_c>());
 		console.QwenModelPath = modelPath;
@@ -1897,7 +1943,7 @@ sttc ::llc::err_t ideRemoteAIEventHandle(SApplication & app, ::llc::u2_t iClient
 		if(0 == event.Data.size() || event.Data.size() > 4096)
 			return ::ideAIEventSend(app.Server.SocketServer, iClient, ::llc::EVENT_AI_Error, ::llc::vcst_t{"Chat prompt must contain 1 to 4096 bytes."}.as<::llc::u0_c>());
 		if(!console.QwenModelLoaded) {
-			modelPath = IDE_QWEN_DEFAULT_MODEL_PATH;
+			modelPath = app.QwenDefaultModelPath;
 			console.QwenModelPath = modelPath;
 		}
 		if_fail_fe(::ideQwenWorkStart(app, console, {}, event.Data.as<const ::llc::sc_t>(), false));
@@ -1923,7 +1969,7 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 			return -1;
 		SIDEConsole & console = *app.Consoles[consoleIndex];
 		if(!console.QwenModelLoaded && (!console.QwenWork || console.QwenWork->Status != 0)) {
-			cnst ::llc::vcst_t defaultModelPath = IDE_QWEN_DEFAULT_MODEL_PATH;
+			cnst ::llc::vcst_t defaultModelPath = app.QwenDefaultModelPath;
 			console.QwenModelPath = defaultModelPath;
 			if_fail_fe(::ideQwenWorkStart(app, console, defaultModelPath, {}, true));
 		}
@@ -2031,12 +2077,39 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 		app.QwenWorkerMode = true;
 		return ::ideQwenWorkerRun();
 	}
+	cnst ::llc::vcst_t configProfile = IDE_DEFAULT_CONFIG_PROFILE;
+	::llc::err_t configReadResult = ::llc::jsonFileRead(app.Framework.JSONConfig, "llc_config.json");
+	::llc::s2_t profileConfigNode = configReadResult < 0 ? -1 : ::llc::jsonExpressionResolve(configProfile, app.Framework.JSONConfig.Reader, 0);
+	::llc::s2_t commonConfigNode = profileConfigNode < 0 ? -1 : ::llc::jsonExpressionResolve("application.llc_ide", app.Framework.JSONConfig.Reader, 0);
+	::llc::vcst_t configuredModelPath = {}, configuredScreenshotPath = {};
+	bool configReady = configReadResult >= 0 && profileConfigNode >= 0 && commonConfigNode >= 0;
+	if(configReady)
+		configReady = !::llc::failed(::llc::jsonExpressionResolve("default_model_path", app.Framework.JSONConfig.Reader, profileConfigNode, configuredModelPath)) && configuredModelPath.size()
+			&& !::llc::failed(::llc::jsonExpressionResolve("screenshot_path", app.Framework.JSONConfig.Reader, commonConfigNode, configuredScreenshotPath)) && configuredScreenshotPath.size()
+			&& ::llc::jsonExpressionResolve("test_udp_client", app.Framework.JSONConfig.Reader, profileConfigNode) >= 0
+			&& ::llc::jsonExpressionResolve("test_udp_server", app.Framework.JSONConfig.Reader, profileConfigNode) >= 0;
+	if(!configReady) {
+		configReadResult = app.Framework.JSONConfig.Reader.Reader.Tree.clear();
+		if(!::llc::failed(configReadResult))
+			configReadResult = app.Framework.JSONConfig.Reader.Reset();
+		app.Framework.JSONConfig.Bytes.clear();
+		if(!::llc::failed(configReadResult))
+			if_fail_fe(::llc::append_strings(app.Framework.JSONConfig.Bytes, IDE_DEFAULT_CONFIG_JSON));
+		if(!::llc::failed(configReadResult))
+			configReadResult = ::llc::readerRead(app.Framework.JSONConfig.Reader.Reader, app.Framework.JSONConfig.Bytes, ::llc::jsonReaderRulesSet(app.Framework.JSONConfig.Reader.Reader), (::llc::u1_t)::llc::JSON_PARSE_LLC);
+		profileConfigNode = configReadResult < 0 ? -1 : ::llc::jsonExpressionResolve(configProfile, app.Framework.JSONConfig.Reader, 0);
+		commonConfigNode = profileConfigNode < 0 ? -1 : ::llc::jsonExpressionResolve("application.llc_ide", app.Framework.JSONConfig.Reader, 0);
+		configReady = configReadResult >= 0 && profileConfigNode >= 0 && commonConfigNode >= 0;
+		if(configReady)
+			configReady = !::llc::failed(::llc::jsonExpressionResolve("default_model_path", app.Framework.JSONConfig.Reader, profileConfigNode, configuredModelPath)) && configuredModelPath.size()
+				&& !::llc::failed(::llc::jsonExpressionResolve("screenshot_path", app.Framework.JSONConfig.Reader, commonConfigNode, configuredScreenshotPath)) && configuredScreenshotPath.size()
+				&& ::llc::jsonExpressionResolve("test_udp_client", app.Framework.JSONConfig.Reader, profileConfigNode) >= 0
+				&& ::llc::jsonExpressionResolve("test_udp_server", app.Framework.JSONConfig.Reader, profileConfigNode) >= 0;
+	}
 	::llc::vcst_t screenshotPath = SCREENSHOT_PATH_DEFAULT;
-	::llc::s3_t configModified = {};
-	if(0 == ::llc::fileLastWriteTime("llc_config.json", configModified) && 0 <= ::llc::jsonFileRead(app.Framework.JSONConfig, "llc_config.json")) {
-		::llc::vcst_t configuredPath = {};
-		if(0 <= ::llc::jsonExpressionResolve("screenshot_path", app.Framework.JSONConfig.Reader, 0, configuredPath) && configuredPath.size())
-			screenshotPath = configuredPath;
+	if(configReady) {
+		app.QwenDefaultModelPath = configuredModelPath;
+		screenshotPath = configuredScreenshotPath;
 	}
 	if(::llc::failed(::llc::pathNormalize(screenshotPath, app.ScreenshotDirectory)) || ::llc::failed(::llc::pathCreate(app.ScreenshotDirectory)))
 		app.ScreenshotDirectory = SCREENSHOT_PATH_DEFAULT;
@@ -2083,12 +2156,11 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 	if_fail_fe(::llc::setupGUI(app.Server.UI, gui));
 	gui.Controls.SetHidden(app.Client.UI.Root, true);
 	gui.Controls.SetHidden(app.Server.UI.Root, true);
-	::llc::s2_t configNode = {};
-	if(app.Framework.JSONConfig.Reader.size()) {
-		if(0 <= (configNode = ::llc::jsonExpressionResolve("application.test_udp_client", app.Framework.JSONConfig.Reader, 0)))
-			if_fail_w(::llc::loadClientConfig(app.Framework.JSONConfig.Reader, configNode, app.Client));
-		if(0 <= (configNode = ::llc::jsonExpressionResolve("application.test_udp_server", app.Framework.JSONConfig.Reader, 0)))
-			if_fail_w(::llc::loadServerConfig(app.Framework.JSONConfig.Reader, configNode, app.Server.Port, app.Server.Adapter));
+	if(configReady) {
+		const ::llc::s2_t clientConfigNode = ::llc::jsonExpressionResolve("test_udp_client", app.Framework.JSONConfig.Reader, profileConfigNode);
+		if_fail_w(::llc::loadClientConfig(app.Framework.JSONConfig.Reader, clientConfigNode, app.Client));
+		const ::llc::s2_t serverConfigNode = ::llc::jsonExpressionResolve("test_udp_server", app.Framework.JSONConfig.Reader, profileConfigNode);
+		if_fail_w(::llc::loadServerConfig(app.Framework.JSONConfig.Reader, serverConfigNode, app.Server.Port, app.Server.Adapter));
 	}
 	app.Endpoints[0] = app.Client.RemoteIp;
 	app.Endpoints[1] = app.Client.RemotePort;
