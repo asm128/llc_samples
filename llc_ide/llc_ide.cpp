@@ -21,14 +21,42 @@
 #include "llc_system_key.h"
 #include "llc_model.h"
 #include "llc_qwen.h"
+#if defined(_WIN32)
+#include <psapi.h>
+#elif defined(LLC_XCB) || defined(LLC_FRAMEBUFFER)
+#include <sys/resource.h>
+#include <sys/sysinfo.h>
+#endif
 
 stxp ::llc::u2_t DESKTOP_ROW_CAPACITY = 100;
 stxp ::llc::vcst_c SCREENSHOT_PATH_DEFAULT = "d:/enterprise/logs/screenshots";
 stxp ::llc::u2_t DESKTOP_FILE_MAX_BYTES = 1024 * 1024;
 #if defined(_WIN32)
-stxp ::llc::vcst_c IDE_QWEN_DEFAULT_MODEL_PATH = "E:\\enterprise\\logs\\Storagesmith\\2026-12-11-melina-qwen-hermes\\staging\\model\\Qwen3.5-4B-Q4_K_M.gguf";
+stxp ::llc::vcst_c IDE_APP_CONFIG_PROFILE = "application.llc_ide_win32";
+stxp ::llc::vcst_c IDE_DEFAULT_REMOTE_IP = "192.168.1.5";
+stxp ::llc::vcst_c IDE_DEFAULT_REMOTE_PORT = "9865";
+stxp ::llc::vcst_c IDE_DEFAULT_LISTEN_PORT = "9989";
+stxp ::llc::vcst_c IDE_DEFAULT_MODEL_PATH = "E:\\enterprise\\logs\\Storagesmith\\2026-12-11-melina-qwen-hermes\\staging\\model\\Qwen3.5-4B-Q4_K_M.gguf";
+#elif defined(LLC_XCB)
+stxp ::llc::vcst_c IDE_APP_CONFIG_PROFILE = "application.llc_ide_xcb";
+stxp ::llc::vcst_c IDE_DEFAULT_REMOTE_IP = "192.168.1.4";
+stxp ::llc::vcst_c IDE_DEFAULT_REMOTE_PORT = "9898";
+stxp ::llc::vcst_c IDE_DEFAULT_LISTEN_PORT = "9898";
+stxp ::llc::vcst_c IDE_DEFAULT_MODEL_PATH = "/media/drives/sda3/models/Qwen3.5-4B-Q4_K_M.gguf";
+#elif defined(LLC_FRAMEBUFFER) && defined(LLC_FRAMEBUFFER_QEMU)
+stxp ::llc::vcst_c IDE_APP_CONFIG_PROFILE = "application.llc_ide_fb0_qemu";
+stxp ::llc::vcst_c IDE_DEFAULT_REMOTE_IP = "192.168.1.4";
+stxp ::llc::vcst_c IDE_DEFAULT_REMOTE_PORT = "9898";
+stxp ::llc::vcst_c IDE_DEFAULT_LISTEN_PORT = "9898";
+stxp ::llc::vcst_c IDE_DEFAULT_MODEL_PATH = "/media/drives/sda3/models/Qwen3.5-4B-Q4_K_M.gguf";
+#elif defined(LLC_FRAMEBUFFER)
+stxp ::llc::vcst_c IDE_APP_CONFIG_PROFILE = "application.llc_ide_fb0";
+stxp ::llc::vcst_c IDE_DEFAULT_REMOTE_IP = "192.168.1.2";
+stxp ::llc::vcst_c IDE_DEFAULT_REMOTE_PORT = "29866";
+stxp ::llc::vcst_c IDE_DEFAULT_LISTEN_PORT = "9865";
+stxp ::llc::vcst_c IDE_DEFAULT_MODEL_PATH = "/media/drives/sda3/models/Qwen3.5-4B-Q4_K_M.gguf";
 #else
-stxp ::llc::vcst_c IDE_QWEN_DEFAULT_MODEL_PATH = "/media/drives/sda3/models/Qwen3.5-4B-Q4_K_M.gguf";
+#error llc_ide requires a configured Windows, XCB, or framebuffer build profile.
 #endif
 
 stxp ::llc::u0_t SAMPLE_GUI_THEME_COUNT = 3;
@@ -803,6 +831,7 @@ stct SQwenIDEWorkerStatus {
 	::llc::err_t FailureCode = 0;
 	::llc::u2_t LayerCount = 0, EmbeddingSize = 0, FeedForwardSize = 0, ContextSize = 0, CacheCapacity = 0, TensorCount = 0;
 	::llc::u3_t BytesLoaded = 0, BytesTotal = 0, TokenCount = 0, Position = 0, ModelBytes = 0, StateBytes = 0, WorkspaceBytes = 0;
+	::llc::u3_t ProcessPeakResidentBytes = 0, SystemTotalBytes = 0, SystemAvailableBytes = 0;
 };
 
 stct SQwenIDEModel {
@@ -828,11 +857,12 @@ using FQwenIDEProgress = ::llc::function<::llc::err_t(const SQwenIDEWork &, cons
 
 stct SIDEConsole : SLocalConsole {
 	::llc::SViewport Viewport = {};
-	::llc::cid_t QwenStatus = ::llc::CID_INVALID, QwenMetrics = ::llc::CID_INVALID, QwenMemory = ::llc::CID_INVALID, QwenSystemMemory = ::llc::CID_INVALID;
+	::llc::cid_t QwenStatus = ::llc::CID_INVALID, QwenMetrics = ::llc::CID_INVALID, QwenMemory = ::llc::CID_INVALID, QwenSystemMemory = ::llc::CID_INVALID, QwenTransport = ::llc::CID_INVALID;
 	::llc::cid_t Command = ::llc::CID_INVALID;
 	::llc::string Title = {};
 	::llc::string QwenModelPath = {};
-	::llc::string QwenStatusText = {}, QwenMetricsText = {}, QwenMemoryText = {}, QwenSystemMemoryText = {};
+	::llc::string QwenStatusText = {}, QwenMetricsText = {}, QwenMemoryText = {}, QwenSystemMemoryText = {}, QwenTransportText = {};
+	::llc::string QwenRequestError = {};
 	::llc::pobj<SQwenIDEWork> QwenWork = {};
 	::llc::au0_t QwenWorkerOutput = {};
 	SQwenIDEWorkerStatus QwenWorkerStatus = {};
@@ -858,14 +888,22 @@ stct SApplication {
 	::llc::cid_t NewRemoteQwenChat = ::llc::CID_INVALID;
 	::llc::cid_t LoadLocalQwenModel = ::llc::CID_INVALID;
 	::llc::cid_t LoadRemoteQwenModel = ::llc::CID_INVALID;
+	::llc::cid_t QwenOverviewDetail = ::llc::CID_INVALID;
 	::llc::SClient Client = {};
 	::llc::SServer Server = {};
 	::llc::pobj<SQwenIDEWork> RemoteAIWork = {};
 	::llc::s2_t RemoteAIClient = -1;
 	::llc::EVENT_AI RemoteAIResponse = ::llc::EVENT_AI_ChatResponse;
+	::llc::EVENT_AI RemoteAIRequestType = ::llc::EVENT_AI_ModelStatus;
+	::llc::err_t RemoteAITransportHandle = -1;
+	::llc::string RemoteAIRequestError = {};
+	::llc::string RemoteAIStatusText = {};
+	SQwenIDEWorkerStatus RemoteAIWorkerStatus = {};
 	bool RemoteAIRequestPending = false;
 	bool RemoteAIStatusPending = false;
-	double RemoteAIStatusRequestSeconds = -1;
+	bool RemoteAIStatusReceived = false;
+	bool RemoteAIWorkerStatusReceived = false;
+	double RemoteAIRequestSeconds = -1;
 	double RemoteAIStatusUpdateSeconds = -1;
 	bool QwenWorkerMode = false;
 	::llc::astatic<::llc::string, 7> Endpoints = {};
@@ -876,10 +914,13 @@ stct SApplication {
 	::llc::SFramework	Framework;
 	SSampleGUIViewport	Sample;
 	::llc::string		ScreenshotDirectory = {};
+	::llc::vcst_t		QwenDefaultModelPath = {};
+	::llc::string		ConfigWarning = {};
 	::llc::img8bgra	ClientImages[SAMPLE_GUI_VIEWPORT_COUNT] = {};
 	::llc::u2_t		FrameIndex = 0;
 	double QwenStatusUpdateSeconds = -1;
 	::llc::string QwenOverviewText = {};
+	::llc::string QwenOverviewDetailText = {};
 
 	SApplication(::llc::SRuntimeValues & runtimeValues)
 		: Framework(runtimeValues, {}), Sample(Framework.RootWindow, *Framework.GUI) {
@@ -1002,9 +1043,9 @@ sttc ::llc::err_t ideClientConsoleSend(SApplication & app, SIDEConsole & console
 	rtrn ::consoleWrite(console, "Command queued for IDE host.");
 }
 
-sttc ::llc::err_t ideClientAIEventSend(SApplication & app, SIDEConsole & console, ::llc::EVENT_AI type, ::llc::vcu0_t data) {
+sttc ::llc::err_t ideClientAIEventSend(SApplication & app, SIDEConsole * console, ::llc::EVENT_AI type, ::llc::vcu0_t data) {
 	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE)
-		return ::consoleWrite(console, "Not connected to the Qwen host.");
+		return console ? ::consoleWrite(*console, "Not connected to the Qwen host.") : -1;
 	cnst bool statusRequest = type == ::llc::EVENT_AI_ModelStatus;
 	if(statusRequest) {
 		if(app.RemoteAIRequestPending || app.RemoteAIStatusPending)
@@ -1012,37 +1053,57 @@ sttc ::llc::err_t ideClientAIEventSend(SApplication & app, SIDEConsole & console
 	}
 	else {
 		if(app.RemoteAIStatusPending)
-			return ::consoleWrite(console, "Checking the Qwen host status.");
+			return console ? ::consoleWrite(*console, "Checking the Qwen host status.") : -1;
 		if(app.RemoteAIRequestPending)
-			return ::consoleWrite(console, "Waiting for the previous Qwen host response.");
+			return console ? ::consoleWrite(*console, "Waiting for the previous Qwen host response.") : -1;
+		if(!console)
+			return -1;
 	}
 	::llc::SEventSystem event = {};
 	if_fail_fe(::ideSystemEventBuild(event, ::llc::SYSTEM_EVENT_AI, type, data));
 	::llc::pobj<::llc::au0_t> payload = {};
 	if_null_fe(payload.create());
 	if_fail_fe(event.Save(*payload));
-	if_fail_fe(app.Client.QueueToSend.push_back(payload));
+	const ::llc::err_t sendHandle = ::llc::connectionPushData(app.Client.SocketClient.Connection, app.Client.SocketClient.Connection.Queue, *payload);
+	if_fail_fe(sendHandle);
+	app.RemoteAITransportHandle = sendHandle;
+	app.RemoteAIRequestType = type;
+	app.RemoteAIRequestSeconds = app.Framework.FrameInfo.Seconds.Total;
+	app.RemoteAIRequestError.clear();
 	if(statusRequest) {
 		app.RemoteAIStatusPending = true;
-		app.RemoteAIStatusRequestSeconds = app.Framework.FrameInfo.Seconds.Total;
+		app.RemoteAIStatusReceived = false;
+		if(console) {
+			console->QwenRequestError.clear();
+			console->QwenStatusReceived = false;
+		}
 		return 0;
 	}
 	app.RemoteAIRequestPending = true;
+	app.RemoteAIStatusReceived = false;
 	if(type == ::llc::EVENT_AI_ModelLoad) {
-		console.QwenFailed = false;
-		console.QwenModelLoaded = false;
-		console.QwenRemoteBusy = true;
-		console.QwenStatusReceived = true;
-		console.QwenWorkerStatus = {};
+		app.RemoteAIStatusText.clear();
+		app.RemoteAIWorkerStatus = {};
+		app.RemoteAIWorkerStatusReceived = false;
+		app.RemoteAIStatusReceived = false;
+		console->QwenRequestError.clear();
+		console->QwenFailed = false;
+		console->QwenModelLoaded = false;
+		console->QwenRemoteBusy = false;
+		console->QwenStatusReceived = false;
+		console->QwenWorkerStatus = {};
 	}
 	if(type == ::llc::EVENT_AI_ChatRequest) {
 		::llc::string prompt = {};
 		if_fail_fe(::llc::append_strings(prompt, "> ", data.as<const ::llc::sc_t>()));
-		if_fail_fe(::consoleWrite(console, prompt));
-		return ::consoleWrite(console, "Sent to Qwen host.");
+		console->QwenRequestError.clear();
+		console->QwenRemoteBusy = true;
+		console->QwenStatusReceived = false;
+		if_fail_fe(::consoleWrite(*console, prompt));
+		return ::consoleWrite(*console, "Sent to Qwen host.");
 	}
 	if(type == ::llc::EVENT_AI_ModelLoad)
-		return ::consoleWrite(console, "Model load request sent to Qwen host.");
+		return ::consoleWrite(*console, "Model load request sent to Qwen host.");
 	return 0;
 }
 
@@ -1064,6 +1125,8 @@ sttc ::llc::err_t ideClientAIReceive(SApplication & app) {
 	if(app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_DISCONNECTED) {
 		app.RemoteAIRequestPending = false;
 		app.RemoteAIStatusPending = false;
+		app.RemoteAIRequestSeconds = -1;
+		app.RemoteAITransportHandle = -1;
 	}
 	::llc::SEventSystem eventCache = {};
 	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEventSystem &)> handler =
@@ -1073,14 +1136,53 @@ sttc ::llc::err_t ideClientAIReceive(SApplication & app) {
 			::llc::SEventAI aiEvent = {};
 			if_fail_fe(event.ExtractChild(aiEvent));
 			cnst ::llc::err_t consoleIndex = app.Consoles.find([](cnst ::llc::pobj<SIDEConsole> & console) { rtrn console->QwenMode && console->RemoteMode; });
-			if(consoleIndex < 0)
+			if(consoleIndex < 0) {
+				if(aiEvent.Type == ::llc::EVENT_AI_WorkStatus) {
+					::llc::vcu0_t data = aiEvent.Data;
+					if_fail_fe(::llc::loadPOD(data, app.RemoteAIWorkerStatus));
+					if_true_fe(data.size());
+					app.RemoteAIWorkerStatusReceived = true;
+					app.RemoteAIStatusReceived = true;
+					if(::llc::failed(app.RemoteAIWorkerStatus.FailureCode)) {
+						app.RemoteAIStatusText.clear();
+						if_fail_fe(::llc::append_strings(app.RemoteAIStatusText, "worker failed at stage ", ::llc::str(app.RemoteAIWorkerStatus.Stage), " (", ::llc::str(app.RemoteAIWorkerStatus.FailureCode), ")"));
+					}
+					return 0;
+				}
+				if(aiEvent.Type == ::llc::EVENT_AI_ModelStatus) {
+					app.RemoteAIStatusText.clear();
+					if_fail_fe(::llc::append_strings(app.RemoteAIStatusText, aiEvent.Data.as<const ::llc::sc_t>()));
+					app.RemoteAIStatusReceived = true;
+					app.RemoteAIStatusPending = false;
+					app.RemoteAIRequestPending = false;
+					app.RemoteAIRequestSeconds = -1;
+					app.RemoteAITransportHandle = -1;
+					app.RemoteAIRequestError.clear();
+					return 0;
+				}
+				if(aiEvent.Type == ::llc::EVENT_AI_Error) {
+					app.RemoteAIRequestPending = false;
+					app.RemoteAIStatusPending = false;
+					app.RemoteAIRequestSeconds = -1;
+					app.RemoteAITransportHandle = -1;
+					app.RemoteAIStatusReceived = true;
+					app.RemoteAIStatusText = "failed";
+					app.RemoteAIRequestError.clear();
+					return ::llc::append_strings(app.RemoteAIRequestError, aiEvent.Data.as<const ::llc::sc_t>());
+				}
 				return 0;
+			}
 			SIDEConsole & console = *app.Consoles[consoleIndex];
 			if(aiEvent.Type == ::llc::EVENT_AI_WorkStatus) {
 				::llc::vcu0_t data = aiEvent.Data;
 				if_fail_fe(::llc::loadPOD(data, console.QwenWorkerStatus));
 				if_true_fe(data.size());
+				app.RemoteAIWorkerStatus = console.QwenWorkerStatus;
+				app.RemoteAIWorkerStatusReceived = true;
+				app.RemoteAIStatusReceived = true;
 				console.QwenStatusReceived = true;
+				console.QwenRequestError.clear();
+				app.RemoteAIRequestError.clear();
 				console.QwenRemoteBusy = console.QwenWorkerStatus.Stage != QWEN_WORK_STAGE_READY;
 				console.QwenModelLoaded = console.QwenWorkerStatus.LayerCount && console.QwenWorkerStatus.Stage >= QWEN_WORK_STAGE_TOKENIZE;
 				console.QwenFailed = ::llc::failed(console.QwenWorkerStatus.FailureCode);
@@ -1096,6 +1198,13 @@ sttc ::llc::err_t ideClientAIReceive(SApplication & app) {
 					app.RemoteAIStatusPending = false;
 				else
 					app.RemoteAIRequestPending = false;
+				app.RemoteAIRequestSeconds = -1;
+				app.RemoteAITransportHandle = -1;
+				app.RemoteAIRequestError.clear();
+				app.RemoteAIStatusText.clear();
+				if_fail_fe(::llc::append_strings(app.RemoteAIStatusText, aiEvent.Data.as<const ::llc::sc_t>()));
+				app.RemoteAIStatusReceived = true;
+				console.QwenRequestError.clear();
 				console.QwenStatusReceived = true;
 				cnst ::llc::vcst_t status = aiEvent.Data.as<const ::llc::sc_t>();
 				if(status == "loaded" || status == "Qwen model already loaded.") {
@@ -1118,8 +1227,22 @@ sttc ::llc::err_t ideClientAIReceive(SApplication & app) {
 			if(aiEvent.Type == ::llc::EVENT_AI_ChatResponse || aiEvent.Type == ::llc::EVENT_AI_Error) {
 				app.RemoteAIRequestPending = false;
 				app.RemoteAIStatusPending = false;
+				app.RemoteAIRequestSeconds = -1;
+				app.RemoteAITransportHandle = -1;
 				console.QwenRemoteBusy = false;
 				console.QwenFailed = aiEvent.Type == ::llc::EVENT_AI_Error;
+				console.QwenRequestError.clear();
+				if(aiEvent.Type == ::llc::EVENT_AI_Error) {
+					if_fail_fe(::llc::append_strings(console.QwenRequestError, aiEvent.Data.as<const ::llc::sc_t>()));
+				app.RemoteAIRequestError = console.QwenRequestError;
+				app.RemoteAIStatusText = "failed";
+				app.RemoteAIStatusReceived = true;
+				}
+				else {
+					app.RemoteAIStatusText = "response received";
+					app.RemoteAIStatusReceived = true;
+				}
+				console.QwenStatusReceived = true;
 				return ::consoleOutputAppend(console, aiEvent.Data);
 			}
 			return 0;
@@ -1231,6 +1354,27 @@ sttc ::llc::err_t ideQwenWorkerStatusBuild(const SQwenIDEWork & work, const SQwe
 	status.BytesLoaded = work.BytesLoaded;
 	status.BytesTotal = work.BytesTotal;
 	status.TokenCount = work.TokenCount;
+#if defined(_WIN32)
+	PROCESS_MEMORY_COUNTERS_EX processMemory = {};
+	processMemory.cb = sizeof(processMemory);
+	if(::GetProcessMemoryInfo(::GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&processMemory, sizeof(processMemory)))
+		status.ProcessPeakResidentBytes = (::llc::u3_t)processMemory.PeakWorkingSetSize;
+	MEMORYSTATUSEX systemMemory = {};
+	systemMemory.dwLength = sizeof(systemMemory);
+	if(::GlobalMemoryStatusEx(&systemMemory)) {
+		status.SystemTotalBytes = (::llc::u3_t)systemMemory.ullTotalPhys;
+		status.SystemAvailableBytes = (::llc::u3_t)systemMemory.ullAvailPhys;
+	}
+#elif defined(LLC_XCB) || defined(LLC_FRAMEBUFFER)
+	struct rusage processMemory = {};
+	if(0 == ::getrusage(RUSAGE_SELF, &processMemory))
+		status.ProcessPeakResidentBytes = (::llc::u3_t)processMemory.ru_maxrss * 1024;
+	struct sysinfo systemMemory = {};
+	if(0 == ::sysinfo(&systemMemory)) {
+		status.SystemTotalBytes = (::llc::u3_t)systemMemory.totalram * systemMemory.mem_unit;
+		status.SystemAvailableBytes = (::llc::u3_t)systemMemory.freeram * systemMemory.mem_unit;
+	}
+#endif
 	if(model) {
 		status.LayerCount = model->Config.LayerCount;
 		status.EmbeddingSize = model->Config.EmbeddingSize;
@@ -1290,7 +1434,7 @@ sttc ::llc::err_t ideQwenWorkerEventRead(::llc::SEventSystem & output) {
 	rtrn 0;
 }
 
-sttc ::llc::err_t ideQwenWorkerRun() {
+sttc ::llc::err_t ideQwenWorkerRun(SApplication & app) {
 	if_fail_fe(::llc::standardStreamsBinary());
 	::llc::pobj<SQwenIDEModel> session = {};
 	const FQwenIDEProgress progress = [](const SQwenIDEWork & work, const SQwenIDEModel * model) -> ::llc::err_t { return ::ideQwenWorkerStatusWrite(work, model); };
@@ -1326,7 +1470,7 @@ sttc ::llc::err_t ideQwenWorkerRun() {
 		if(!work.Loading)
 			work.Session = session;
 		work.Stage = work.Loading || !session ? QWEN_WORK_STAGE_INDEX : QWEN_WORK_STAGE_TOKENIZE;
-		::llc::vcst_t modelPath = work.Loading ? prompt : !session ? ::llc::vcst_t{IDE_QWEN_DEFAULT_MODEL_PATH} : ::llc::vcst_t{};
+		::llc::vcst_t modelPath = work.Loading ? prompt : !session ? ::llc::vcst_t{app.QwenDefaultModelPath} : ::llc::vcst_t{};
 		::llc::err_t result = -1;
 		try {
 			result = ::ideQwenSessionRun(work, modelPath, work.Loading ? ::llc::vcst_t{} : prompt, progress);
@@ -1561,37 +1705,83 @@ sttc ::llc::err_t ideQwenStatusUpdate(SApplication & app) {
 	if(elapsed - app.QwenStatusUpdateSeconds < 0.25)
 		return 0;
 	app.QwenStatusUpdateSeconds = elapsed;
+	SQwenIDEWork appMemoryWork = {};
+	SQwenIDEWorkerStatus appMemoryStatus = {};
+	if_fail_fe(::ideQwenWorkerStatusBuild(appMemoryWork, nullptr, appMemoryStatus));
 	if(app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_DISCONNECTED) {
 		app.RemoteAIRequestPending = false;
 		app.RemoteAIStatusPending = false;
+		app.RemoteAIRequestSeconds = -1;
+		app.RemoteAITransportHandle = -1;
+		app.RemoteAIRequestError.clear();
 		app.RemoteAIStatusUpdateSeconds = -1;
+		app.RemoteAIStatusText.clear();
+		app.RemoteAIWorkerStatus = {};
+		app.RemoteAIStatusReceived = false;
+		app.RemoteAIWorkerStatusReceived = false;
 		if_fail_fe(app.Consoles.for_each([](::llc::pobj<SIDEConsole> & instance) -> ::llc::err_t {
 			if(instance->QwenMode && instance->RemoteMode) {
 				instance->QwenStatusReceived = false;
 				instance->QwenRemoteBusy = false;
 				instance->QwenModelLoaded = false;
 				instance->QwenFailed = false;
+				instance->QwenRequestError.clear();
 				instance->QwenWorkerStatus = {};
 			}
 			return 0;
 		}));
 	}
-	else if(app.RemoteAIStatusPending && elapsed - app.RemoteAIStatusRequestSeconds > 1.5)
-		app.RemoteAIStatusPending = false;
 	cnst ::llc::err_t remoteConsoleIndex = app.Consoles.find([](cnst ::llc::pobj<SIDEConsole> & console) { rtrn console->Active && console->RemoteMode && console->QwenMode; });
-	if(remoteConsoleIndex >= 0 && app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_IDLE && !app.RemoteAIRequestPending && !app.RemoteAIStatusPending) {
+	const bool remoteConnected = app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_IDLE;
+	if(remoteConnected && !app.RemoteAIRequestPending && !app.RemoteAIStatusPending && !app.RemoteAIRequestError.size() && (app.RemoteAIStatusUpdateSeconds < 0 || elapsed - app.RemoteAIStatusUpdateSeconds >= 1.0)) {
+		SIDEConsole * remoteConsole = remoteConsoleIndex >= 0 ? &*app.Consoles[remoteConsoleIndex] : nullptr;
+		::llc::vcu0_t empty = {};
+		app.RemoteAIStatusUpdateSeconds = elapsed;
+		if_fail_fe(::ideClientAIEventSend(app, remoteConsole, ::llc::EVENT_AI_ModelStatus, empty));
+	}
+	if(remoteConsoleIndex >= 0 && remoteConnected && !app.RemoteAIRequestPending && !app.RemoteAIStatusPending && !app.RemoteAIRequestError.size()) {
 		SIDEConsole & remoteConsole = *app.Consoles[remoteConsoleIndex];
 		if(remoteConsole.QwenStatusReceived && !remoteConsole.QwenModelLoaded && !remoteConsole.QwenRemoteBusy && !remoteConsole.QwenFailed) {
 			::llc::vcu0_t empty = {};
-			if_fail_fe(::ideClientAIEventSend(app, remoteConsole, ::llc::EVENT_AI_ModelLoad, empty));
-		}
-		else if(elapsed - app.RemoteAIStatusUpdateSeconds >= 1.0) {
-			app.RemoteAIStatusUpdateSeconds = elapsed;
-			::llc::vcu0_t empty = {};
-			if_fail_fe(::ideClientAIEventSend(app, remoteConsole, ::llc::EVENT_AI_ModelStatus, empty));
+			if_fail_fe(::ideClientAIEventSend(app, &remoteConsole, ::llc::EVENT_AI_ModelLoad, empty));
 		}
 	}
-	if_fail_fe(app.Consoles.for_each([&app](::llc::pobj<SIDEConsole> & instance) -> ::llc::err_t {
+	if(remoteConnected && (app.RemoteAIRequestPending || app.RemoteAIStatusPending) && app.RemoteAIRequestSeconds >= 0) {
+		const ::llc::err_t transportStatus = app.RemoteAITransportHandle < 0 ? -1 : ::llc::connectionSendStatus(app.Client.SocketClient.Connection, app.RemoteAITransportHandle);
+		const bool hostReported = app.RemoteAIStatusReceived;
+		const double requestAge = elapsed - app.RemoteAIRequestSeconds;
+		const double responseTimeout = transportStatus == 1 && app.RemoteAIRequestType != ::llc::EVENT_AI_ModelStatus ? 20.0 : 5.0;
+		if(!hostReported && requestAge >= responseTimeout) {
+			::llc::vcst_t requestName = "AI status";
+			switch(app.RemoteAIRequestType) {
+			case ::llc::EVENT_AI_ModelLoad: requestName = "model load"; break;
+			case ::llc::EVENT_AI_ChatRequest: requestName = "chat request"; break;
+			default: break;
+			}
+			::llc::string error = {};
+		if(transportStatus == 0) {
+		if_fail_fe(::llc::append_strings(error, "No transport ACK for Qwen ", requestName, " after ", ::llc::str((::llc::u2_t)requestAge), "s; UDP session is connected."));
+		}
+		else if(transportStatus == 1) {
+			if_fail_fe(::llc::append_strings(error, "Transport ACK received, but no Qwen ", requestName, " response or progress after ", ::llc::str((::llc::u2_t)requestAge), "s."));
+		}
+		else {
+			if_fail_fe(::llc::append_strings(error, "No transport status for Qwen ", requestName, " after ", ::llc::str((::llc::u2_t)requestAge), "s."));
+		}
+			app.RemoteAIRequestError = error;
+			app.RemoteAIRequestPending = false;
+			app.RemoteAIStatusPending = false;
+			app.RemoteAIRequestSeconds = -1;
+			app.RemoteAIStatusUpdateSeconds = elapsed;
+			if(remoteConsoleIndex >= 0) {
+				SIDEConsole & remoteConsole = *app.Consoles[remoteConsoleIndex];
+				remoteConsole.QwenRequestError = error;
+				remoteConsole.QwenRemoteBusy = false;
+				if_fail_fe(::consoleWrite(remoteConsole, error));
+			}
+		}
+	}
+	if_fail_fe(app.Consoles.for_each([&app, elapsed, &appMemoryStatus](::llc::pobj<SIDEConsole> & instance) -> ::llc::err_t {
 		SIDEConsole & console = *instance;
 		if(!console.QwenMode)
 			return 0;
@@ -1617,13 +1807,23 @@ sttc ::llc::err_t ideQwenStatusUpdate(SApplication & app) {
 		}
 		if(console.RemoteMode && app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_DISCONNECTED)
 			stageName = "disconnected";
+		else if(console.RemoteMode && (app.RemoteAIRequestPending || app.RemoteAIStatusPending) && !console.QwenStatusReceived)
+			stageName = "waiting for host response";
 		else if(console.RemoteMode && !console.QwenStatusReceived)
 			stageName = app.RemoteAIStatusPending ? ::llc::vcst_t{"checking host status"} : ::llc::vcst_t{"waiting for host status"};
-		else if(console.RemoteMode && app.RemoteAIRequestPending && !console.QwenRemoteBusy && !console.QwenModelLoaded)
-			stageName = "waiting for host";
+		else if(console.RemoteMode && console.QwenRemoteBusy && 0 == stage)
+			stageName = "waiting for worker progress";
 		if_fail_fe(::llc::append_strings(status, console.RemoteMode ? ::llc::vcst_t{"REMOTE QWEN: "} : ::llc::vcst_t{"LOCAL QWEN: "}));
 		if(console.QwenFailed) {
-			if_fail_fe(::llc::append_strings(status, "FAILED at ", stageName, " (", ::llc::str(console.QwenFailureCode), ")"));
+			if(console.RemoteMode && console.QwenRequestError.size()) {
+				if_fail_fe(::llc::append_strings(status, "FAILED: worker error details below"));
+			}
+			else {
+				if_fail_fe(::llc::append_strings(status, "FAILED at ", stageName, " (", ::llc::str(console.QwenFailureCode), ")"));
+			}
+		}
+		else if(console.RemoteMode && console.QwenRequestError.size()) {
+			if_fail_fe(::llc::append_strings(status, "no response from host"));
 		}
 		else if(stage == QWEN_WORK_STAGE_WEIGHTS && (console.QwenWork || console.RemoteMode)) {
 			cnst ::llc::u3_t loaded = console.RemoteMode ? console.QwenWorkerStatus.BytesLoaded : console.QwenWork->BytesLoaded;
@@ -1648,41 +1848,120 @@ sttc ::llc::err_t ideQwenStatusUpdate(SApplication & app) {
 		}
 		if(console.RemoteMode) {
 			const bool connected = app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_IDLE;
-			if_fail_fe(::llc::append_strings(systemMemoryText, "HOST: ", app.Client.RemoteIp, ":", app.Client.RemotePort, " | UDP ", connected ? ::llc::vcst_t{"connected"} : ::llc::vcst_t{"disconnected"}, " | worker RAM: see allocation row"));
+			if_fail_fe(::llc::append_strings(systemMemoryText, app.Client.RemoteIp, ":", app.Client.RemotePort, " UDP ", connected ? ::llc::vcst_t{"UP"} : ::llc::vcst_t{"DOWN"}));
+			if(console.QwenWorkerStatus.SystemTotalBytes) {
+				if_fail_fe(::llc::append_strings(systemMemoryText, " | RAM total/free ", ::llc::str(console.QwenWorkerStatus.SystemTotalBytes / (1024 * 1024)), "/", ::llc::str(console.QwenWorkerStatus.SystemAvailableBytes / (1024 * 1024)), " MiB"));
+				if(console.QwenWorkerStatus.ProcessPeakResidentBytes)
+					if_fail_fe(::llc::append_strings(systemMemoryText, " | PEAK RSS ", ::llc::str(console.QwenWorkerStatus.ProcessPeakResidentBytes / (1024 * 1024)), " MiB"));
+			}
+			else
+				if_fail_fe(::llc::append_strings(systemMemoryText, " | worker memory not reported yet"));
 		}
-		else
-			if_fail_fe(::llc::append_strings(systemMemoryText, "CLIENT SYSTEM RAM: unavailable on this platform"));
+		else {
+			const SQwenIDEWorkerStatus & memoryStatus = console.QwenWorkerStatus.Stage ? console.QwenWorkerStatus : appMemoryStatus;
+			if_fail_fe(::llc::append_strings(systemMemoryText, console.QwenWorkerStatus.Stage ? "QWEN PEAK RSS " : "IDE PEAK RSS ", ::llc::str(memoryStatus.ProcessPeakResidentBytes / (1024 * 1024)), " MiB | RAM ", ::llc::str(memoryStatus.SystemTotalBytes / (1024 * 1024)), "/", ::llc::str(memoryStatus.SystemAvailableBytes / (1024 * 1024)), " MiB free"));
+		}
 		if_fail_fe(::llc::controlTextSet(*app.Framework.GUI, console.QwenStatus, status));
 		if_fail_fe(::llc::controlTextSet(*app.Framework.GUI, console.QwenMetrics, metrics));
 		if_fail_fe(::llc::controlTextSet(*app.Framework.GUI, console.QwenMemory, memory));
-		return ::llc::controlTextSet(*app.Framework.GUI, console.QwenSystemMemory, systemMemoryText);
+		if_fail_fe(::llc::controlTextSet(*app.Framework.GUI, console.QwenSystemMemory, systemMemoryText));
+		::llc::string & transportText = console.QwenTransportText;
+		transportText.clear();
+		if(console.RemoteMode) {
+			if(app.RemoteAIRequestPending || app.RemoteAIStatusPending) {
+				const ::llc::err_t transportStatus = app.RemoteAITransportHandle < 0 ? -1 : ::llc::connectionSendStatus(app.Client.SocketClient.Connection, app.RemoteAITransportHandle);
+				const ::llc::vcst_t requestName = app.RemoteAIRequestType == ::llc::EVENT_AI_ModelLoad ? ::llc::vcst_t{"MODEL LOAD"} : app.RemoteAIRequestType == ::llc::EVENT_AI_ChatRequest ? ::llc::vcst_t{"CHAT"} : ::llc::vcst_t{"STATUS"};
+				const ::llc::vcst_t ackName = transportStatus == 1 ? ::llc::vcst_t{"received"} : transportStatus == 0 ? ::llc::vcst_t{"waiting"} : ::llc::vcst_t{"unknown"};
+				if_fail_fe(::llc::append_strings(transportText, "AI REQUEST: ", requestName, " | UDP ACK ", ackName, " | ", ::llc::str((::llc::u2_t)(elapsed - app.RemoteAIRequestSeconds)), "s | Qwen event ", console.QwenStatusReceived ? ::llc::vcst_t{"received"} : ::llc::vcst_t{"not received"}));
+			}
+		else if(console.QwenRequestError.size()) {
+				if_fail_fe(::llc::append_strings(transportText, "AI REQUEST: ", console.QwenRequestError));
+		}
+			else if(app.RemoteAITransportHandle >= 0) {
+				const ::llc::err_t transportStatus = ::llc::connectionSendStatus(app.Client.SocketClient.Connection, app.RemoteAITransportHandle);
+				if_fail_fe(::llc::append_strings(transportText, "AI LINK: last UDP ACK ", transportStatus == 1 ? ::llc::vcst_t{"received"} : transportStatus == 0 ? ::llc::vcst_t{"waiting"} : ::llc::vcst_t{"unknown"}, " | Qwen status ", console.QwenStatusReceived ? ::llc::vcst_t{"received"} : ::llc::vcst_t{"not received"}));
+			}
+		else {
+				if_fail_fe(::llc::append_strings(transportText, "AI LINK: ", app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_IDLE ? ::llc::vcst_t{"connected; waiting for Qwen status"} : ::llc::vcst_t{"disconnected"}));
+		}
+		}
+	else if(console.QwenFailed) {
+			if_fail_fe(::llc::append_strings(transportText, "LOCAL WORKER FAILED (", ::llc::str(console.QwenFailureCode), ")"));
+	}
+	else if(console.QwenWork && console.QwenWork->Status == 0) {
+			if_fail_fe(::llc::append_strings(transportText, "LOCAL WORKER: active | stage ", ::llc::str(console.QwenWork->Stage)));
+	}
+	else {
+			if_fail_fe(::llc::append_strings(transportText, "LOCAL WORKER: ", console.QwenModelLoaded ? ::llc::vcst_t{"model ready"} : ::llc::vcst_t{"not started"}));
+	}
+		return ::llc::controlTextSet(*app.Framework.GUI, console.QwenTransport, transportText);
 	}));
 	::llc::string & overview = app.QwenOverviewText;
 	overview.clear();
+	::llc::string & detail = app.QwenOverviewDetailText;
+	detail.clear();
 	cnst ::llc::err_t localConsoleIndex = app.Consoles.find([](cnst ::llc::pobj<SIDEConsole> & console) { rtrn console->QwenMode && !console->RemoteMode; });
 	cnst ::llc::err_t remoteQwenIndex = app.Consoles.find([](cnst ::llc::pobj<SIDEConsole> & console) { rtrn console->QwenMode && console->RemoteMode; });
+	const SQwenIDEWorkerStatus & remoteWorker = remoteQwenIndex >= 0 ? app.Consoles[remoteQwenIndex]->QwenWorkerStatus : app.RemoteAIWorkerStatus;
 	if(localConsoleIndex >= 0) {
 		const SIDEConsole & console = *app.Consoles[localConsoleIndex];
 		cnst ::llc::vcst_t localState = console.QwenFailed ? ::llc::vcst_t{"failed"} : console.QwenWork && console.QwenWork->Status == 0 ? ::llc::vcst_t{"working"} : console.QwenModelLoaded ? ::llc::vcst_t{"ready"} : ::llc::vcst_t{"not loaded"};
-		if_fail_fe(::llc::append_strings(overview, "LOCAL ", localState));
+		if_fail_fe(::llc::append_strings(overview, "LOCAL: ", localState));
 		if(console.QwenModelLoaded && console.QwenWorkerStatus.LayerCount)
-			if_fail_fe(::llc::append_strings(overview, " ", ::llc::str(console.QwenWorkerStatus.ModelBytes / (1024 * 1024)), " MiB weights"));
+			if_fail_fe(::llc::append_strings(detail, "LOCAL model alloc: weights/state/workspace ", ::llc::str(console.QwenWorkerStatus.ModelBytes / (1024 * 1024)), "/", ::llc::str(console.QwenWorkerStatus.StateBytes / (1024 * 1024)), "/", ::llc::str(console.QwenWorkerStatus.WorkspaceBytes / (1024 * 1024)), " MiB"));
 		if(console.QwenWork && console.QwenWork->Stage == QWEN_WORK_STAGE_WEIGHTS)
-			if_fail_fe(::llc::append_strings(overview, " ", ::llc::str(console.QwenWork->BytesLoaded / (1024 * 1024)), "/", ::llc::str(console.QwenWork->BytesTotal / (1024 * 1024)), " MiB"));
+			if_fail_fe(::llc::append_strings(detail, "LOCAL loading: ", ::llc::str(console.QwenWork->BytesLoaded / (1024 * 1024)), "/", ::llc::str(console.QwenWork->BytesTotal / (1024 * 1024)), " MiB"));
 	}
 	else
-		if_fail_fe(::llc::append_strings(overview, "LOCAL not loaded"));
+		if_fail_fe(::llc::append_strings(overview, "LOCAL: not loaded"));
+	if(0 == detail.size())
+		if_fail_fe(::llc::append_strings(detail, "LOCAL worker: not started"));
+	if_fail_fe(::llc::append_strings(detail, " | "));
+	if_fail_fe(::llc::append_strings(overview, " | REMOTE: ", app.Client.RemoteIp, ":", app.Client.RemotePort, " UDP ", remoteConnected ? ::llc::vcst_t{"connected"} : ::llc::vcst_t{"disconnected"}));
 	if(remoteQwenIndex >= 0) {
 		const SIDEConsole & console = *app.Consoles[remoteQwenIndex];
-		cnst ::llc::vcst_t remoteState = app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_DISCONNECTED ? ::llc::vcst_t{"disconnected"} : console.QwenFailed ? ::llc::vcst_t{"failed"} : app.RemoteAIStatusPending ? ::llc::vcst_t{"checking"} : app.RemoteAIRequestPending || console.QwenRemoteBusy ? ::llc::vcst_t{"working"} : console.QwenModelLoaded ? ::llc::vcst_t{"ready"} : ::llc::vcst_t{"not loaded"};
-		if_fail_fe(::llc::append_strings(overview, " | REMOTE ", remoteState, " ", app.Client.RemoteIp, ":", app.Client.RemotePort));
-		if(console.QwenModelLoaded && console.QwenWorkerStatus.LayerCount)
-			if_fail_fe(::llc::append_strings(overview, " ", ::llc::str(console.QwenWorkerStatus.ModelBytes / (1024 * 1024)), " MiB weights"));
+		cnst ::llc::vcst_t remoteState = !remoteConnected ? ::llc::vcst_t{"disconnected"} : console.QwenFailed ? ::llc::vcst_t{"failed"} : console.QwenRequestError.size() ? ::llc::vcst_t{"event failed"} : app.RemoteAIStatusPending ? ::llc::vcst_t{"checking host"} : app.RemoteAIRequestPending && !console.QwenStatusReceived ? ::llc::vcst_t{"waiting for reply"} : app.RemoteAIRequestPending || console.QwenRemoteBusy ? ::llc::vcst_t{"working"} : console.QwenModelLoaded ? ::llc::vcst_t{"ready"} : console.QwenStatusReceived ? ::llc::vcst_t{"not loaded"} : ::llc::vcst_t{"status unknown"};
+		if_fail_fe(::llc::append_strings(overview, " | QWEN: ", remoteState));
 	}
-	else
-		if_fail_fe(::llc::append_strings(overview, " | REMOTE disconnected ", app.Client.RemoteIp, ":", app.Client.RemotePort));
-	if_fail_fe(::llc::append_strings(overview, " | RAM unavailable"));
-	return ::llc::controlTextSet(*app.Framework.GUI, app.Sample.Help, overview);
+	else if(app.RemoteAIStatusReceived) {
+		if_fail_fe(::llc::append_strings(overview, " | QWEN: ", app.RemoteAIStatusText.size() ? ::llc::vcst_t{app.RemoteAIStatusText} : ::llc::vcst_t{"status received"}));
+	}
+	else if(app.RemoteAIRequestError.size()) {
+		if_fail_fe(::llc::append_strings(overview, " | QWEN: no response"));
+	}
+	else if(app.RemoteAIRequestPending || app.RemoteAIStatusPending) {
+		if_fail_fe(::llc::append_strings(overview, " | QWEN: waiting for host"));
+	}
+	else {
+		if_fail_fe(::llc::append_strings(overview, " | QWEN: status unknown"));
+	}
+	if(app.ConfigWarning.size())
+		if_fail_fe(::llc::append_strings(overview, " | CONFIG: build defaults active"));
+	if(app.RemoteAIRequestPending || app.RemoteAIStatusPending) {
+		const ::llc::vcst_t requestName = app.RemoteAIRequestType == ::llc::EVENT_AI_ModelLoad ? ::llc::vcst_t{"model load"} : app.RemoteAIRequestType == ::llc::EVENT_AI_ChatRequest ? ::llc::vcst_t{"chat"} : ::llc::vcst_t{"status"};
+		const ::llc::err_t transportStatus = app.RemoteAITransportHandle < 0 ? -1 : ::llc::connectionSendStatus(app.Client.SocketClient.Connection, app.RemoteAITransportHandle);
+		if_fail_fe(::llc::append_strings(detail, "QWEN ", requestName, " event: UDP ACK ", transportStatus == 1 ? ::llc::vcst_t{"received"} : transportStatus == 0 ? ::llc::vcst_t{"waiting"} : ::llc::vcst_t{"unknown"}, " | host event: ", app.RemoteAIStatusReceived ? ::llc::vcst_t{"received"} : ::llc::vcst_t{"not received"}));
+	}
+	else if(app.RemoteAIRequestError.size()) {
+		if_fail_fe(::llc::append_strings(detail, "QWEN AI EVENT ERROR: ", app.RemoteAIRequestError));
+	}
+	else if(app.RemoteAIStatusReceived) {
+		if_fail_fe(::llc::append_strings(detail, "HOST QWEN: ", app.RemoteAIStatusText.size() ? ::llc::vcst_t{app.RemoteAIStatusText} : ::llc::vcst_t{"status received"}));
+	}
+	else {
+		if_fail_fe(::llc::append_strings(detail, "HOST QWEN status: no event received yet"));
+	}
+	if(app.RemoteAIWorkerStatusReceived && (remoteWorker.LayerCount || remoteWorker.ModelBytes || remoteWorker.StateBytes || remoteWorker.WorkspaceBytes))
+		if_fail_fe(::llc::append_strings(detail, " | host model alloc W/S/WS ", ::llc::str(remoteWorker.ModelBytes / (1024 * 1024)), "/", ::llc::str(remoteWorker.StateBytes / (1024 * 1024)), "/", ::llc::str(remoteWorker.WorkspaceBytes / (1024 * 1024)), " MiB"));
+	if(app.RemoteAIWorkerStatusReceived && remoteWorker.SystemTotalBytes) {
+		if_fail_fe(::llc::append_strings(detail, " | host RAM total/free ", ::llc::str(remoteWorker.SystemTotalBytes / (1024 * 1024)), "/", ::llc::str(remoteWorker.SystemAvailableBytes / (1024 * 1024)), " MiB"));
+		if(remoteWorker.ProcessPeakResidentBytes)
+			if_fail_fe(::llc::append_strings(detail, " | host Qwen RSS ", ::llc::str(remoteWorker.ProcessPeakResidentBytes / (1024 * 1024)), " MiB"));
+	}
+	if(app.ConfigWarning.size())
+		if_fail_fe(::llc::append_strings(detail, " | CONFIG: ", app.ConfigWarning));
+	if_fail_fe(::llc::controlTextSet(*app.Framework.GUI, app.Sample.Help, overview));
+	rtrn ::llc::controlTextSet(*app.Framework.GUI, app.QwenOverviewDetail, detail);
 }
 
 sttc ::llc::err_t ideQwenChatInput(SApplication & app, SIDEConsole & console, ::llc::vcst_t command) {
@@ -1695,14 +1974,14 @@ sttc ::llc::err_t ideQwenChatInput(SApplication & app, SIDEConsole & console, ::
 		if(0 == path.size())
 			return ::consoleWrite(console, "Usage: /model PATH_TO_GGUF");
 		if(remote)
-			return ::ideClientAIEventSend(app, console, ::llc::EVENT_AI_ModelLoad, path.as<::llc::u0_c>());
+			return ::ideClientAIEventSend(app, &console, ::llc::EVENT_AI_ModelLoad, path.as<::llc::u0_c>());
 		console.QwenModelPath.clear();
 		if_fail_fe(console.QwenModelPath.append(path.begin(), path.size()));
 		return ::ideQwenWorkStart(app, console, console.QwenModelPath, {}, true);
 	}
 	if(command == "/clear") {
 		if(remote) {
-			if_fail_fe(::ideClientAIEventSend(app, console, ::llc::EVENT_AI_ChatRequest, command.as<::llc::u0_c>()));
+			if_fail_fe(::ideClientAIEventSend(app, &console, ::llc::EVENT_AI_ChatRequest, command.as<::llc::u0_c>()));
 			if_fail_fe(console.ConsoleLines.clear());
 			return ::consoleWrite(console, "Clearing remote conversation...");
 		}
@@ -1712,7 +1991,7 @@ sttc ::llc::err_t ideQwenChatInput(SApplication & app, SIDEConsole & console, ::
 		return ::consoleWrite(console, "Conversation cleared.");
 	}
 	if(remote)
-		return ::ideClientAIEventSend(app, console, ::llc::EVENT_AI_ChatRequest, command.as<::llc::u0_c>());
+		return ::ideClientAIEventSend(app, &console, ::llc::EVENT_AI_ChatRequest, command.as<::llc::u0_c>());
 	if(!console.QwenModelLoaded)
 		return ::consoleWrite(console, "Load a local GGUF first with /model PATH_TO_GGUF.");
 	return ::ideQwenWorkStart(app, console, {}, command, false);
@@ -1762,37 +2041,44 @@ sttc ::llc::err_t ideConsoleCreate(SApplication & app, bool remoteMode, bool qwe
 			if_fail_fe(console.QwenMetricsText.reserve(160));
 			if_fail_fe(console.QwenMemoryText.reserve(192));
 			if_fail_fe(console.QwenSystemMemoryText.reserve(160));
+			if_fail_fe(console.QwenTransportText.reserve(256));
 			cnst ::llc::s1_t statusRowHeight = 20;
 			cnst ::llc::s1_t titleHeight = (cnst ::llc::s1_t)(gui.Fonts[gui.SelectedFont]->CharSize.y + 4);
-			console.Viewport.UnfoldedSize.y += statusRowHeight * 4;
-			gui.Controls.Placement[console.Viewport.IdControl].Area.Size.y += statusRowHeight * 4;
-			gui.Controls.Placement[console.Target].Area.Offset.y = statusRowHeight * 4;
+			console.Viewport.UnfoldedSize.y += statusRowHeight * 5;
+			gui.Controls.Placement[console.Viewport.IdControl].Area.Size.y += statusRowHeight * 5;
+		gui.Controls.Placement[console.Target].Area.Offset.y = titleHeight + statusRowHeight * 5;
 			console.QwenStatus = ::llc::controlCreateChild(gui, console.Viewport.IdControl);
 			console.QwenMetrics = ::llc::controlCreateChild(gui, console.Viewport.IdControl);
 			console.QwenMemory = ::llc::controlCreateChild(gui, console.Viewport.IdControl);
 			console.QwenSystemMemory = ::llc::controlCreateChild(gui, console.Viewport.IdControl);
+			console.QwenTransport = ::llc::controlCreateChild(gui, console.Viewport.IdControl);
 			if_fail_fe(console.QwenStatus);
 			if_fail_fe(console.QwenMetrics);
 			if_fail_fe(console.QwenMemory);
 			if_fail_fe(console.QwenSystemMemory);
+			if_fail_fe(console.QwenTransport);
 			gui.Controls.Placement[console.QwenStatus].Area = {{6, titleHeight}, {616, statusRowHeight}};
 			gui.Controls.Placement[console.QwenMetrics].Area = {{6, (cnst ::llc::s1_t)(titleHeight + statusRowHeight)}, {616, statusRowHeight}};
 			gui.Controls.Placement[console.QwenMemory].Area = {{6, (cnst ::llc::s1_t)(titleHeight + statusRowHeight * 2)}, {616, statusRowHeight}};
 			gui.Controls.Placement[console.QwenSystemMemory].Area = {{6, (cnst ::llc::s1_t)(titleHeight + statusRowHeight * 3)}, {616, statusRowHeight}};
-			gui.Controls.Placement[console.QwenStatus].Align = gui.Controls.Placement[console.QwenMetrics].Align = gui.Controls.Placement[console.QwenMemory].Align = gui.Controls.Placement[console.QwenSystemMemory].Align = ::llc::ALIGN_TOP_LEFT;
-			gui.Controls.Text[console.QwenStatus].FontSelected = gui.Controls.Text[console.QwenMetrics].FontSelected = gui.Controls.Text[console.QwenMemory].FontSelected = gui.Controls.Text[console.QwenSystemMemory].FontSelected = 7;
+			gui.Controls.Placement[console.QwenTransport].Area = {{6, (cnst ::llc::s1_t)(titleHeight + statusRowHeight * 4)}, {616, statusRowHeight}};
+			gui.Controls.Placement[console.QwenStatus].Align = gui.Controls.Placement[console.QwenMetrics].Align = gui.Controls.Placement[console.QwenMemory].Align = gui.Controls.Placement[console.QwenSystemMemory].Align = gui.Controls.Placement[console.QwenTransport].Align = ::llc::ALIGN_TOP_LEFT;
+			gui.Controls.Text[console.QwenStatus].FontSelected = gui.Controls.Text[console.QwenMetrics].FontSelected = gui.Controls.Text[console.QwenMemory].FontSelected = gui.Controls.Text[console.QwenSystemMemory].FontSelected = gui.Controls.Text[console.QwenTransport].FontSelected = 7;
 			::sampleGUIControlThemeApply(gui, console.QwenStatus, 0);
 			::sampleGUIControlThemeApply(gui, console.QwenMetrics, 0);
 			::sampleGUIControlThemeApply(gui, console.QwenMemory, 0);
 			::sampleGUIControlThemeApply(gui, console.QwenSystemMemory, 0);
+			::sampleGUIControlThemeApply(gui, console.QwenTransport, 0);
 			gui.Controls.States[console.QwenStatus].Mask &= ~(::llc::GUI_CONTROL_FLAG_Hovered | ::llc::GUI_CONTROL_FLAG_Pressed | ::llc::GUI_CONTROL_FLAG_Action);
 			gui.Controls.States[console.QwenMetrics].Mask &= ~(::llc::GUI_CONTROL_FLAG_Hovered | ::llc::GUI_CONTROL_FLAG_Pressed | ::llc::GUI_CONTROL_FLAG_Action);
 			gui.Controls.States[console.QwenMemory].Mask &= ~(::llc::GUI_CONTROL_FLAG_Hovered | ::llc::GUI_CONTROL_FLAG_Pressed | ::llc::GUI_CONTROL_FLAG_Action);
 			gui.Controls.States[console.QwenSystemMemory].Mask &= ~(::llc::GUI_CONTROL_FLAG_Hovered | ::llc::GUI_CONTROL_FLAG_Pressed | ::llc::GUI_CONTROL_FLAG_Action);
+			gui.Controls.States[console.QwenTransport].Mask &= ~(::llc::GUI_CONTROL_FLAG_Hovered | ::llc::GUI_CONTROL_FLAG_Pressed | ::llc::GUI_CONTROL_FLAG_Action);
 			if_fail_fe(::llc::controlTextSet(gui, console.QwenStatus, "QWEN: idle"));
 			if_fail_fe(::llc::controlTextSet(gui, console.QwenMetrics, "MODEL: not loaded"));
 			if_fail_fe(::llc::controlTextSet(gui, console.QwenMemory, "ALLOC: waiting for model"));
-			if_fail_fe(::llc::controlTextSet(gui, console.QwenSystemMemory, "SYSTEM: process and system memory readings unavailable"));
+		if_fail_fe(::llc::controlTextSet(gui, console.QwenSystemMemory, "SYSTEM RAM: waiting for memory report"));
+			if_fail_fe(::llc::controlTextSet(gui, console.QwenTransport, "AI LINK: waiting for host status"));
 		}
 		else if(remoteMode) {
 			if_fail_fe(::llc::append_strings(console.Title, "Remote console ", ::llc::str(slot + 1)));
@@ -1851,7 +2137,11 @@ sttc ::llc::err_t ideRemoteAIEventHandle(SApplication & app, ::llc::u2_t iClient
 		if_fail_fe(::ideAIEventSend(app.Server.SocketServer, iClient, ::llc::EVENT_AI_ModelStatus, status.as<::llc::u0_c>()));
 		if(consoleIndex >= 0 && app.Consoles[consoleIndex]->QwenStatusReceived)
 			return ::ideAIEventSend(app.Server.SocketServer, iClient, ::llc::EVENT_AI_WorkStatus, {reinterpret_cast<const ::llc::u0_t*>(&app.Consoles[consoleIndex]->QwenWorkerStatus), (::llc::u2_t)sizeof(SQwenIDEWorkerStatus)});
-		return 0;
+		SQwenIDEWork appMemoryWork = {};
+		SQwenIDEWorkerStatus appMemoryStatus = {};
+		if_fail_fe(::ideQwenWorkerStatusBuild(appMemoryWork, nullptr, appMemoryStatus));
+		appMemoryStatus.ProcessPeakResidentBytes = 0;
+		return ::ideAIEventSend(app.Server.SocketServer, iClient, ::llc::EVENT_AI_WorkStatus, {reinterpret_cast<const ::llc::u0_t*>(&appMemoryStatus), (::llc::u2_t)sizeof(appMemoryStatus)});
 	}
 	if(event.Type != ::llc::EVENT_AI_ModelLoad && event.Type != ::llc::EVENT_AI_ChatRequest)
 		return 0;
@@ -1881,7 +2171,7 @@ sttc ::llc::err_t ideRemoteAIEventHandle(SApplication & app, ::llc::u2_t iClient
 		if(console.QwenModelLoaded && 0 == modelPath.size())
 			return ::ideAIEventSend(app.Server.SocketServer, iClient, ::llc::EVENT_AI_ModelStatus, ::llc::vcst_t{"Qwen model already loaded."}.as<::llc::u0_c>());
 		if(0 == modelPath.size())
-			modelPath = IDE_QWEN_DEFAULT_MODEL_PATH;
+			modelPath = app.QwenDefaultModelPath;
 		if(modelPath.size() > 1024)
 			return ::ideAIEventSend(app.Server.SocketServer, iClient, ::llc::EVENT_AI_Error, ::llc::vcst_t{"Model path exceeds 1024 bytes."}.as<::llc::u0_c>());
 		console.QwenModelPath = modelPath;
@@ -1892,7 +2182,7 @@ sttc ::llc::err_t ideRemoteAIEventHandle(SApplication & app, ::llc::u2_t iClient
 		if(0 == event.Data.size() || event.Data.size() > 4096)
 			return ::ideAIEventSend(app.Server.SocketServer, iClient, ::llc::EVENT_AI_Error, ::llc::vcst_t{"Chat prompt must contain 1 to 4096 bytes."}.as<::llc::u0_c>());
 		if(!console.QwenModelLoaded) {
-			modelPath = IDE_QWEN_DEFAULT_MODEL_PATH;
+			modelPath = app.QwenDefaultModelPath;
 			console.QwenModelPath = modelPath;
 		}
 		if_fail_fe(::ideQwenWorkStart(app, console, {}, event.Data.as<const ::llc::sc_t>(), false));
@@ -1918,7 +2208,7 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 			return -1;
 		SIDEConsole & console = *app.Consoles[consoleIndex];
 		if(!console.QwenModelLoaded && (!console.QwenWork || console.QwenWork->Status != 0)) {
-			cnst ::llc::vcst_t defaultModelPath = IDE_QWEN_DEFAULT_MODEL_PATH;
+			cnst ::llc::vcst_t defaultModelPath = app.QwenDefaultModelPath;
 			console.QwenModelPath = defaultModelPath;
 			if_fail_fe(::ideQwenWorkStart(app, console, defaultModelPath, {}, true));
 		}
@@ -1934,7 +2224,7 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 		}
 		else if(!console.QwenModelLoaded && !console.QwenRemoteBusy && !app.RemoteAIRequestPending && !app.RemoteAIStatusPending) {
 			::llc::vcu0_t empty = {};
-			if_fail_fe(::ideClientAIEventSend(app, console, ::llc::EVENT_AI_ModelLoad, empty));
+			if_fail_fe(::ideClientAIEventSend(app, &console, ::llc::EVENT_AI_ModelLoad, empty));
 		}
 	}
 	::llc::acid controls = {};
@@ -1970,6 +2260,17 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 			rtrn 0;
 		}
 		if_fail_fe(::llc::viewportUpdate(gui, *app.Framework.RootWindow.Input, console.Viewport));
+		cnst ::llc::s2_t wheel = app.Framework.RootWindow.Input->MouseCurrent.Deltas.z;
+		if(wheel && ::llc::in_range(gui.CursorPos.s1(), gui.Controls.Area[console.Target].Total.Global)) {
+				cnst ::llc::s1_t rowHeight = console.ConsoleControls.size() ? ::llc::max((::llc::s1_t)1, gui.Controls.Placement[console.ConsoleControls[0]].Area.Size.y) : 1;
+				::llc::n2s1_t clientSize = gui.Controls.Area[console.Target].Client.Global.Size;
+				if(0 == clientSize.y)
+					clientSize = gui.Controls.Placement[console.Target].Area.Size;
+				cnst ::llc::u2_t visibleCount = (::llc::u2_t)::llc::min((::llc::s3_t)console.ConsoleControls.size(), ::llc::max((::llc::s3_t)0, ((::llc::s3_t)clientSize.y - console.BottomInset) / rowHeight));
+				cnst ::llc::u2_t maxOffset = console.ConsoleLines.size() > visibleCount ? console.ConsoleLines.size() - visibleCount : 0;
+				console.ScrollOffset = wheel > 0 ? ::llc::min(maxOffset, (::llc::u2_t)(console.ScrollOffset + 5)) : console.ScrollOffset > 5 ? console.ScrollOffset - 5 : 0;
+				if_fail_fe(::consoleRowsRefresh(console));
+		}
 		if(gui.Controls.IsAction(console.Command) && gui.Controls.States[app.Sample.Input.IdRoot].Parent == console.Viewport.IdControl) {
 			app.InputConsole = &console;
 			if_fail_fe(app.Sample.Input.Edit(gui, true));
@@ -2022,17 +2323,64 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 }
 
 ::llc::err_t setup(SApplication & app) {
+	app.Client.RemoteIp = IDE_DEFAULT_REMOTE_IP;
+	app.Client.RemotePort = IDE_DEFAULT_REMOTE_PORT;
+	app.Server.Port = IDE_DEFAULT_LISTEN_PORT;
+	app.QwenDefaultModelPath = IDE_DEFAULT_MODEL_PATH;
+	const ::llc::err_t configReadResult = ::llc::jsonFileRead(app.Framework.JSONConfig, "llc_config.json");
+	const ::llc::s2_t profileConfigNode = configReadResult < 0 ? -1 : ::llc::jsonExpressionResolve(IDE_APP_CONFIG_PROFILE, app.Framework.JSONConfig.Reader, 0);
+	bool configFallback = configReadResult < 0 || profileConfigNode < 0;
+	if(configReadResult < 0) {
+		if_fail_fe(::llc::append_strings(app.ConfigWarning, "llc_config.json read failed (", ::llc::str(configReadResult), "); build defaults active"));
+	}
+	else if(profileConfigNode < 0) {
+		if_fail_fe(::llc::append_strings(app.ConfigWarning, "missing profile ", IDE_APP_CONFIG_PROFILE, "; build defaults active"));
+	}
+	if(profileConfigNode >= 0) {
+		::llc::vcst_t configuredModelPath = {};
+		if(0 <= ::llc::jsonExpressionResolve("default_model_path", app.Framework.JSONConfig.Reader, profileConfigNode, configuredModelPath) && configuredModelPath.size())
+			app.QwenDefaultModelPath = configuredModelPath;
+		else
+			configFallback = true;
+		const ::llc::s2_t clientConfigNode = ::llc::jsonExpressionResolve("test_udp_client", app.Framework.JSONConfig.Reader, profileConfigNode);
+		if(clientConfigNode >= 0) {
+			const ::llc::vcst_t defaultRemoteIp = app.Client.RemoteIp;
+			const ::llc::vcst_t defaultRemotePort = app.Client.RemotePort;
+			const ::llc::vcst_t defaultClientAdapter = app.Client.Adapter;
+			const ::llc::s1_t defaultClientAdapterIndex = app.Client.SocketClient.AdapterIndex;
+			if(::llc::failed(::llc::loadClientConfig(app.Framework.JSONConfig.Reader, clientConfigNode, app.Client))) {
+				app.Client.RemoteIp = defaultRemoteIp;
+				app.Client.RemotePort = defaultRemotePort;
+				app.Client.Adapter = defaultClientAdapter;
+				app.Client.SocketClient.AdapterIndex = defaultClientAdapterIndex;
+				configFallback = true;
+			}
+		}
+		else
+			configFallback = true;
+		const ::llc::s2_t serverConfigNode = ::llc::jsonExpressionResolve("test_udp_server", app.Framework.JSONConfig.Reader, profileConfigNode);
+		if(serverConfigNode >= 0) {
+			const ::llc::vcst_t defaultListenPort = app.Server.Port;
+			const ::llc::vcst_t defaultServerAdapter = app.Server.Adapter;
+			if(::llc::failed(::llc::loadServerConfig(app.Framework.JSONConfig.Reader, serverConfigNode, app.Server.Port, app.Server.Adapter))) {
+				app.Server.Port = defaultListenPort;
+				app.Server.Adapter = defaultServerAdapter;
+				configFallback = true;
+			}
+		}
+		else
+			configFallback = true;
+	}
+	if(configFallback && 0 == app.ConfigWarning.size())
+		app.ConfigWarning = "incomplete profile; missing or invalid values use build defaults";
 	if(0 <= ::llc::argsOptionIndex(app.Framework.RuntimeValues.EntryPointArgs, "qwen-worker")) {
 		app.QwenWorkerMode = true;
-		return ::ideQwenWorkerRun();
+		return ::ideQwenWorkerRun(app);
 	}
 	::llc::vcst_t screenshotPath = SCREENSHOT_PATH_DEFAULT;
-	::llc::s3_t configModified = {};
-	if(0 == ::llc::fileLastWriteTime("llc_config.json", configModified) && 0 <= ::llc::jsonFileRead(app.Framework.JSONConfig, "llc_config.json")) {
-		::llc::vcst_t configuredPath = {};
-		if(0 <= ::llc::jsonExpressionResolve("screenshot_path", app.Framework.JSONConfig.Reader, 0, configuredPath) && configuredPath.size())
-			screenshotPath = configuredPath;
-	}
+	::llc::vcst_t configuredPath = {};
+	if(configReadResult >= 0 && 0 <= ::llc::jsonExpressionResolve("screenshot_path", app.Framework.JSONConfig.Reader, 0, configuredPath) && configuredPath.size())
+		screenshotPath = configuredPath;
 	if(::llc::failed(::llc::pathNormalize(screenshotPath, app.ScreenshotDirectory)) || ::llc::failed(::llc::pathCreate(app.ScreenshotDirectory)))
 		app.ScreenshotDirectory = SCREENSHOT_PATH_DEFAULT;
 	::llc::SWindow & window = app.Framework.RootWindow;
@@ -2042,6 +2390,13 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 	if_fail_fe(::llc::mainWindowCreate(window, app.Framework.RuntimeValues.PlatformDetail, window.Input));
 	if_fail_fe(::sampleGUIViewportSetup(app.Sample));
 	::llc::SGUI & gui = *app.Framework.GUI;
+	if_fail_fe(app.QwenOverviewDetail = ::llc::controlCreateChild(gui, app.Sample.Desktop));
+	gui.Controls.Placement[app.QwenOverviewDetail].Area = {{18, 60}, {1040, 16}};
+	gui.Controls.Placement[app.QwenOverviewDetail].Border = {};
+	gui.Controls.Placement[app.QwenOverviewDetail].Margin = {};
+	gui.Controls.Text[app.QwenOverviewDetail].FontSelected = 7;
+	gui.Controls.Text[app.QwenOverviewDetail].Align = ::llc::ALIGN_CENTER_LEFT;
+	::sampleGUIControlThemeApply(gui, app.QwenOverviewDetail, 0);
 	if_fail_fe(app.NewConsole = ::llc::controlCreateChild(gui, app.Sample.Desktop));
 	gui.Controls.Placement[app.NewConsole].Area = {{18, 76}, {140, 24}};
 	if_fail_fe(::llc::controlTextSet(gui, app.NewConsole, "New console"));
@@ -2078,13 +2433,6 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 	if_fail_fe(::llc::setupGUI(app.Server.UI, gui));
 	gui.Controls.SetHidden(app.Client.UI.Root, true);
 	gui.Controls.SetHidden(app.Server.UI.Root, true);
-	::llc::s2_t configNode = {};
-	if(app.Framework.JSONConfig.Reader.size()) {
-		if(0 <= (configNode = ::llc::jsonExpressionResolve("application.test_udp_client", app.Framework.JSONConfig.Reader, 0)))
-			if_fail_w(::llc::loadClientConfig(app.Framework.JSONConfig.Reader, configNode, app.Client));
-		if(0 <= (configNode = ::llc::jsonExpressionResolve("application.test_udp_server", app.Framework.JSONConfig.Reader, 0)))
-			if_fail_w(::llc::loadServerConfig(app.Framework.JSONConfig.Reader, configNode, app.Server.Port, app.Server.Adapter));
-	}
 	app.Endpoints[0] = app.Client.RemoteIp;
 	app.Endpoints[1] = app.Client.RemotePort;
 	app.Endpoints[2] = app.Server.Port;
