@@ -313,7 +313,7 @@ sttc ::llc::err_t sampleGeometryGUIUpdate(SSampleGeometry & app, double secondsL
 		cnst ::llc::err_t result = ::llc::drawScene(image.Color.View, image.DepthStencil.View, scene.RenderCache, scene, app.Camera.Position + position, app.Camera.Target + position, {0, 1, 0}, app.NearFar, position + app.LightOffset);
 		if_fail_fe(app.Engine.SetHidden(app.Entities[i], true));
 		if_fail_fe(result);
-		gui.Controls.Images[client].Image = image.Color.View;
+		gui.Controls.Views[client] = image.Color.View;
 	}
 	rtrn ::llc::guiDraw(gui, target.Color.View);
 }
@@ -441,7 +441,7 @@ sttc ::llc::err_t sampleGeometryDrawD3D(SApplication & app) {
 		if(sample.Viewports[i].IdControl != root)
 			continue;
 		cnst ::llc::cid_t client = sample.Viewports[i].IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
-		gui.Controls.Images[client].Image = {};
+		gui.Controls.Views[client] = {};
 		if(::llc::controlHidden(gui, client))
 			continue;
 		cnst ::llc::rect2s1_t area = gui.Controls.Area[client].Client.Global;
