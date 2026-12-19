@@ -18,18 +18,26 @@ GDEFINE_ENUM_VALUED(SAMPLE_GUI_THEME, AZURE, 0, "Palette: Azure");
 GDEFINE_ENUM_VALUED(SAMPLE_GUI_THEME, AMBER, 1, "Palette: Amber");
 GDEFINE_ENUM_VALUED(SAMPLE_GUI_THEME, MONO , 2, "Palette: Mono");
 
-GDEFINE_ENUM_TYPE(SAMPLE_GUI_STATE, ::llc::u0_t);
-GDEFINE_ENUM_VALUED(SAMPLE_GUI_STATE, NORMAL           , 0                                                                  , "NORMAL");
-GDEFINE_ENUM_VALUED(SAMPLE_GUI_STATE, HOVERED          , ::llc::GUI_CONTROL_FLAG_Hovered                                    , "HOVERED");
-GDEFINE_ENUM_VALUED(SAMPLE_GUI_STATE, PRESSED          , ::llc::GUI_CONTROL_FLAG_Pressed                                    , "PRESSED");
-GDEFINE_ENUM_VALUED(SAMPLE_GUI_STATE, DISABLED         , ::llc::GUI_CONTROL_FLAG_Disabled                                   , "DISABLED");
-GDEFINE_ENUM_VALUED(SAMPLE_GUI_STATE, SELECTED         , ::llc::GUI_CONTROL_FLAG_Selected                                   , "SELECTED");
-GDEFINE_ENUM_VALUED(SAMPLE_GUI_STATE, SELECTED_HOVERED , ::llc::GUI_CONTROL_FLAG_Selected | ::llc::GUI_CONTROL_FLAG_Hovered, "SELECTED + HOVERED");
-GDEFINE_ENUM_VALUED(SAMPLE_GUI_STATE, SELECTED_PRESSED , ::llc::GUI_CONTROL_FLAG_Selected | ::llc::GUI_CONTROL_FLAG_Pressed, "SELECTED + PRESSED");
-GDEFINE_ENUM_VALUED(SAMPLE_GUI_STATE, SELECTED_DISABLED, ::llc::GUI_CONTROL_FLAG_Selected | ::llc::GUI_CONTROL_FLAG_Disabled, "SELECTED + DISABLED");
-GDEFINE_ENUM_VALUE (SAMPLE_GUI_STATE, FOCUSED          , ::llc::GUI_CONTROL_FLAG_Focused);
-GDEFINE_ENUM_VALUE (SAMPLE_GUI_STATE, ACTION           , ::llc::GUI_CONTROL_FLAG_Action);
-
+stxp ::llc::GUI_CONTROL_FLAG SAMPLE_GUI_STATE_FLAGS[] =
+	{ {}
+	, ::llc::GUI_CONTROL_FLAG_Hovered
+	, ::llc::GUI_CONTROL_FLAG_Pressed
+	, ::llc::GUI_CONTROL_FLAG_Disabled
+	, ::llc::GUI_CONTROL_FLAG_Selected
+	, (::llc::GUI_CONTROL_FLAG)(::llc::GUI_CONTROL_FLAG_Selected | ::llc::GUI_CONTROL_FLAG_Hovered)
+	, (::llc::GUI_CONTROL_FLAG)(::llc::GUI_CONTROL_FLAG_Selected | ::llc::GUI_CONTROL_FLAG_Pressed)
+	, (::llc::GUI_CONTROL_FLAG)(::llc::GUI_CONTROL_FLAG_Selected | ::llc::GUI_CONTROL_FLAG_Disabled)
+	};
+stxp ::llc::vcst_t SAMPLE_GUI_STATE_LABELS[] =
+	{ "NORMAL"
+	, "HOVERED"
+	, "PRESSED"
+	, "DISABLED"
+	, "SELECTED"
+	, "SELECTED + HOVERED"
+	, "SELECTED + PRESSED"
+	, "SELECTED + DISABLED"
+	};
 GDEFINE_ENUM_TYPE(SAMPLE_GUI_ALIGNMENT, ::llc::u0_t);
 GDEFINE_ENUM_VALUE(SAMPLE_GUI_ALIGNMENT, TOP_LEFT     , ::llc::ALIGN_TOP_LEFT);
 GDEFINE_ENUM_VALUE(SAMPLE_GUI_ALIGNMENT, CENTER_TOP   , ::llc::ALIGN_CENTER_TOP);
@@ -134,17 +142,9 @@ sttc void sampleGUIThemeApply(::llc::SGUI & gui, ::llc::u0_t theme) nxpt {
 		::sampleGUIControlThemeApply(gui, (::llc::cid_t)iControl, theme);
 }
 
-sttc ::llc::vcst_t sampleGUIStateText(::llc::u0_t state) {
-	rtrn ::llc::get_value_descv(::llc::get_enum<SAMPLE_GUI_STATE>().get_value_by_index(state < STATE_COUNT ? state : 0));
-}
-
 sttc ::llc::ALIGN	sampleGUIControlAlignment	(::llc::u0_t alignment) nxpt	{ rtrn (::llc::ALIGN)::llc::get_enum<SAMPLE_GUI_ALIGNMENT>().get_value_by_index(alignment % ALIGNMENT_COUNT); }
 sttc ::llc::ALIGN	sampleGUITextAlignment		(::llc::u0_t alignment) nxpt	{ rtrn (::llc::ALIGN)::llc::get_enum<SAMPLE_GUI_ALIGNMENT>().get_value_by_index(ALIGNMENT_COUNT - 1 - alignment % ALIGNMENT_COUNT); }
 sttc ::llc::vcst_t	sampleGUIAlignmentText		(::llc::u0_t alignment)			{ rtrn ::llc::get_enum<SAMPLE_GUI_ALIGNMENT>().get_label_by_index(alignment % ALIGNMENT_COUNT); }
-
-sttc ::llc::GUI_CONTROL_FLAG sampleGUIStateFlags(::llc::u0_t state) nxpt {
-	rtrn (::llc::GUI_CONTROL_FLAG)::llc::get_enum<SAMPLE_GUI_STATE>().get_value_by_index(state < STATE_COUNT ? state : 0);
-}
 
 sttc ::llc::GUI_CONTROL_PALETTE sampleGUIControlPalette(bool disabled, cnst ::llc::SControlState & state) nxpt {
 	cnst bool highlighted = state.IsHovered() || state.IsFocused();
@@ -185,7 +185,7 @@ sttc void sampleGUIStateCardsApply(SSampleGUI & app) nxpt {
 	for(::llc::u0_t iState = 0; iState < STATE_COUNT; ++iState) {
 		::llc::SControlState & state = app.GUI.Controls.States[app.ControlsState[iState]];
 		cnst ::llc::GUI_CONTROL_FLAG updated = (::llc::GUI_CONTROL_FLAG)(state.Flag & ::llc::GUI_CONTROL_FLAG_Updated);
-		state.Flag = (::llc::GUI_CONTROL_FLAG)(updated | ::sampleGUIStateFlags(iState));
+		state.Flag = (::llc::GUI_CONTROL_FLAG)(updated | SAMPLE_GUI_STATE_FLAGS[iState]);
 	}
 }
 
@@ -197,14 +197,14 @@ sttc ::llc::err_t sampleGUIStateFlagAppend(::llc::string & text, ::llc::vcst_t f
 
 sttc ::llc::err_t sampleGUIStateDescribe(cnst ::llc::SControlState & state, bool disabled, ::llc::string & text) {
 	text.clear();
-	if(state.IsSelected()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(SAMPLE_GUI_STATE_SELECTED)));
-	if(state.IsHovered ()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(SAMPLE_GUI_STATE_HOVERED )));
-	if(state.IsPressed ()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(SAMPLE_GUI_STATE_PRESSED )));
-	if(state.IsFocused ()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(SAMPLE_GUI_STATE_FOCUSED )));
-	if(disabled          ) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(SAMPLE_GUI_STATE_DISABLED)));
-	if(state.IsAction  ()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(SAMPLE_GUI_STATE_ACTION  )));
+	if(state.IsSelected()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(::llc::GUI_CONTROL_FLAG_Selected)));
+	if(state.IsHovered ()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(::llc::GUI_CONTROL_FLAG_Hovered )));
+	if(state.IsPressed ()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(::llc::GUI_CONTROL_FLAG_Pressed )));
+	if(state.IsFocused ()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(::llc::GUI_CONTROL_FLAG_Focused )));
+	if(disabled          ) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(::llc::GUI_CONTROL_FLAG_Disabled)));
+	if(state.IsAction  ()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(::llc::GUI_CONTROL_FLAG_Action  )));
 	if(0 == text.size())
-		if_fail_fe(::llc::append_string(text, ::llc::get_value_namev(SAMPLE_GUI_STATE_NORMAL)));
+		if_fail_fe(::llc::append_string(text, "NORMAL"));
 	rtrn text.size();
 }
 
@@ -290,7 +290,7 @@ sttc ::llc::err_t sampleGUIInspectorTextUpdate(SSampleGUI & app, ::llc::cid_t id
 	for(::llc::u0_t iState = 0; iState < STATE_COUNT; ++iState) {
 		cnst ::llc::s1_t x = (::llc::s1_t)(24 + 226 * (iState % 4));
 		cnst ::llc::s1_t y = (::llc::s1_t)(140 + 88 * (iState / 4));
-		if_fail_fe(::sampleGUIControlCreate(app, app.ControlsState[iState], ::sampleGUIStateText(iState), {{x, y}, {206, 68}}, 2));
+		if_fail_fe(::sampleGUIControlCreate(app, app.ControlsState[iState], SAMPLE_GUI_STATE_LABELS[iState], {{x, y}, {206, 68}}, 2));
 	}
 	if_fail_fe(::sampleGUIControlCreate(app, app.ControlLive, "LIVE", {{24, 138}, {884, 64}}, 2, ::llc::ALIGN_BOTTOM_LEFT));
 	if_fail_fe(::sampleGUIControlCreate(app, app.ControlInspector, "GUI | HOVER:NONE", {{24, 68}, {884, 56}}, 1, ::llc::ALIGN_BOTTOM_LEFT));
