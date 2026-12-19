@@ -783,6 +783,58 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 stxp ::llc::vcst_t IDE_REMOTE_HOSTS[] = {"192.168.1.4", "192.168.1.8"};
 stxp ::llc::vcst_t IDE_ENDPOINT_LABELS[] = {"REMOTE HOST: ", "REMOTE PORT: ", "LISTEN PORT: ", "CLIENT ADAPTER: ", "SERVER ADAPTER: ", "CLIENT LOCAL IP: ", "SERVER LOCAL IP: "};
 
+#if defined(_WIN32)
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_PROFILE = "application.llc_ide_win32";
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_JSON = R"LLC({
+    "application": {
+        "llc_ide": { "desktop_row_capacity": 100, "desktop_file_max_bytes": 1048576, "screenshot_path": "d:/enterprise/logs/screenshots" },
+        "llc_ide_win32": {
+            "test_udp_client": { "remote_ip": "192.168.1.5", "remote_port": "9865", "adapter": "0" },
+            "test_udp_server": { "listen_port": "9989", "adapter": "0" },
+            "default_model_path": "E:\\enterprise\\logs\\Storagesmith\\2026-12-11-melina-qwen-hermes\\staging\\model\\Qwen3.5-4B-Q4_K_M.gguf"
+        }
+    }
+})LLC";
+#elif defined(LLC_XCB)
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_PROFILE = "application.llc_ide_xcb";
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_JSON = R"LLC({
+    "application": {
+        "llc_ide": { "desktop_row_capacity": 100, "desktop_file_max_bytes": 1048576, "screenshot_path": "d:/enterprise/logs/screenshots" },
+        "llc_ide_xcb": {
+            "test_udp_client": { "remote_ip": "192.168.1.4", "remote_port": "9898", "adapter": "0" },
+            "test_udp_server": { "listen_port": "9898", "adapter": "0" },
+            "default_model_path": "/media/drives/sda3/models/Qwen3.5-4B-Q4_K_M.gguf"
+        }
+    }
+})LLC";
+#elif defined(LLC_FRAMEBUFFER) && defined(LLC_FRAMEBUFFER_QEMU)
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_PROFILE = "application.llc_ide_fb0_qemu";
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_JSON = R"LLC({
+    "application": {
+        "llc_ide": { "desktop_row_capacity": 100, "desktop_file_max_bytes": 1048576, "screenshot_path": "d:/enterprise/logs/screenshots" },
+        "llc_ide_fb0_qemu": {
+            "test_udp_client": { "remote_ip": "192.168.1.4", "remote_port": "9898", "adapter": "0" },
+            "test_udp_server": { "listen_port": "9898", "adapter": "0" },
+            "default_model_path": "/media/drives/sda3/models/Qwen3.5-4B-Q4_K_M.gguf"
+        }
+    }
+})LLC";
+#elif defined(LLC_FRAMEBUFFER)
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_PROFILE = "application.llc_ide_fb0";
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_JSON = R"LLC({
+    "application": {
+        "llc_ide": { "desktop_row_capacity": 100, "desktop_file_max_bytes": 1048576, "screenshot_path": "d:/enterprise/logs/screenshots" },
+        "llc_ide_fb0": {
+            "test_udp_client": { "remote_ip": "192.168.1.2", "remote_port": "29866", "adapter": "0" },
+            "test_udp_server": { "listen_port": "9865", "adapter": "0" },
+            "default_model_path": "/media/drives/sda3/models/Qwen3.5-4B-Q4_K_M.gguf"
+        }
+    }
+})LLC";
+#else
+#error llc_ide requires a configured Windows, XCB, or framebuffer build profile.
+#endif
+
 enum QWEN_WORK_STAGE : ::llc::u1_t {
 	QWEN_WORK_STAGE_INDEX = 1,
 	QWEN_WORK_STAGE_WEIGHTS,
@@ -1026,7 +1078,7 @@ sttc ::llc::err_t ideClientAIEventSend(SApplication & app, SIDEConsole * console
 	::llc::pobj<::llc::au0_t> payload = {};
 	if_null_fe(payload.create());
 	if_fail_fe(event.Save(*payload));
-	const ::llc::err_t sendHandle = ::llc::connectionPushData(app.Client.SocketClient.Connection, app.Client.SocketClient.Connection.Queue, *payload);
+	const ::llc::err_t sendHandle = ::llc::connectionPushData(app.Client.SocketClient.Connection, app.Client.SocketClient.Connection.Queue, *payload, true, true, 3);
 	if_fail_fe(sendHandle);
 	app.Qwen[1].TransportHandle = sendHandle;
 	app.Qwen[1].RequestType = type;
@@ -2254,18 +2306,7 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 }
 
 ::llc::err_t setup(SApplication & app) {
-	::llc::vcst_t configProfile = {};
-#if defined(_WIN32)
-	configProfile = "application.llc_ide_win32";
-#elif defined(LLC_XCB)
-	configProfile = "application.llc_ide_xcb";
-#elif defined(LLC_FRAMEBUFFER) && defined(LLC_FRAMEBUFFER_QEMU)
-	configProfile = "application.llc_ide_fb0_qemu";
-#elif defined(LLC_FRAMEBUFFER)
-	configProfile = "application.llc_ide_fb0";
-#else
-#error llc_ide requires a configured Windows, XCB, or framebuffer build profile.
-#endif
+	cnst ::llc::vcst_t configProfile = IDE_DEFAULT_CONFIG_PROFILE;
 	::llc::err_t configReadResult = ::llc::jsonFileRead(app.Framework.JSONConfig, "llc_config.json");
 	::llc::s2_t profileConfigNode = configReadResult < 0 ? -1 : ::llc::jsonExpressionResolve(configProfile, app.Framework.JSONConfig.Reader, 0);
 	::llc::s2_t commonConfigNode = profileConfigNode < 0 ? -1 : ::llc::jsonExpressionResolve("application.llc_ide", app.Framework.JSONConfig.Reader, 0);
@@ -2280,13 +2321,15 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 			&& ::llc::jsonExpressionResolve("test_udp_client", app.Framework.JSONConfig.Reader, profileConfigNode) >= 0
 			&& ::llc::jsonExpressionResolve("test_udp_server", app.Framework.JSONConfig.Reader, profileConfigNode) >= 0;
 	if(!configReady) {
-		if_fail_fe(::llc::append_strings(app.ConfigWarning, "llc_config.json unavailable or incomplete; loading llc_ide_defaults.json"));
+		if_fail_fe(::llc::append_strings(app.ConfigWarning, "llc_config.json unavailable or incomplete; using embedded llc_ide defaults"));
 		configReadResult = app.Framework.JSONConfig.Reader.Reader.Tree.clear();
 		if(!::llc::failed(configReadResult))
 			configReadResult = app.Framework.JSONConfig.Reader.Reset();
 		app.Framework.JSONConfig.Bytes.clear();
 		if(!::llc::failed(configReadResult))
-			configReadResult = ::llc::jsonFileRead(app.Framework.JSONConfig, "llc_ide_defaults.json");
+			if_fail_fe(::llc::append_strings(app.Framework.JSONConfig.Bytes, IDE_DEFAULT_CONFIG_JSON));
+		if(!::llc::failed(configReadResult))
+			configReadResult = ::llc::readerRead(app.Framework.JSONConfig.Reader.Reader, app.Framework.JSONConfig.Bytes, ::llc::jsonReaderRulesSet(app.Framework.JSONConfig.Reader.Reader), (::llc::u1_t)::llc::JSON_PARSE_LLC);
 		profileConfigNode = configReadResult < 0 ? -1 : ::llc::jsonExpressionResolve(configProfile, app.Framework.JSONConfig.Reader, 0);
 		commonConfigNode = profileConfigNode < 0 ? -1 : ::llc::jsonExpressionResolve("application.llc_ide", app.Framework.JSONConfig.Reader, 0);
 		configReady = configReadResult >= 0 && profileConfigNode >= 0 && commonConfigNode >= 0;
