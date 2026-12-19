@@ -1072,7 +1072,7 @@ sttc ::llc::err_t ideClientAIEventSend(SApplication & app, SIDEConsole & console
 	::llc::pobj<::llc::au0_t> payload = {};
 	if_null_fe(payload.create());
 	if_fail_fe(event.Save(*payload));
-	if_fail_fe(app.Client.QueueToSend.push_back(payload));
+	if_fail_fe(::llc::connectionPushData(app.Client.SocketClient.Connection, app.Client.SocketClient.Connection.Queue, *payload, true, true, 3));
 	if(statusRequest) {
 		app.RemoteAIStatusPending = true;
 		app.RemoteAIStatusRequestSeconds = app.Framework.FrameInfo.Seconds.Total;
