@@ -11,9 +11,6 @@ stct SApplication {
 	::llc::acid				ActionControls		= {};
 	::llc::acid				ModeControls		= {};
 	::llc::astcid<4>		Roots				= {};
-	::llc::aobj<::llc::acid>	FocusGroups		= {};
-	::llc::apod<::llc::n2u1_t>	FocusLocation	= {};
-	::llc::apod<::llc::b8_t>	Focusable		= {};
 
 	::llc::cid_t			Title				= ::llc::CID_INVALID;
 	::llc::cid_t			GlobalProperties	= ::llc::CID_INVALID;
@@ -34,23 +31,16 @@ stct SApplication {
 	::llc::cid_t			FontNext			= ::llc::CID_INVALID;
 
 	::llc::astcid<8>		StateCards			= {};
-	::llc::astcid<5>		KeyboardControls	= {};
 	::llc::cid_t			DiagnosticControl	= ::llc::CID_INVALID;
 	::llc::astcid<4>		BorderControls		= {};
 	::llc::astcid<9>		AlignmentControls	= {};
 
-	::llc::cid_t			StatusFocus			= ::llc::CID_INVALID;
 	::llc::cid_t			StatusEvent			= ::llc::CID_INVALID;
 	::llc::cid_t			StatusMetrics		= ::llc::CID_INVALID;
-	::llc::cid_t			FocusedControl		= ::llc::CID_INVALID;
-	::llc::u1_t			FocusGroup			= 0;
-	::llc::u1_t			FocusItem			= 0;
-	bool					FocusOnRoot		= false;
 	bool					IndexedFormat		= false;
 
 	::llc::astsc_t<64>		ThemeText			= {};
 	::llc::astsc_t<64>		FontText			= {};
-	::llc::astsc_t<128>		FocusText			= {};
 	::llc::astsc_t<128>		EventText			= {};
 	::llc::astsc_t<128>		MetricsText		= {};
 
@@ -86,49 +76,6 @@ sttc ::llc::cid_t sampleControlCreate
 	if(followGlobalFormat)
 		if_fail_fe(app.ModeControls.push_back(id));
 	rtrn id;
-}
-
-sttc ::llc::err_t sampleFocusableAdd(SApplication & app, ::llc::u1_t group, ::llc::cid_t id) {
-	if(app.FocusGroups.size() <= group)
-		if_fail_fe(app.FocusGroups.resize(group + 1));
-	cnst ::llc::u2_t index = app.FocusGroups[group].size();
-	if_fail_fe(app.FocusGroups[group].push_back(id));
-	cnst ::llc::u2_t controlCount = app.Framework.GUI->Controls.States.size();
-	if(app.FocusLocation.size() < controlCount)
-		if_fail_fe(::llc::resize(controlCount, app.FocusLocation, app.Focusable));
-	app.FocusLocation[id] = {(::llc::u1_t)index, group};
-	app.Focusable[id] = true;
-	rtrn 0;
-}
-
-sttc ::llc::err_t sampleFocusSet(SApplication & app, ::llc::cid_t id) {
-	::llc::SGUI & gui = *app.Framework.GUI;
-	if(false == ::llc::controlInvalid(gui.Controls, app.FocusedControl) && app.FocusedControl != id)
-		gui.Controls.SetFocused(app.FocusedControl, false);
-	app.FocusedControl = id;
-	if(false == ::llc::controlInvalid(gui.Controls, id))
-		gui.Controls.SetFocused(id, true);
-	rtrn 0;
-}
-
-sttc ::llc::err_t sampleFocusRoot(SApplication & app, bool reverse) {
-	cnst ::llc::u2_t count = app.Roots.size();
-	app.FocusGroup = (::llc::u1_t)((app.FocusGroup + count + (reverse ? -1 : 1)) % count);
-	app.FocusOnRoot = true;
-	app.FocusItem = 0;
-	rtrn ::sampleFocusSet(app, app.Roots[app.FocusGroup]);
-}
-
-sttc ::llc::err_t sampleFocusSibling(SApplication & app, bool reverse) {
-	::llc::acid & siblings = app.FocusGroups[app.FocusGroup];
-	if(0 == siblings.size())
-		rtrn 0;
-	if(app.FocusOnRoot)
-		app.FocusItem = (::llc::u1_t)(reverse ? siblings.size() - 1 : 0);
-	else
-		app.FocusItem = (::llc::u1_t)((app.FocusItem + siblings.size() + (reverse ? -1 : 1)) % siblings.size());
-	app.FocusOnRoot = false;
-	rtrn ::sampleFocusSet(app, siblings[app.FocusItem]);
 }
 
 sttc ::llc::err_t sampleGlobalStateSync(SApplication & app) {
@@ -172,13 +119,6 @@ sttc ::llc::err_t sampleFontStep(SApplication & app, bool reverse) {
 
 sttc ::llc::err_t sampleAction(SApplication & app, ::llc::cid_t id) {
 	::llc::SGUI & gui = *app.Framework.GUI;
-	if(id < (::llc::cid_t)app.Focusable.size() && app.Focusable[id]) {
-		cnst ::llc::n2u1_t location = app.FocusLocation[id];
-		app.FocusGroup = location.y;
-		app.FocusItem = location.x;
-		app.FocusOnRoot = false;
-		if_fail_fe(::sampleFocusSet(app, id));
-	}
 	if(id == app.Render3D)
 		gui.ColorModeDefault = ::llc::GUI_COLOR_MODE_3D;
 	else if(id == app.RenderFlat)
@@ -208,20 +148,6 @@ sttc ::llc::err_t sampleAction(SApplication & app, ::llc::cid_t id) {
 	rtrn ::llc::controlTextSet(gui, app.StatusEvent, {app.EventText.Storage, (::llc::u2_t)length});
 }
 
-sttc ::llc::err_t sampleKeyboardUpdate(SApplication & app) {
-	::llc::SGUI & gui = *app.Framework.GUI;
-	cnst ::llc::SInput & input = *app.Framework.RootWindow.Input;
-	cnst bool shift = 0 != input.KeyboardCurrent.KeyState[::llc::SYSTEM_KEY_Shift];
-	cnst bool control = 0 != input.KeyboardCurrent.KeyState[::llc::SYSTEM_KEY_Control];
-	if(input.KeyDown(::llc::SYSTEM_KEY_Tab))
-		rtrn control ? ::sampleFocusRoot(app, shift) : ::sampleFocusSibling(app, shift);
-	if(input.KeyDown(::llc::SYSTEM_KEY_Enter) && false == ::llc::controlInvalid(gui.Controls, app.FocusedControl))
-		gui.Controls.SetAction(app.FocusedControl, true);
-	if(input.KeyDown(::llc::SYSTEM_KEY_Space) && false == ::llc::controlInvalid(gui.Controls, app.FocusedControl))
-		gui.Controls.SetSelected(app.FocusedControl, false == gui.Controls.IsSelected(app.FocusedControl));
-	rtrn 0;
-}
-
 sttc ::llc::err_t sampleActionsUpdate(SApplication & app) {
 	::llc::SControlTable & controls = app.Framework.GUI->Controls;
 	rtrn app.ActionControls.for_each([&app, &controls](cnst ::llc::cid_t & id) {
@@ -235,12 +161,6 @@ sttc ::llc::err_t sampleActionsUpdate(SApplication & app) {
 
 sttc ::llc::err_t sampleStatusUpdate(SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
-	::llc::vcst_t label = "ROOT";
-	if(false == ::llc::controlInvalid(gui.Controls, app.FocusedControl) && gui.Controls.Text[app.FocusedControl].Text.size())
-		label = gui.Controls.Text[app.FocusedControl].Text;
-	cnst ::llc::err_t focusLength = ::llc::sprintf_s(app.FocusText.Storage, "FOCUS: %.*s", (::llc::s2_t)label.size(), label.begin());
-	if_fail_fe(focusLength);
-	if_fail_fe(::llc::controlTextSet(gui, app.StatusFocus, {app.FocusText.Storage, (::llc::u2_t)focusLength}));
 	cnst double seconds = app.Framework.FrameInfo.Seconds.LastFrame;
 	cnst ::llc::err_t metricsLength = ::llc::sprintf_s(app.MetricsText.Storage, "DPI %u%%   ZOOM %u%%   FPS %.1f"
 		, (::llc::u2_t)(gui.Zoom.DPI.x * 100)
@@ -274,8 +194,7 @@ sttc ::llc::err_t sampleGlobalSetup(SApplication & app) {
 	if_fail_fe(app.FontValue = ::sampleControlCreate(app, app.GlobalProperties, {{988, 7}, {86, 32}}, {}));
 	if_fail_fe(app.FontPrevious = ::sampleControlCreate(app, app.GlobalProperties, {{1082, 7}, {38, 32}}, "<", ::llc::ALIGN_CENTER, true));
 	if_fail_fe(app.FontNext = ::sampleControlCreate(app, app.GlobalProperties, {{1126, 7}, {38, 32}}, ">", ::llc::ALIGN_CENTER, true));
-	cnst ::llc::cid_t focusable[] = {app.Render3D, app.RenderFlat, app.FormatArea, app.FormatIndexed, app.ThemePrevious, app.ThemeNext, app.FontPrevious, app.FontNext};
-	rtrn (::llc::view<cnst ::llc::cid_t>{focusable}).for_each([&app](cnst ::llc::cid_t & id) { rtrn ::sampleFocusableAdd(app, 0, id); });
+	rtrn 0;
 }
 
 sttc ::llc::err_t sampleInteractionSetup(SApplication & app) {
@@ -293,14 +212,6 @@ sttc ::llc::err_t sampleInteractionSetup(SApplication & app) {
 	app.Framework.GUI->Controls.SetSelected(app.StateCards[6], true);
 	app.Framework.GUI->Controls.SetSelected(app.StateCards[7], true);
 	app.Framework.GUI->Controls.SetDisabled(app.StateCards[7], true);
-	if_fail_fe(::sampleControlCreate(app, app.InteractionStates, {{12, 292}, {356, 28}}, "KEYBOARD FOCUS PATH", ::llc::ALIGN_CENTER_LEFT));
-	sttc cnst ::llc::vcst_t keyboardLabels[] = {"TAB", "SHIFT+TAB", "CTRL+TAB", "ENTER", "SPACE"};
-	sttc cnst ::llc::rect2s1_t keyboardAreas[] = {{{18, 328}, {76, 40}}, {{106, 328}, {104, 40}}, {{222, 328}, {116, 40}}, {{82, 386}, {100, 40}}, {{198, 386}, {100, 40}}};
-	if_fail_fe((::llc::view<cnst ::llc::vcst_t>{keyboardLabels}).enumerate([&app](::llc::u2_t index, cnst ::llc::vcst_t & label) {
-		if_fail_fe(app.KeyboardControls[index] = ::sampleControlCreate(app, app.InteractionStates, keyboardAreas[index], label, ::llc::ALIGN_CENTER, true));
-		rtrn ::sampleFocusableAdd(app, 1, app.KeyboardControls[index]);
-	}));
-	if_fail_fe(::sampleControlCreate(app, app.InteractionStates, {{12, 446}, {356, 72}}, "TAB / SHIFT+TAB: SIBLINGS\nCTRL+TAB: ROOTS   ENTER: ACTION   SPACE: SELECT", ::llc::ALIGN_CENTER));
 	rtrn 0;
 }
 
@@ -311,7 +222,6 @@ sttc ::llc::err_t samplePaletteSetup(SApplication & app) {
 	gui.Controls.Placement[app.DiagnosticControl].Border = {12, 12, 12, 12};
 	gui.Controls.Draw[app.DiagnosticControl].ColorTheme = 1;
 	gui.Controls.Draw[app.DiagnosticControl].Palettes = {};
-	if_fail_fe(::sampleFocusableAdd(app, 2, app.DiagnosticControl));
 	if_fail_fe(::sampleControlCreate(app, app.PaletteDiagnostics, {{18, 302}, {420, 24}}, "AREA COLORS / THEMES 0 - 15", ::llc::ALIGN_CENTER_LEFT));
 	if_fail_fe(::sampleControlCreate(app, app.PaletteDiagnostics, {{18, 372}, {420, 24}}, "INDEXED COLORS / PALETTES 0 - 13", ::llc::ALIGN_CENTER_LEFT));
 	sttc cnst ::llc::vcst_t indices[] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"};
@@ -354,7 +264,7 @@ sttc ::llc::err_t sampleGeometrySetup(SApplication & app) {
 		cnst ::llc::s1_t x = (::llc::s1_t)(14 + (index % 3) * 127);
 		cnst ::llc::s1_t y = (::llc::s1_t)(300 + (index / 3) * 70);
 		if_fail_fe(app.AlignmentControls[index] = ::sampleControlCreate(app, app.GeometryClipping, {{x, y}, {120, 62}}, label, alignments[index], true));
-		rtrn ::sampleFocusableAdd(app, 3, app.AlignmentControls[index]);
+		rtrn 0;
 	}));
 	rtrn 0;
 }
@@ -370,15 +280,10 @@ sttc ::llc::err_t sampleGUISetup(SApplication & app) {
 	if_fail_fe(::samplePaletteSetup(app));
 	if_fail_fe(::sampleGeometrySetup(app));
 	if_fail_fe(app.Status = ::sampleControlCreate(app, ::llc::CID_INVALID, {{8, 652}, {1264, 44}}, {}));
-	if_fail_fe(app.StatusFocus = ::sampleControlCreate(app, app.Status, {{6, 6}, {330, 32}}, {}, ::llc::ALIGN_CENTER_LEFT));
-	if_fail_fe(app.StatusEvent = ::sampleControlCreate(app, app.Status, {{344, 6}, {560, 32}}, "EVENT: READY", ::llc::ALIGN_CENTER_LEFT));
+	if_fail_fe(app.StatusEvent = ::sampleControlCreate(app, app.Status, {{6, 6}, {898, 32}}, "EVENT: READY", ::llc::ALIGN_CENTER_LEFT));
 	if_fail_fe(app.StatusMetrics = ::sampleControlCreate(app, app.Status, {{912, 6}, {344, 32}}, {}, ::llc::ALIGN_CENTER_RIGHT));
 	app.Roots = {app.GlobalProperties, app.InteractionStates, app.PaletteDiagnostics, app.GeometryClipping};
 	if_fail_fe(::sampleFormatSet(app, false));
-	app.FocusGroup = 0;
-	app.FocusItem = 4;
-	app.FocusOnRoot = false;
-	if_fail_fe(::sampleFocusSet(app, app.ThemePrevious));
 	if_fail_fe(::sampleGlobalStateSync(app));
 	rtrn ::llc::guiUpdateMetrics(gui, app.Framework.RootWindow.Size, true);
 }
@@ -404,7 +309,6 @@ sttc ::llc::err_t sampleGUISetup(SApplication & app) {
 		rtrn frameworkResult;
 	if(app.Framework.RootWindow.Input->KeyDown(::llc::SYSTEM_KEY_Escape))
 		rtrn ::llc::APPLICATION_STATE_EXIT;
-	if_fail_fe(::sampleKeyboardUpdate(app));
 	if_fail_fe(::sampleActionsUpdate(app));
 	if_fail_fe(::sampleStatusUpdate(app));
 	::llc::sleep(1);
