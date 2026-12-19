@@ -2254,64 +2254,31 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 }
 
 ::llc::err_t setup(SApplication & app) {
-	::llc::vcst_t configProfile = {};
-#if defined(_WIN32)
-	configProfile = "application.llc_ide_win32";
-#elif defined(LLC_XCB)
-	configProfile = "application.llc_ide_xcb";
-#elif defined(LLC_FRAMEBUFFER) && defined(LLC_FRAMEBUFFER_QEMU)
-	configProfile = "application.llc_ide_fb0_qemu";
-#elif defined(LLC_FRAMEBUFFER)
-	configProfile = "application.llc_ide_fb0";
-#else
-#error llc_ide requires a configured Windows, XCB, or framebuffer build profile.
-#endif
 	::llc::err_t configReadResult = ::llc::jsonFileRead(app.Framework.JSONConfig, "llc_config.json");
-	::llc::s2_t profileConfigNode = configReadResult < 0 ? -1 : ::llc::jsonExpressionResolve(configProfile, app.Framework.JSONConfig.Reader, 0);
-	::llc::s2_t commonConfigNode = profileConfigNode < 0 ? -1 : ::llc::jsonExpressionResolve("application.llc_ide", app.Framework.JSONConfig.Reader, 0);
+	::llc::s2_t appConfigNode = configReadResult < 0 ? -1 : ::llc::jsonExpressionResolve("application.llc_ide", app.Framework.JSONConfig.Reader, 0);
+	::llc::s2_t qwenConfigNode = configReadResult < 0 ? -1 : ::llc::jsonExpressionResolve("qwen", app.Framework.JSONConfig.Reader, 0);
+	::llc::s2_t clientConfigNode = appConfigNode < 0 ? -1 : ::llc::jsonExpressionResolve("client", app.Framework.JSONConfig.Reader, appConfigNode);
+	::llc::s2_t serverConfigNode = appConfigNode < 0 ? -1 : ::llc::jsonExpressionResolve("server", app.Framework.JSONConfig.Reader, appConfigNode);
 	::llc::vcst_t configuredModelPath = {}, configuredScreenshotPath = {};
 	::llc::u2_t desktopRowCapacity = 0, desktopFileMaxBytes = 0;
-	bool configReady = configReadResult >= 0 && profileConfigNode >= 0 && commonConfigNode >= 0;
+	bool configReady = configReadResult >= 0 && appConfigNode >= 0 && qwenConfigNode >= 0 && clientConfigNode >= 0 && serverConfigNode >= 0;
 	if(configReady)
-		configReady = !::llc::failed(::llc::jsonExpressionResolve("default_model_path", app.Framework.JSONConfig.Reader, profileConfigNode, configuredModelPath)) && configuredModelPath.size()
-			&& !::llc::failed(::llc::jsonExpressionResolve("screenshot_path", app.Framework.JSONConfig.Reader, commonConfigNode, configuredScreenshotPath)) && configuredScreenshotPath.size()
-			&& !::llc::failed(::llc::jsonObjectGetAsInteger(app.Framework.JSONConfig.Reader, commonConfigNode, "desktop_row_capacity", desktopRowCapacity)) && desktopRowCapacity
-			&& !::llc::failed(::llc::jsonObjectGetAsInteger(app.Framework.JSONConfig.Reader, commonConfigNode, "desktop_file_max_bytes", desktopFileMaxBytes)) && desktopFileMaxBytes
-			&& ::llc::jsonExpressionResolve("test_udp_client", app.Framework.JSONConfig.Reader, profileConfigNode) >= 0
-			&& ::llc::jsonExpressionResolve("test_udp_server", app.Framework.JSONConfig.Reader, profileConfigNode) >= 0;
-	if(!configReady) {
-		if_fail_fe(::llc::append_strings(app.ConfigWarning, "llc_config.json unavailable or incomplete; loading llc_ide_defaults.json"));
-		configReadResult = app.Framework.JSONConfig.Reader.Reader.Tree.clear();
-		if(!::llc::failed(configReadResult))
-			configReadResult = app.Framework.JSONConfig.Reader.Reset();
-		app.Framework.JSONConfig.Bytes.clear();
-		if(!::llc::failed(configReadResult))
-			configReadResult = ::llc::jsonFileRead(app.Framework.JSONConfig, "llc_ide_defaults.json");
-		profileConfigNode = configReadResult < 0 ? -1 : ::llc::jsonExpressionResolve(configProfile, app.Framework.JSONConfig.Reader, 0);
-		commonConfigNode = profileConfigNode < 0 ? -1 : ::llc::jsonExpressionResolve("application.llc_ide", app.Framework.JSONConfig.Reader, 0);
-		configReady = configReadResult >= 0 && profileConfigNode >= 0 && commonConfigNode >= 0;
-		if(configReady)
-			configReady = !::llc::failed(::llc::jsonExpressionResolve("default_model_path", app.Framework.JSONConfig.Reader, profileConfigNode, configuredModelPath)) && configuredModelPath.size()
-				&& !::llc::failed(::llc::jsonExpressionResolve("screenshot_path", app.Framework.JSONConfig.Reader, commonConfigNode, configuredScreenshotPath)) && configuredScreenshotPath.size()
-				&& !::llc::failed(::llc::jsonObjectGetAsInteger(app.Framework.JSONConfig.Reader, commonConfigNode, "desktop_row_capacity", desktopRowCapacity)) && desktopRowCapacity
-				&& !::llc::failed(::llc::jsonObjectGetAsInteger(app.Framework.JSONConfig.Reader, commonConfigNode, "desktop_file_max_bytes", desktopFileMaxBytes)) && desktopFileMaxBytes
-				&& ::llc::jsonExpressionResolve("test_udp_client", app.Framework.JSONConfig.Reader, profileConfigNode) >= 0
-				&& ::llc::jsonExpressionResolve("test_udp_server", app.Framework.JSONConfig.Reader, profileConfigNode) >= 0;
-		if(!configReady)
-			if_fail_fe(::llc::append_strings(app.ConfigWarning, "; fallback configuration unavailable; network and Qwen defaults disabled"));
-	}
+		configReady = !::llc::failed(::llc::jsonExpressionResolve("default_model_path", app.Framework.JSONConfig.Reader, qwenConfigNode, configuredModelPath)) && configuredModelPath.size()
+			&& !::llc::failed(::llc::jsonExpressionResolve("screenshot_path", app.Framework.JSONConfig.Reader, appConfigNode, configuredScreenshotPath)) && configuredScreenshotPath.size()
+			&& !::llc::failed(::llc::jsonObjectGetAsInteger(app.Framework.JSONConfig.Reader, appConfigNode, "desktop_row_capacity", desktopRowCapacity)) && desktopRowCapacity
+			&& !::llc::failed(::llc::jsonObjectGetAsInteger(app.Framework.JSONConfig.Reader, appConfigNode, "desktop_file_max_bytes", desktopFileMaxBytes)) && desktopFileMaxBytes;
+	if(!configReady)
+		if_fail_fe(::llc::append_strings(app.ConfigWarning, "llc_config.json unavailable or incomplete; network and Qwen defaults disabled"));
 	if(configReady) {
 		app.QwenDefaultModelPath = configuredModelPath;
 		app.Sample.DesktopRowCapacity = desktopRowCapacity;
 		app.Sample.DesktopFileMaxBytes = desktopFileMaxBytes;
-		const ::llc::s2_t clientConfigNode = ::llc::jsonExpressionResolve("test_udp_client", app.Framework.JSONConfig.Reader, profileConfigNode);
 		if(::llc::failed(::llc::loadClientConfig(app.Framework.JSONConfig.Reader, clientConfigNode, app.Client))) {
 			app.Client.RemoteIp = {};
 			app.Client.RemotePort = {};
 			app.Client.Adapter = {};
 			if_fail_fe(::llc::append_strings(app.ConfigWarning, "; invalid client profile"));
 		}
-		const ::llc::s2_t serverConfigNode = ::llc::jsonExpressionResolve("test_udp_server", app.Framework.JSONConfig.Reader, profileConfigNode);
 		if(::llc::failed(::llc::loadServerConfig(app.Framework.JSONConfig.Reader, serverConfigNode, app.Server.Port, app.Server.Adapter))) {
 			app.Server.Port = {};
 			app.Server.Adapter = {};
