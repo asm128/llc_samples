@@ -1,367 +1,300 @@
-#include "llc_string_compose.h"
-#include "llc_sample_gui.h"
 #include "llc_app_impl.h"
-#include "llc_cstring.h"
 #include "llc_framework.h"
-#include "llc_runtime.h"
-#include "llc_string.h"
-#include "llc_system_key.h"
 
-stxp ::llc::u0_t SAMPLE_GUI_THEME_COUNT = 3;
-stxp ::llc::u0_t PALETTE_SHADE_COUNT = 16;
-stxp ::llc::u0_t THEME_COUNT = SAMPLE_GUI_THEME_COUNT;
-stxp ::llc::u0_t STATE_COUNT = 8;
-stxp ::llc::u0_t ALIGNMENT_COUNT = 9;
+#define LLC_SAMPLE_GUI_TITLE "LLC GUI Lab"
 
-GDEFINE_ENUM_TYPE(SAMPLE_GUI_THEME, ::llc::u0_t);
-GDEFINE_ENUM_VALUED(SAMPLE_GUI_THEME, AZURE, 0, "Palette: Azure");
-GDEFINE_ENUM_VALUED(SAMPLE_GUI_THEME, AMBER, 1, "Palette: Amber");
-GDEFINE_ENUM_VALUED(SAMPLE_GUI_THEME, MONO , 2, "Palette: Mono");
-
-stxp ::llc::GUI_CONTROL_FLAG SAMPLE_GUI_STATE_FLAGS[] =
-	{ {}
-	, ::llc::GUI_CONTROL_FLAG_Hovered
-	, ::llc::GUI_CONTROL_FLAG_Pressed
-	, ::llc::GUI_CONTROL_FLAG_Disabled
-	, ::llc::GUI_CONTROL_FLAG_Selected
-	, (::llc::GUI_CONTROL_FLAG)(::llc::GUI_CONTROL_FLAG_Selected | ::llc::GUI_CONTROL_FLAG_Hovered)
-	, (::llc::GUI_CONTROL_FLAG)(::llc::GUI_CONTROL_FLAG_Selected | ::llc::GUI_CONTROL_FLAG_Pressed)
-	, (::llc::GUI_CONTROL_FLAG)(::llc::GUI_CONTROL_FLAG_Selected | ::llc::GUI_CONTROL_FLAG_Disabled)
-	};
-stxp ::llc::vcst_t SAMPLE_GUI_STATE_LABELS[] =
-	{ "NORMAL"
-	, "HOVERED"
-	, "PRESSED"
-	, "DISABLED"
-	, "SELECTED"
-	, "SELECTED + HOVERED"
-	, "SELECTED + PRESSED"
-	, "SELECTED + DISABLED"
-	};
-GDEFINE_ENUM_TYPE(SAMPLE_GUI_ALIGNMENT, ::llc::u0_t);
-GDEFINE_ENUM_VALUE(SAMPLE_GUI_ALIGNMENT, TOP_LEFT     , ::llc::ALIGN_TOP_LEFT);
-GDEFINE_ENUM_VALUE(SAMPLE_GUI_ALIGNMENT, CENTER_TOP   , ::llc::ALIGN_CENTER_TOP);
-GDEFINE_ENUM_VALUE(SAMPLE_GUI_ALIGNMENT, TOP_RIGHT    , ::llc::ALIGN_TOP_RIGHT);
-GDEFINE_ENUM_VALUE(SAMPLE_GUI_ALIGNMENT, CENTER_LEFT  , ::llc::ALIGN_CENTER_LEFT);
-GDEFINE_ENUM_VALUE(SAMPLE_GUI_ALIGNMENT, CENTER       , ::llc::ALIGN_CENTER);
-GDEFINE_ENUM_VALUE(SAMPLE_GUI_ALIGNMENT, CENTER_RIGHT , ::llc::ALIGN_CENTER_RIGHT);
-GDEFINE_ENUM_VALUE(SAMPLE_GUI_ALIGNMENT, BOTTOM_LEFT  , ::llc::ALIGN_BOTTOM_LEFT);
-GDEFINE_ENUM_VALUE(SAMPLE_GUI_ALIGNMENT, CENTER_BOTTOM, ::llc::ALIGN_CENTER_BOTTOM);
-GDEFINE_ENUM_VALUE(SAMPLE_GUI_ALIGNMENT, BOTTOM_RIGHT , ::llc::ALIGN_BOTTOM_RIGHT);
-
-sttc ::llc::vcst_t sampleGUIThemeText(::llc::u0_t theme) {
-	rtrn ::llc::get_value_descv((SAMPLE_GUI_THEME)(theme % SAMPLE_GUI_THEME_COUNT));
-}
-
-sttc ::llc::vcst_t sampleGUIThemeName(::llc::u0_t theme) {
-	rtrn ::llc::get_value_namev((SAMPLE_GUI_THEME)(theme % SAMPLE_GUI_THEME_COUNT));
-}
-
-sttc ::llc::SColorBGRA sampleGUIThemeColor(::llc::u0_t theme) nxpt {
-	stxp ::llc::SColorBGRA colors[SAMPLE_GUI_THEME_COUNT] =
-		{ {248, 208,  72}
-		, { 32, 176, 248}
-		, {232, 232, 232}
-		};
-	rtrn colors[theme % SAMPLE_GUI_THEME_COUNT];
-}
-
-sttc ::llc::SColorBGRA sampleGUIShade(::llc::SColorBGRA color, ::llc::u0_t shade) nxpt {
-	shade = ::llc::min(shade, (::llc::u0_t)(PALETTE_SHADE_COUNT - 1));
-	rtrn color * ((PALETTE_SHADE_COUNT - (::llc::f2_t)shade) / PALETTE_SHADE_COUNT);
-}
-
-sttc ::llc::SColorBGRA sampleGUIDesaturate(::llc::SColorBGRA color) nxpt {
-	cnst ::llc::u0_t gray = (::llc::u0_t)(((::llc::u2_t)color.r + color.g + color.b) / 3);
-	rtrn
-		{ (::llc::u0_t)((color.b + (::llc::u1_t)gray * 2) / 3)
-		, (::llc::u0_t)((color.g + (::llc::u1_t)gray * 2) / 3)
-		, (::llc::u0_t)((color.r + (::llc::u1_t)gray * 2) / 3)
-		};
-}
-
-sttc ::llc::u0_t sampleGUIStateShade(::llc::u0_t state) nxpt {
-	stxp ::llc::u0_t shades[::llc::GUI_CONTROL_PALETTE_COUNT] = {8, 10, 5, 11, 4, 7, 2, 7, 1, 13};
-	rtrn shades[state % ::llc::GUI_CONTROL_PALETTE_COUNT];
-}
-
-sttc ::llc::u0_t sampleGUIStateBorderOffset(::llc::u0_t state) nxpt {
-	stxp ::llc::u0_t offsets[::llc::GUI_CONTROL_PALETTE_COUNT] = {5, 1, 7, 3, 0, 1, 7, 3, 5, 5};
-	rtrn offsets[state % ::llc::GUI_CONTROL_PALETTE_COUNT];
-}
-
-sttc ::llc::SColorBGRA sampleGUITextColor(::llc::SColorBGRA background) nxpt {
-	cnst ::llc::u2_t luminance = (::llc::u2_t)background.r * 299 + (::llc::u2_t)background.g * 587 + (::llc::u2_t)background.b * 114;
-	rtrn ::sampleGUIShade({255, 255, 255}, luminance > 150000 ? 15 : 1);
-}
-
-sttc ::llc::err_t sampleGUIResourcesCreate(::llc::SGUI & gui) {
-	if_true_fe(0 == gui.Colors.create());
-	if_fail_fe(gui.Colors->Palettes.resize(SAMPLE_GUI_THEME_COUNT * ::llc::GUI_CONTROL_PALETTE_COUNT));
-	for(::llc::u0_t iTheme = 0; iTheme < SAMPLE_GUI_THEME_COUNT; ++iTheme)
-	for(::llc::u0_t iState = 0; iState < ::llc::GUI_CONTROL_PALETTE_COUNT; ++iState) {
-		::llc::astatic<::llc::bgra, ::llc::UI_CONTROL_AREA_COUNT> & palette = gui.Colors->Palettes[iTheme * ::llc::GUI_CONTROL_PALETTE_COUNT + iState];
-		::llc::SColorBGRA tone = ::sampleGUIThemeColor(iTheme);
-		if(iState == ::llc::GUI_CONTROL_PALETTE_DISABLED || iState == ::llc::GUI_CONTROL_PALETTE_SELECTED_DISABLED)
-			tone = ::sampleGUIDesaturate(tone);
-		cnst ::llc::u0_t shade = ::sampleGUIStateShade(iState);
-		cnst ::llc::SColorBGRA base = ::sampleGUIShade(tone, shade);
-		cnst ::llc::u0_t borderOffset = ::sampleGUIStateBorderOffset(iState);
-		cnst ::llc::u0_t borderShade = shade > 7
-			? (::llc::u0_t)(shade > borderOffset ? shade - borderOffset : 0)
-			: (::llc::u0_t)::llc::min((::llc::u2_t)shade + borderOffset, (::llc::u2_t)PALETTE_SHADE_COUNT - 1);
-		cnst ::llc::SColorBGRA borderColor = ::sampleGUIShade(tone, borderShade);
-		for(::llc::u2_t iArea = 0; iArea < palette.size(); ++iArea)
-			palette[iArea] = ::sampleGUIShade(tone, (::llc::u0_t)::llc::min((::llc::u2_t)shade + 5, (::llc::u2_t)PALETTE_SHADE_COUNT - 1));
-		palette[::llc::UI_CONTROL_AREA_BACKGROUND] = ::sampleGUIShade(tone, (::llc::u0_t)::llc::min((::llc::u2_t)shade + 6, (::llc::u2_t)PALETTE_SHADE_COUNT - 1));
-		palette[::llc::UI_CONTROL_AREA_CLIENT] = base;
-		palette[::llc::UI_CONTROL_AREA_BORDER_LEFT] = borderColor;
-		palette[::llc::UI_CONTROL_AREA_BORDER_TOP] = borderColor;
-		palette[::llc::UI_CONTROL_AREA_BORDER_RIGHT] = borderColor;
-		palette[::llc::UI_CONTROL_AREA_BORDER_BOTTOM] = borderColor;
-		palette[::llc::UI_CONTROL_AREA_TEXT_BACKGROUND] = ::sampleGUIShade(tone, (::llc::u0_t)::llc::min((::llc::u2_t)shade + 2, (::llc::u2_t)PALETTE_SHADE_COUNT - 1));
-		palette[::llc::UI_CONTROL_AREA_TEXT_FACE] = ::sampleGUITextColor(base);
-	}
-	::llc::SRasterFontManager fonts = {};
-	if_fail_fe(::llc::rasterFontDefaults(fonts));
-	gui.Fonts = fonts.Fonts;
-	rtrn 0;
-}
-
-sttc void sampleGUIControlThemeApply(::llc::SGUI & gui, ::llc::cid_t idControl, ::llc::u0_t theme) nxpt {
-	if(::llc::controlInvalid(gui, idControl))
-		rtrn;
-	::llc::SControlDraw & draw = gui.Controls.Draw[idControl];
-	draw.UseNewPalettes = true;
-	for(::llc::u0_t iState = 0; iState < ::llc::GUI_CONTROL_PALETTE_COUNT; ++iState)
-		draw.Palettes[iState] = (::llc::s1_t)((theme % SAMPLE_GUI_THEME_COUNT) * ::llc::GUI_CONTROL_PALETTE_COUNT + iState);
-}
-
-sttc void sampleGUIThemeApply(::llc::SGUI & gui, ::llc::u0_t theme) nxpt {
-	for(::llc::u2_t iControl = 0; iControl < gui.Controls.Draw.size(); ++iControl)
-		::sampleGUIControlThemeApply(gui, (::llc::cid_t)iControl, theme);
-}
-
-sttc ::llc::ALIGN	sampleGUIControlAlignment	(::llc::u0_t alignment) nxpt	{ rtrn (::llc::ALIGN)::llc::get_enum<SAMPLE_GUI_ALIGNMENT>().get_value_by_index(alignment % ALIGNMENT_COUNT); }
-sttc ::llc::ALIGN	sampleGUITextAlignment		(::llc::u0_t alignment) nxpt	{ rtrn (::llc::ALIGN)::llc::get_enum<SAMPLE_GUI_ALIGNMENT>().get_value_by_index(ALIGNMENT_COUNT - 1 - alignment % ALIGNMENT_COUNT); }
-sttc ::llc::vcst_t	sampleGUIAlignmentText		(::llc::u0_t alignment)			{ rtrn ::llc::get_enum<SAMPLE_GUI_ALIGNMENT>().get_label_by_index(alignment % ALIGNMENT_COUNT); }
-
-sttc ::llc::GUI_CONTROL_PALETTE sampleGUIControlPalette(bool disabled, cnst ::llc::SControlState & state) nxpt {
-	cnst bool highlighted = state.IsHovered() || state.IsFocused();
-	if(state.IsSelected()) {
-		if(disabled)          rtrn ::llc::GUI_CONTROL_PALETTE_SELECTED_DISABLED;
-		if(state.IsPressed()) rtrn ::llc::GUI_CONTROL_PALETTE_SELECTED_PRESSED;
-		if(highlighted)       rtrn ::llc::GUI_CONTROL_PALETTE_SELECTED_HOVER;
-		rtrn ::llc::GUI_CONTROL_PALETTE_SELECTED;
-	}
-	if(disabled)          rtrn ::llc::GUI_CONTROL_PALETTE_DISABLED;
-	if(state.IsPressed()) rtrn ::llc::GUI_CONTROL_PALETTE_PRESSED;
-	if(highlighted)       rtrn ::llc::GUI_CONTROL_PALETTE_HOVER;
-	rtrn ::llc::GUI_CONTROL_PALETTE_NORMAL;
-}
-
-sttc ::llc::err_t sampleGUIControlCreate(SSampleGUI & app, ::llc::cid_t & idControl, ::llc::vcst_t text, cnst ::llc::rect2s1_t & area, ::llc::s1_t font = -1, ::llc::ALIGN align = ::llc::ALIGN_TOP_LEFT) {
-	if_fail_fe(idControl = ::llc::controlCreate(app.GUI));
-	::llc::SControlPlacement & placement = app.GUI.Controls.Placement[idControl];
-	placement.Area = area;
-	placement.Align = align;
-	placement.Margin = {2, 2, 2, 2};
-	placement.Border = {3, 3, 3, 3};
-	::llc::SControlDraw & draw = app.GUI.Controls.Draw[idControl];
-	draw.UseNewPalettes = true;
-	draw.ColorMode = ::llc::GUI_COLOR_MODE_Default;
-	app.GUI.Controls.Text[idControl].Text = text;
-	app.GUI.Controls.Text[idControl].FontSelected = font;
-	rtrn 0;
-}
-
-sttc void sampleGUIThemeApply(SSampleGUI & app) nxpt {
-	::sampleGUIThemeApply(app.GUI, app.Theme);
-	for(::llc::u0_t iTheme = 0; iTheme < THEME_COUNT; ++iTheme)
-		app.GUI.Controls.SetSelected(app.ControlsTheme[iTheme], app.Theme == iTheme);
-}
-
-sttc void sampleGUIStateCardsApply(SSampleGUI & app) nxpt {
-	for(::llc::u0_t iState = 0; iState < STATE_COUNT; ++iState) {
-		::llc::SControlState & state = app.GUI.Controls.States[app.ControlsState[iState]];
-		cnst ::llc::GUI_CONTROL_FLAG updated = (::llc::GUI_CONTROL_FLAG)(state.Flag & ::llc::GUI_CONTROL_FLAG_Updated);
-		state.Flag = (::llc::GUI_CONTROL_FLAG)(updated | SAMPLE_GUI_STATE_FLAGS[iState]);
-	}
-}
-
-sttc ::llc::err_t sampleGUIStateFlagAppend(::llc::string & text, ::llc::vcst_t flag) {
-	if(text.size())
-		if_fail_fe(text.push_back('+'));
-	rtrn ::llc::append_string(text, flag);
-}
-
-sttc ::llc::err_t sampleGUIStateDescribe(cnst ::llc::SControlState & state, bool disabled, ::llc::string & text) {
-	text.clear();
-	if(state.IsSelected()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(::llc::GUI_CONTROL_FLAG_Selected)));
-	if(state.IsHovered ()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(::llc::GUI_CONTROL_FLAG_Hovered )));
-	if(state.IsPressed ()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(::llc::GUI_CONTROL_FLAG_Pressed )));
-	if(state.IsFocused ()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(::llc::GUI_CONTROL_FLAG_Focused )));
-	if(disabled          ) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(::llc::GUI_CONTROL_FLAG_Disabled)));
-	if(state.IsAction  ()) if_fail_fe(::sampleGUIStateFlagAppend(text, ::llc::get_value_namev(::llc::GUI_CONTROL_FLAG_Action  )));
-	if(0 == text.size())
-		if_fail_fe(::llc::append_string(text, "NORMAL"));
-	rtrn text.size();
-}
-
-sttc ::llc::err_t sampleGUIControlTextSetOwned(SSampleGUI & app, ::llc::cid_t idControl, ::llc::astsc_t<512> & storage, ::llc::vcst_t text) {
-	if(app.GUI.Controls.Text[idControl].Text == text)
-		rtrn 0;
-	if_true_fe(text.size() >= storage.size());
-	for(::llc::u2_t iCharacter = 0; iCharacter < text.size(); ++iCharacter)
-		storage.Storage[iCharacter] = text[iCharacter];
-	storage.Storage[text.size()] = 0;
-	rtrn ::llc::controlTextSet(app.GUI, idControl, {storage.Storage, text.size()});
-}
-
-sttc ::llc::vcst_t sampleGUIControlName(cnst SSampleGUI & app, ::llc::cid_t idControl) {
-	if(idControl == app.ControlTitle         ) rtrn "TITLE";
-	if(idControl == app.ControlMode          ) rtrn "MODE";
-	if(idControl == app.ControlLive          ) rtrn "LIVE CONTROL";
-	if(idControl == app.ControlInspector     ) rtrn "GLOBAL INSPECTOR";
-	if(idControl == app.ControlHelp          ) rtrn "HELP";
-	if(idControl == app.ControlExit          ) rtrn "EXIT";
-	if(idControl == app.ControlAlignmentTitle) rtrn "ALIGNMENT TITLE";
-	if(idControl == app.ControlAlignmentRoot ) rtrn "ALIGNMENT STAGE";
-
-	rtrn app.GUI.Controls.Text[idControl].Text;
-}
-
-sttc ::llc::cid_t sampleGUIHoveredControl(cnst SSampleGUI & app) nxpt {
-	for(::llc::u2_t iControl = 0; iControl < app.GUI.Controls.States.size(); ++iControl)
-		if(false == ::llc::controlInvalid(app.GUI, (::llc::cid_t)iControl) && app.GUI.Controls.IsHovered((::llc::cid_t)iControl))
-			rtrn (::llc::cid_t)iControl;
-	rtrn ::llc::CID_INVALID;
-}
-
-sttc ::llc::err_t sampleGUILiveTextUpdate(SSampleGUI & app) {
-	cnst ::llc::SControlState & state = app.GUI.Controls.States[app.ControlLive];
-	cnst bool disabled = 0 != ::llc::controlDisabled(app.GUI, app.ControlLive);
-	::llc::string stateText = {};
-	if_fail_fe(::sampleGUIStateDescribe(state, disabled, stateText));
-	cnst ::llc::GUI_CONTROL_PALETTE palette = ::sampleGUIControlPalette(disabled, state);
-	cnst ::llc::vcst_t paletteName = ::llc::get_value_namev(palette);
-	cnst ::llc::s1_t paletteSlot = app.GUI.Controls.Draw[app.ControlLive].Palettes[palette];
-	::llc::astsc_t<512> text = {};
-	cnst ::llc::err_t length = ::llc::sprintf_s(text.Storage, "LIVE | STATE:%.*s | PALETTE:%.*s [%i] | CLICK TO TOGGLE SELECTED", (int)stateText.size(), stateText.begin(), (int)paletteName.size(), paletteName.begin(), paletteSlot);
-	if_fail_fe(length);
-	rtrn ::sampleGUIControlTextSetOwned(app, app.ControlLive, app.TextLive, {text.Storage, (::llc::u2_t)length});
-}
-
-sttc ::llc::err_t sampleGUIInspectorTextUpdate(SSampleGUI & app, ::llc::cid_t idHovered) {
-	cnst ::llc::vcst_t themeName = ::sampleGUIThemeName(app.Theme);
-	cnst ::llc::vcst_t modeName = app.GUI.ColorModeDefault == ::llc::GUI_COLOR_MODE_3D ? ::llc::vcst_t{"3D"} : ::llc::vcst_t{"FLAT"};
-	::llc::astsc_t<512> text = {};
-	::llc::err_t length = 0;
-	if(::llc::controlInvalid(app.GUI, idHovered))
-		length = ::llc::sprintf_s(text.Storage, "GUI | THEME:%.*s | MODE:%.*s | HOVER:NONE", (int)themeName.size(), themeName.begin(), (int)modeName.size(), modeName.begin());
-	else {
-		cnst ::llc::SControlState & state = app.GUI.Controls.States[idHovered];
-		cnst bool disabled = 0 != ::llc::controlDisabled(app.GUI, idHovered);
-		::llc::string stateText = {};
-		if_fail_fe(::sampleGUIStateDescribe(state, disabled, stateText));
-		cnst ::llc::GUI_CONTROL_PALETTE palette = ::sampleGUIControlPalette(disabled, state);
-		cnst ::llc::vcst_t paletteName = ::llc::get_value_namev(palette);
-		cnst ::llc::vcst_t controlName = ::sampleGUIControlName(app, idHovered);
-		cnst ::llc::vcst_t controlAlignName = ::llc::get_value_namev(app.GUI.Controls.Placement[idHovered].Align);
-		cnst ::llc::vcst_t textAlignName = ::llc::get_value_namev(app.GUI.Controls.Text[idHovered].Align);
-		cnst ::llc::s1_t paletteSlot = app.GUI.Controls.Draw[idHovered].Palettes[palette];
-		length = ::llc::sprintf_s(text.Storage, "GUI | THEME:%.*s | MODE:%.*s | HOVER #%i %.*s | STATE:%.*s | PALETTE:%.*s [%i] | ALIGN:%.*s / TEXT:%.*s", (int)themeName.size(), themeName.begin(), (int)modeName.size(), modeName.begin(), idHovered, (int)controlName.size(), controlName.begin(), (int)stateText.size(), stateText.begin(), (int)paletteName.size(), paletteName.begin(), paletteSlot, (int)controlAlignName.size(), controlAlignName.begin(), (int)textAlignName.size(), textAlignName.begin());
-	}
-	if_fail_fe(length);
-	rtrn ::sampleGUIControlTextSetOwned(app, app.ControlInspector, app.TextInspector, {text.Storage, (::llc::u2_t)length});
-}
-
-::llc::err_t sampleGUISetup(SSampleGUI & app) {
-	app.GUI.SelectedFont = 2;
-	app.GUI.ColorModeDefault = ::llc::GUI_COLOR_MODE_3D;
-	if_fail_fe(::sampleGUIResourcesCreate(app.GUI));
-
-	if_fail_fe(::sampleGUIControlCreate(app, app.ControlTitle, "LLC GUI CONTROL PALETTES AND STATES", {{24, 18}, {650, 42}}, 3));
-	if_fail_fe(::sampleGUIControlCreate(app, app.ControlMode, "Mode: 3D", {{742, 18}, {184, 42}}, 2));
-	for(::llc::u0_t iTheme = 0; iTheme < THEME_COUNT; ++iTheme) {
-		if_fail_fe(::sampleGUIControlCreate(app, app.ControlsTheme[iTheme], ::sampleGUIThemeText(iTheme), {{(::llc::s1_t)(24 + 226 * iTheme), 76}, {206, 40}}, 2));
-	}
-
-	for(::llc::u0_t iState = 0; iState < STATE_COUNT; ++iState) {
-		cnst ::llc::s1_t x = (::llc::s1_t)(24 + 226 * (iState % 4));
-		cnst ::llc::s1_t y = (::llc::s1_t)(140 + 88 * (iState / 4));
-		if_fail_fe(::sampleGUIControlCreate(app, app.ControlsState[iState], SAMPLE_GUI_STATE_LABELS[iState], {{x, y}, {206, 68}}, 2));
-	}
-	if_fail_fe(::sampleGUIControlCreate(app, app.ControlLive, "LIVE", {{24, 138}, {884, 64}}, 2, ::llc::ALIGN_BOTTOM_LEFT));
-	if_fail_fe(::sampleGUIControlCreate(app, app.ControlInspector, "GUI | HOVER:NONE", {{24, 68}, {884, 56}}, 1, ::llc::ALIGN_BOTTOM_LEFT));
-	if_fail_fe(::sampleGUIControlCreate(app, app.ControlHelp, "TAB FOCUS | ENTER/SPACE ACTIVATE | ESC/EXIT CLOSE | PALETTES SHARE ONE 16-SHADE TONE", {{136, 18}, {772, 36}}, 1, ::llc::ALIGN_BOTTOM_LEFT));
-	if_fail_fe(::sampleGUIControlCreate(app, app.ControlExit, "EXIT", {{24, 18}, {96, 36}}, 2, ::llc::ALIGN_BOTTOM_LEFT));
-	if_fail_fe(::sampleGUIControlCreate(app, app.ControlAlignmentTitle, "CONTROL ALIGNMENT / OPPOSITE TEXT ALIGNMENT", {{24, 18}, {332, 42}}, 1, ::llc::ALIGN_TOP_RIGHT));
-	if_fail_fe(::sampleGUIControlCreate(app, app.ControlAlignmentRoot, "", {{24, 76}, {332, 446}}, -1, ::llc::ALIGN_TOP_RIGHT));
-	for(::llc::u0_t iAlignment = 0; iAlignment < ALIGNMENT_COUNT; ++iAlignment) {
-		if_fail_fe(::sampleGUIControlCreate(app, app.ControlsAlignment[iAlignment], ::sampleGUIAlignmentText(iAlignment), {{0, 0}, {108, 58}}, 1, ::sampleGUIControlAlignment(iAlignment)));
-		app.GUI.Controls.Text[app.ControlsAlignment[iAlignment]].Align = ::sampleGUITextAlignment(iAlignment);
-		if_fail_fe(::llc::controlSetParent(app.GUI, app.ControlsAlignment[iAlignment], app.ControlAlignmentRoot));
-	}
-	app.ControlsKeyboard[0] = app.ControlMode;
-	for(::llc::u0_t iTheme = 0; iTheme < THEME_COUNT; ++iTheme) {
-		app.ControlsKeyboard[1 + iTheme] = app.ControlsTheme[iTheme];
-	}
-	app.ControlsKeyboard[4] = app.ControlLive;
-	app.ControlsKeyboard[5] = app.ControlExit;
-
-	::sampleGUIThemeApply(app);
-	::sampleGUIStateCardsApply(app);
-	if_fail_fe(::sampleGUILiveTextUpdate(app));
-	if_fail_fe(::sampleGUIInspectorTextUpdate(app, ::llc::CID_INVALID));
-	rtrn ::llc::guiUpdateMetrics(app.GUI, app.Window.Size, false);
-}
-
-::llc::err_t sampleGUIUpdate(SSampleGUI & app, bool systemRequestedExit) {
-	if(systemRequestedExit || app.Window.Closed || app.Window.Input->KeyDown(::llc::SYSTEM_KEY_Escape))
-		rtrn ::llc::APPLICATION_STATE_EXIT;
-	if(app.GUI.Controls.IsAction(app.ControlExit))
-		rtrn ::llc::APPLICATION_STATE_EXIT;
-	if(app.GUI.Controls.IsAction(app.ControlMode))
-		app.GUI.ColorModeDefault = app.GUI.ColorModeDefault == ::llc::GUI_COLOR_MODE_3D ? ::llc::GUI_COLOR_MODE_Flat : ::llc::GUI_COLOR_MODE_3D;
-	for(::llc::u0_t iTheme = 0; iTheme < THEME_COUNT; ++iTheme)
-		if(app.GUI.Controls.IsAction(app.ControlsTheme[iTheme]))
-			app.Theme = iTheme;
-	if(app.GUI.Controls.IsAction(app.ControlLive))
-		app.GUI.Controls.SetSelected(app.ControlLive, false == app.GUI.Controls.IsSelected(app.ControlLive));
-	cnst ::llc::cid_t idHovered = ::sampleGUIHoveredControl(app);
-	if_fail_fe(::llc::controlTextSet(app.GUI, app.ControlMode, app.GUI.ColorModeDefault == ::llc::GUI_COLOR_MODE_3D ? ::llc::vcst_t{"Mode: 3D"} : ::llc::vcst_t{"Mode: Flat"}));
-	::sampleGUIThemeApply(app);
-	::sampleGUIStateCardsApply(app);
-	if_fail_fe(::sampleGUILiveTextUpdate(app));
-	if_fail_fe(::sampleGUIInspectorTextUpdate(app, idHovered));
-	rtrn ::llc::guiUpdateMetrics(app.GUI, app.Window.Size, false);
-}
-
-::llc::err_t sampleGUIDraw(SSampleGUI & app, ::llc::g8bgra target) {
-	if_fail_fe(target.fill(::llc::SColorBGRA{16, 14, 12}));
-	rtrn ::llc::guiDraw(app.GUI, target);
-}
-
-#define LLC_SAMPLE_GUI_TITLE "LLC GUI palettes, states and alignment"
+stxp ::llc::u2_t SAMPLE_FONT_8X16 = 7;
 
 stct SApplication {
-	::llc::SFramework	Framework;
-	SSampleGUI			Sample;
+	::llc::SFramework		Framework;
+	::llc::acid				AllControls		= {};
+	::llc::acid				ActionControls		= {};
+	::llc::acid				ModeControls		= {};
+	::llc::astcid<4>		Roots				= {};
 
-	SApplication(::llc::SRuntimeValues & runtimeValues)
-		: Framework(runtimeValues, {}), Sample(Framework.RootWindow, *Framework.GUI) {
-		if_fail_e(::llc::rasterFontDefaults(Sample.Engine.Scene->Graphics->Fonts));
-	}
+	::llc::cid_t			Title				= ::llc::CID_INVALID;
+	::llc::cid_t			GlobalProperties	= ::llc::CID_INVALID;
+	::llc::cid_t			InteractionStates	= ::llc::CID_INVALID;
+	::llc::cid_t			PaletteDiagnostics	= ::llc::CID_INVALID;
+	::llc::cid_t			GeometryClipping	= ::llc::CID_INVALID;
+	::llc::cid_t			Status				= ::llc::CID_INVALID;
+
+	::llc::cid_t			Render3D			= ::llc::CID_INVALID;
+	::llc::cid_t			RenderFlat			= ::llc::CID_INVALID;
+	::llc::cid_t			FormatArea			= ::llc::CID_INVALID;
+	::llc::cid_t			FormatIndexed		= ::llc::CID_INVALID;
+	::llc::cid_t			ThemeValue			= ::llc::CID_INVALID;
+	::llc::cid_t			ThemePrevious		= ::llc::CID_INVALID;
+	::llc::cid_t			ThemeNext			= ::llc::CID_INVALID;
+	::llc::cid_t			FontValue			= ::llc::CID_INVALID;
+	::llc::cid_t			FontPrevious		= ::llc::CID_INVALID;
+	::llc::cid_t			FontNext			= ::llc::CID_INVALID;
+
+	::llc::astcid<8>		StateCards			= {};
+	::llc::cid_t			DiagnosticControl	= ::llc::CID_INVALID;
+	::llc::astcid<4>		BorderControls		= {};
+	::llc::astcid<9>		AlignmentControls	= {};
+
+	::llc::cid_t			StatusEvent			= ::llc::CID_INVALID;
+	::llc::cid_t			StatusMetrics		= ::llc::CID_INVALID;
+	bool					IndexedFormat		= false;
+
+	::llc::astsc_t<64>		ThemeText			= {};
+	::llc::astsc_t<64>		FontText			= {};
+	::llc::astsc_t<128>		EventText			= {};
+	::llc::astsc_t<128>		MetricsText		= {};
+
+	SApplication(::llc::SRuntimeValues & runtimeValues) : Framework(runtimeValues, {}) {}
 };
+
+sttc ::llc::cid_t sampleControlCreate
+	( SApplication & app
+	, ::llc::cid_t parent
+	, cnst ::llc::rect2s1_t & area
+	, ::llc::vcst_t text
+	, ::llc::ALIGN textAlign = ::llc::ALIGN_CENTER
+	, bool interactive = false
+	, bool followGlobalFormat = true
+	) {
+	::llc::SGUI & gui = *app.Framework.GUI;
+	::llc::cid_t id = ::llc::controlInvalid(gui.Controls, parent) ? ::llc::controlCreate(gui) : ::llc::controlCreateChild(gui, parent);
+	if_fail_fe(id);
+	gui.Controls.Placement[id].Area = area;
+	gui.Controls.Text[id].Align = textAlign;
+	gui.Controls.States[id].Mask = ::llc::bit_clear(gui.Controls.States[id].Mask, ::llc::GUI_CONTROL_FLAG_Dragging);
+	if(false == interactive) {
+		gui.Controls.States[id].Mask = ::llc::bit_clear(gui.Controls.States[id].Mask, ::llc::GUI_CONTROL_FLAG_Hovered);
+		gui.Controls.States[id].Mask = ::llc::bit_clear(gui.Controls.States[id].Mask, ::llc::GUI_CONTROL_FLAG_Focused);
+		gui.Controls.States[id].Mask = ::llc::bit_clear(gui.Controls.States[id].Mask, ::llc::GUI_CONTROL_FLAG_Pressed);
+		gui.Controls.States[id].Mask = ::llc::bit_clear(gui.Controls.States[id].Mask, ::llc::GUI_CONTROL_FLAG_Selected);
+		gui.Controls.States[id].Mask = ::llc::bit_clear(gui.Controls.States[id].Mask, ::llc::GUI_CONTROL_FLAG_Action);
+	}
+	if_fail_fe(::llc::controlTextSet(gui, id, text));
+	if_fail_fe(app.AllControls.push_back(id));
+	if(interactive)
+		if_fail_fe(app.ActionControls.push_back(id));
+	if(followGlobalFormat)
+		if_fail_fe(app.ModeControls.push_back(id));
+	rtrn id;
+}
+
+sttc ::llc::err_t sampleGlobalStateSync(SApplication & app) {
+	::llc::SGUI & gui = *app.Framework.GUI;
+	gui.Controls.SetSelected(app.Render3D, gui.ColorModeDefault == ::llc::GUI_COLOR_MODE_3D);
+	gui.Controls.SetSelected(app.RenderFlat, gui.ColorModeDefault == ::llc::GUI_COLOR_MODE_Flat);
+	gui.Controls.SetSelected(app.FormatArea, false == app.IndexedFormat);
+	gui.Controls.SetSelected(app.FormatIndexed, app.IndexedFormat);
+	cnst ::llc::err_t themeLength = ::llc::sprintf_s(app.ThemeText.Storage, "%u", (::llc::u2_t)gui.ThemeDefault);
+	if_fail_fe(themeLength);
+	if_fail_fe(::llc::controlTextSet(gui, app.ThemeValue, {app.ThemeText.Storage, (::llc::u2_t)themeLength}));
+	cnst ::llc::n2u0_t fontSize = gui.Fonts[gui.SelectedFont]->CharSize;
+	cnst ::llc::err_t fontLength = ::llc::sprintf_s(app.FontText.Storage, "%u  %ux%u", (::llc::u2_t)gui.SelectedFont, (::llc::u2_t)fontSize.x, (::llc::u2_t)fontSize.y);
+	if_fail_fe(fontLength);
+	rtrn ::llc::controlTextSet(gui, app.FontValue, {app.FontText.Storage, (::llc::u2_t)fontLength});
+}
+
+sttc ::llc::err_t sampleFormatSet(SApplication & app, bool indexed) {
+	app.IndexedFormat = indexed;
+	if_fail_fe(app.ModeControls.for_each([&app, indexed](cnst ::llc::cid_t & id) {
+		app.Framework.GUI->Controls.Draw[id].UseNewPalettes = indexed;
+		rtrn 0;
+	}));
+	rtrn ::sampleGlobalStateSync(app);
+}
+
+sttc ::llc::err_t sampleThemeStep(SApplication & app, bool reverse) {
+	::llc::SGUI & gui = *app.Framework.GUI;
+	cnst ::llc::u2_t count = gui.Colors->ControlThemes->size();
+	gui.ThemeDefault = (::llc::u1_t)((gui.ThemeDefault + count + (reverse ? -1 : 1)) % count);
+	rtrn ::sampleGlobalStateSync(app);
+}
+
+sttc ::llc::err_t sampleFontStep(SApplication & app, bool reverse) {
+	::llc::SGUI & gui = *app.Framework.GUI;
+	cnst ::llc::u2_t count = gui.Fonts.size();
+	gui.SelectedFont = (::llc::u1_t)((gui.SelectedFont + count + (reverse ? -1 : 1)) % count);
+	if_fail_fe((::llc::view<cnst ::llc::cid_t>{app.Roots}).for_each([&gui](cnst ::llc::cid_t & id) { rtrn ::llc::controlMetricsInvalidate(gui, id); }));
+	rtrn ::sampleGlobalStateSync(app);
+}
+
+sttc ::llc::err_t sampleAction(SApplication & app, ::llc::cid_t id) {
+	::llc::SGUI & gui = *app.Framework.GUI;
+	if(id == app.Render3D)
+		gui.ColorModeDefault = ::llc::GUI_COLOR_MODE_3D;
+	else if(id == app.RenderFlat)
+		gui.ColorModeDefault = ::llc::GUI_COLOR_MODE_Flat;
+	else if(id == app.FormatArea) {
+		if_fail_fe(::sampleFormatSet(app, false));
+	}
+	else if(id == app.FormatIndexed) {
+		if_fail_fe(::sampleFormatSet(app, true));
+	}
+	else if(id == app.ThemePrevious) {
+		if_fail_fe(::sampleThemeStep(app, true));
+	}
+	else if(id == app.ThemeNext) {
+		if_fail_fe(::sampleThemeStep(app, false));
+	}
+	else if(id == app.FontPrevious) {
+		if_fail_fe(::sampleFontStep(app, true));
+	}
+	else if(id == app.FontNext) {
+		if_fail_fe(::sampleFontStep(app, false));
+	}
+	if_fail_fe(::sampleGlobalStateSync(app));
+	cnst ::llc::vcst_t label = gui.Controls.Text[id].Text;
+	cnst ::llc::err_t length = ::llc::sprintf_s(app.EventText.Storage, "EVENT: ACTION  %.*s", (::llc::s2_t)label.size(), label.begin());
+	if_fail_fe(length);
+	rtrn ::llc::controlTextSet(gui, app.StatusEvent, {app.EventText.Storage, (::llc::u2_t)length});
+}
+
+sttc ::llc::err_t sampleActionsUpdate(SApplication & app) {
+	::llc::SControlTable & controls = app.Framework.GUI->Controls;
+	rtrn app.ActionControls.for_each([&app, &controls](cnst ::llc::cid_t & id) {
+		if(false == controls.IsAction(id))
+			rtrn 0;
+		if_fail_fe(::sampleAction(app, id));
+		controls.SetAction(id, false);
+		rtrn 0;
+	});
+}
+
+sttc ::llc::err_t sampleStatusUpdate(SApplication & app) {
+	::llc::SGUI & gui = *app.Framework.GUI;
+	cnst double seconds = app.Framework.FrameInfo.Seconds.LastFrame;
+	cnst ::llc::err_t metricsLength = ::llc::sprintf_s(app.MetricsText.Storage, "DPI %u%%   ZOOM %u%%   FPS %.1f"
+		, (::llc::u2_t)(gui.Zoom.DPI.x * 100)
+		, (::llc::u2_t)(gui.Zoom.ZoomLevel * 100)
+		, seconds > 0 ? 1.0 / seconds : 0.0
+		);
+	if_fail_fe(metricsLength);
+	rtrn ::llc::controlTextSet(gui, app.StatusMetrics, {app.MetricsText.Storage, (::llc::u2_t)metricsLength});
+}
+
+sttc ::llc::err_t samplePanelCreate(SApplication & app, ::llc::cid_t & root, cnst ::llc::rect2s1_t & area, ::llc::vcst_t title) {
+	if_fail_fe(root = ::sampleControlCreate(app, ::llc::CID_INVALID, area, {}));
+	if_fail_fe(::sampleControlCreate(app, root, {{0, 0}, {area.Size.x, 28}}, title, ::llc::ALIGN_CENTER_LEFT));
+	rtrn 0;
+}
+
+sttc ::llc::err_t sampleGlobalSetup(SApplication & app) {
+	if_fail_fe(app.GlobalProperties = ::sampleControlCreate(app, ::llc::CID_INVALID, {{8, 48}, {1264, 48}}, {}));
+	if_fail_fe(::sampleControlCreate(app, app.GlobalProperties, {{8, 7}, {220, 32}}, "GLOBAL PROPERTIES", ::llc::ALIGN_CENTER_LEFT));
+	if_fail_fe(::sampleControlCreate(app, app.GlobalProperties, {{238, 7}, {74, 32}}, "RENDER:", ::llc::ALIGN_CENTER_RIGHT));
+	if_fail_fe(app.Render3D = ::sampleControlCreate(app, app.GlobalProperties, {{320, 7}, {52, 32}}, "3D", ::llc::ALIGN_CENTER, true));
+	if_fail_fe(app.RenderFlat = ::sampleControlCreate(app, app.GlobalProperties, {{378, 7}, {64, 32}}, "FLAT", ::llc::ALIGN_CENTER, true));
+	if_fail_fe(::sampleControlCreate(app, app.GlobalProperties, {{452, 7}, {70, 32}}, "COLOR:", ::llc::ALIGN_CENTER_RIGHT));
+	if_fail_fe(app.FormatArea = ::sampleControlCreate(app, app.GlobalProperties, {{530, 7}, {70, 32}}, "AREA", ::llc::ALIGN_CENTER, true));
+	if_fail_fe(app.FormatIndexed = ::sampleControlCreate(app, app.GlobalProperties, {{606, 7}, {86, 32}}, "INDEXED", ::llc::ALIGN_CENTER, true));
+	if_fail_fe(::sampleControlCreate(app, app.GlobalProperties, {{704, 7}, {68, 32}}, "THEME:", ::llc::ALIGN_CENTER_RIGHT));
+	if_fail_fe(app.ThemeValue = ::sampleControlCreate(app, app.GlobalProperties, {{780, 7}, {48, 32}}, {}));
+	if_fail_fe(app.ThemePrevious = ::sampleControlCreate(app, app.GlobalProperties, {{834, 7}, {38, 32}}, "<", ::llc::ALIGN_CENTER, true));
+	if_fail_fe(app.ThemeNext = ::sampleControlCreate(app, app.GlobalProperties, {{878, 7}, {38, 32}}, ">", ::llc::ALIGN_CENTER, true));
+	if_fail_fe(::sampleControlCreate(app, app.GlobalProperties, {{928, 7}, {52, 32}}, "FONT:", ::llc::ALIGN_CENTER_RIGHT));
+	if_fail_fe(app.FontValue = ::sampleControlCreate(app, app.GlobalProperties, {{988, 7}, {86, 32}}, {}));
+	if_fail_fe(app.FontPrevious = ::sampleControlCreate(app, app.GlobalProperties, {{1082, 7}, {38, 32}}, "<", ::llc::ALIGN_CENTER, true));
+	if_fail_fe(app.FontNext = ::sampleControlCreate(app, app.GlobalProperties, {{1126, 7}, {38, 32}}, ">", ::llc::ALIGN_CENTER, true));
+	rtrn 0;
+}
+
+sttc ::llc::err_t sampleInteractionSetup(SApplication & app) {
+	if_fail_fe(::samplePanelCreate(app, app.InteractionStates, {{8, 104}, {380, 540}}, "INTERACTION STATES"));
+	sttc cnst ::llc::vcst_t labels[] = {"NORMAL", "HOVERED", "PRESSED", "DISABLED", "SELECTED", "SELECTED + HOVERED", "SELECTED + PRESSED", "SELECTED + DISABLED"};
+	if_fail_fe((::llc::view<cnst ::llc::vcst_t>{labels}).enumerate([&app](::llc::u2_t index, cnst ::llc::vcst_t & label) {
+		cnst ::llc::s1_t x = (::llc::s1_t)(12 + (index % 2) * 182);
+		cnst ::llc::s1_t y = (::llc::s1_t)(38 + (index / 2) * 62);
+		if_fail_fe(app.StateCards[index] = ::sampleControlCreate(app, app.InteractionStates, {{x, y}, {172, 54}}, label, ::llc::ALIGN_CENTER, true));
+		rtrn 0;
+	}));
+	app.Framework.GUI->Controls.SetDisabled(app.StateCards[3], true);
+	app.Framework.GUI->Controls.SetSelected(app.StateCards[4], true);
+	app.Framework.GUI->Controls.SetSelected(app.StateCards[5], true);
+	app.Framework.GUI->Controls.SetSelected(app.StateCards[6], true);
+	app.Framework.GUI->Controls.SetSelected(app.StateCards[7], true);
+	app.Framework.GUI->Controls.SetDisabled(app.StateCards[7], true);
+	rtrn 0;
+}
+
+sttc ::llc::err_t samplePaletteSetup(SApplication & app) {
+	::llc::SGUI & gui = *app.Framework.GUI;
+	if_fail_fe(::samplePanelCreate(app, app.PaletteDiagnostics, {{396, 104}, {456, 540}}, "PALETTE / CORNER DIAGNOSTICS"));
+	if_fail_fe(app.DiagnosticControl = ::sampleControlCreate(app, app.PaletteDiagnostics, {{18, 40}, {420, 252}}, "PALETTE ZERO / EIGHT CORNER TRIANGLES", ::llc::ALIGN_CENTER, true));
+	gui.Controls.Placement[app.DiagnosticControl].Border = {12, 12, 12, 12};
+	gui.Controls.Draw[app.DiagnosticControl].ColorTheme = 1;
+	gui.Controls.Draw[app.DiagnosticControl].Palettes = {};
+	if_fail_fe(::sampleControlCreate(app, app.PaletteDiagnostics, {{18, 302}, {420, 24}}, "AREA COLORS / TONES 0 - 15", ::llc::ALIGN_CENTER_LEFT));
+	if_fail_fe(::sampleControlCreate(app, app.PaletteDiagnostics, {{18, 372}, {420, 24}}, "INDEXED COLORS / PALETTES 0 - 13", ::llc::ALIGN_CENTER_LEFT));
+	sttc cnst ::llc::vcst_t indices[] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"};
+	if_fail_fe((::llc::view<cnst ::llc::vcst_t>{indices}).enumerate([&app, &gui](::llc::u2_t index, cnst ::llc::vcst_t & label) {
+		cnst ::llc::s1_t x = (::llc::s1_t)(18 + index * 26);
+		::llc::cid_t area = ::sampleControlCreate(app, app.PaletteDiagnostics, {{x, 332}, {24, 30}}, label, ::llc::ALIGN_CENTER, false, false);
+		if_fail_fe(area);
+		gui.Controls.Draw[area].UseNewPalettes = false;
+		gui.Controls.Draw[area].ColorTheme = (::llc::s1_t)(index * ::llc::ASCII_COLOR_COUNT + 1);
+		if(index < gui.Colors->Palettes.size()) {
+			::llc::cid_t indexed = ::sampleControlCreate(app, app.PaletteDiagnostics, {{x, 402}, {24, 30}}, label, ::llc::ALIGN_CENTER, false, false);
+			if_fail_fe(indexed);
+			gui.Controls.Draw[indexed].UseNewPalettes = true;
+			gui.Controls.Draw[indexed].Palettes = {};
+			if_fail_fe((::llc::view<::llc::s1_t>{gui.Controls.Draw[indexed].Palettes}).fill((::llc::s1_t)index));
+		}
+		rtrn 0;
+	}));
+	if_fail_fe(::sampleControlCreate(app, app.PaletteDiagnostics, {{18, 450}, {126, 50}}, "SELECTED", ::llc::ALIGN_CENTER, true));
+	if_fail_fe(::sampleControlCreate(app, app.PaletteDiagnostics, {{164, 450}, {126, 50}}, "HOVERED", ::llc::ALIGN_CENTER, true));
+	if_fail_fe(::sampleControlCreate(app, app.PaletteDiagnostics, {{310, 450}, {126, 50}}, "PRESSED", ::llc::ALIGN_CENTER, true));
+	rtrn 0;
+}
+
+sttc ::llc::err_t sampleGeometrySetup(SApplication & app) {
+	if_fail_fe(::samplePanelCreate(app, app.GeometryClipping, {{860, 104}, {412, 540}}, "GEOMETRY / CLIPPING"));
+	sttc cnst ::llc::vcst_t borderLabels[] = {"BORDER 1", "BORDER 2", "BORDER 3", "BORDER 4"};
+	if_fail_fe((::llc::view<cnst ::llc::vcst_t>{borderLabels}).enumerate([&app](::llc::u2_t index, cnst ::llc::vcst_t & label) {
+		cnst ::llc::s1_t x = (::llc::s1_t)(14 + (index % 2) * 198);
+		cnst ::llc::s1_t y = (::llc::s1_t)(40 + (index / 2) * 112);
+		if_fail_fe(app.BorderControls[index] = ::sampleControlCreate(app, app.GeometryClipping, {{x, y}, {184, 102}}, label, ::llc::ALIGN_TOP_LEFT, true));
+		cnst ::llc::u1_t width = (::llc::u1_t)(index + 1);
+		app.Framework.GUI->Controls.Placement[app.BorderControls[index]].Border = {width, width, width, width};
+		rtrn 0;
+	}));
+	if_fail_fe(::sampleControlCreate(app, app.GeometryClipping, {{14, 268}, {382, 24}}, "TEXT ALIGNMENT", ::llc::ALIGN_CENTER_LEFT));
+	sttc cnst ::llc::vcst_t alignmentLabels[] = {"TOP-LEFT", "TOP-CENTER", "TOP-RIGHT", "CENTER-LEFT", "CENTER", "CENTER-RIGHT", "BOTTOM-LEFT", "BOTTOM-CENTER", "BOTTOM-RIGHT"};
+	sttc cnst ::llc::ALIGN alignments[] = {::llc::ALIGN_TOP_LEFT, ::llc::ALIGN_TOP, ::llc::ALIGN_TOP_RIGHT, ::llc::ALIGN_LEFT, ::llc::ALIGN_CENTER, ::llc::ALIGN_RIGHT, ::llc::ALIGN_BOTTOM_LEFT, ::llc::ALIGN_BOTTOM, ::llc::ALIGN_BOTTOM_RIGHT};
+	if_fail_fe((::llc::view<cnst ::llc::vcst_t>{alignmentLabels}).enumerate([&app](::llc::u2_t index, cnst ::llc::vcst_t & label) {
+		cnst ::llc::s1_t x = (::llc::s1_t)(14 + (index % 3) * 127);
+		cnst ::llc::s1_t y = (::llc::s1_t)(300 + (index / 3) * 70);
+		if_fail_fe(app.AlignmentControls[index] = ::sampleControlCreate(app, app.GeometryClipping, {{x, y}, {120, 62}}, label, alignments[index], true));
+		rtrn 0;
+	}));
+	rtrn 0;
+}
+
+sttc ::llc::err_t sampleGUISetup(SApplication & app) {
+	::llc::SGUI & gui = *app.Framework.GUI;
+	gui.SelectedFont = (::llc::u1_t)SAMPLE_FONT_8X16;
+	gui.ColorModeDefault = ::llc::GUI_COLOR_MODE_Flat;
+	app.Framework.Settings.GUIZoom = false;
+	if_fail_fe(app.Title = ::sampleControlCreate(app, ::llc::CID_INVALID, {{8, 8}, {1264, 32}}, "LLC GUI LAB - INTERACTION / PALETTE / GEOMETRY", ::llc::ALIGN_CENTER_LEFT));
+	if_fail_fe(::sampleGlobalSetup(app));
+	if_fail_fe(::sampleInteractionSetup(app));
+	if_fail_fe(::samplePaletteSetup(app));
+	if_fail_fe(::sampleGeometrySetup(app));
+	if_fail_fe(app.Status = ::sampleControlCreate(app, ::llc::CID_INVALID, {{8, 652}, {1264, 44}}, {}));
+	if_fail_fe(app.StatusEvent = ::sampleControlCreate(app, app.Status, {{6, 6}, {898, 32}}, "EVENT: READY", ::llc::ALIGN_CENTER_LEFT));
+	if_fail_fe(app.StatusMetrics = ::sampleControlCreate(app, app.Status, {{912, 6}, {344, 32}}, {}, ::llc::ALIGN_CENTER_RIGHT));
+	app.Roots = {app.GlobalProperties, app.InteractionStates, app.PaletteDiagnostics, app.GeometryClipping};
+	if_fail_fe(::sampleFormatSet(app, false));
+	if_fail_fe(::sampleGlobalStateSync(app));
+	rtrn ::llc::guiUpdateMetrics(gui, app.Framework.RootWindow.Size, true);
+}
 
 ::llc::err_t setup(SApplication & app) {
 	::llc::SWindow & window = app.Framework.RootWindow;
-	window.Size = {1280, 540};
+	window.Size = {1280, 720};
 	if_null_ve(-1, window.BackBuffer.create());
 	if_fail_fe(window.BackBuffer->resize(window.Size.u2()));
 	if_fail_fe(::llc::mainWindowCreate(window, app.Framework.RuntimeValues.PlatformDetail, window.Input));
-	rtrn ::sampleGUISetup(app.Sample);
+	rtrn ::sampleGUISetup(app);
 }
 
 ::llc::err_t cleanup(SApplication & app) {
@@ -371,12 +304,15 @@ stct SApplication {
 ::llc::err_t update(SApplication & app, bool systemRequestedExit) {
 	if(systemRequestedExit)
 		rtrn ::llc::APPLICATION_STATE_EXIT;
-	cnst ::llc::err_t result = ::llc::updateFramework(app.Framework);
-	if(result)
-		rtrn result;
-	cnst ::llc::err_t resultSample = ::sampleGUIUpdate(app.Sample, false);
+	cnst ::llc::err_t frameworkResult = ::llc::updateFramework(app.Framework);
+	if(frameworkResult)
+		rtrn frameworkResult;
+	if(app.Framework.RootWindow.Input->KeyDown(::llc::SYSTEM_KEY_Escape))
+		rtrn ::llc::APPLICATION_STATE_EXIT;
+	if_fail_fe(::sampleActionsUpdate(app));
+	if_fail_fe(::sampleStatusUpdate(app));
 	::llc::sleep(1);
-	rtrn resultSample;
+	rtrn 0;
 }
 
 ::llc::err_t draw(SApplication & app) {
@@ -384,7 +320,8 @@ stct SApplication {
 	if(window.NoDraw)
 		rtrn 0;
 	if_fail_fe(window.BackBuffer->resize(window.Size.u2()));
-	rtrn ::sampleGUIDraw(app.Sample, window.BackBuffer->Color.View);
+	if_fail_fe(window.BackBuffer->Color.View.fill({12, 10, 8, 255}));
+	rtrn ::llc::guiDraw(*app.Framework.GUI, window.BackBuffer->Color.View);
 }
 
 LLC_DEFINE_APPLICATION_ENTRY_POINT(SApplication, LLC_SAMPLE_GUI_TITLE)
