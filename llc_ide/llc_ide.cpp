@@ -22,6 +22,13 @@
 #include "llc_model.h"
 #include "llc_qwen.h"
 
+#if defined(_WIN32)
+#include <psapi.h>
+#elif defined(LLC_XCB) || defined(LLC_FRAMEBUFFER)
+#include <sys/resource.h>
+#include <sys/sysinfo.h>
+#endif
+
 stxp ::llc::u2_t DESKTOP_ROW_CAPACITY = 100;
 stxp ::llc::vcst_c SCREENSHOT_PATH_DEFAULT = "d:/enterprise/logs/screenshots";
 stxp ::llc::u2_t DESKTOP_FILE_MAX_BYTES = 1024 * 1024;
@@ -853,6 +860,7 @@ stct SQwenIDEWorkerStatus {
 	::llc::err_t FailureCode = 0;
 	::llc::u2_t LayerCount = 0, EmbeddingSize = 0, FeedForwardSize = 0, ContextSize = 0, CacheCapacity = 0, TensorCount = 0;
 	::llc::u3_t BytesLoaded = 0, BytesTotal = 0, TokenCount = 0, Position = 0, ModelBytes = 0, StateBytes = 0, WorkspaceBytes = 0;
+	::llc::u3_t ProcessPeakResidentBytes = 0, SystemTotalBytes = 0, SystemAvailableBytes = 0;
 };
 
 stct SQwenIDEModel {
@@ -1282,6 +1290,27 @@ sttc ::llc::err_t ideQwenWorkerStatusBuild(const SQwenIDEWork & work, const SQwe
 	status.BytesLoaded = work.BytesLoaded;
 	status.BytesTotal = work.BytesTotal;
 	status.TokenCount = work.TokenCount;
+#if defined(_WIN32)
+	PROCESS_MEMORY_COUNTERS_EX processMemory = {};
+	processMemory.cb = sizeof(processMemory);
+	if(::GetProcessMemoryInfo(::GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&processMemory, sizeof(processMemory)))
+		status.ProcessPeakResidentBytes = (::llc::u3_t)processMemory.PeakWorkingSetSize;
+	MEMORYSTATUSEX systemMemory = {};
+	systemMemory.dwLength = sizeof(systemMemory);
+	if(::GlobalMemoryStatusEx(&systemMemory)) {
+		status.SystemTotalBytes = (::llc::u3_t)systemMemory.ullTotalPhys;
+		status.SystemAvailableBytes = (::llc::u3_t)systemMemory.ullAvailPhys;
+	}
+#elif defined(LLC_XCB) || defined(LLC_FRAMEBUFFER)
+	struct rusage processMemory = {};
+	if(0 == ::getrusage(RUSAGE_SELF, &processMemory))
+		status.ProcessPeakResidentBytes = (::llc::u3_t)processMemory.ru_maxrss * 1024;
+	struct sysinfo systemMemory = {};
+	if(0 == ::sysinfo(&systemMemory)) {
+		status.SystemTotalBytes = (::llc::u3_t)systemMemory.totalram * systemMemory.mem_unit;
+		status.SystemAvailableBytes = (::llc::u3_t)systemMemory.freeram * systemMemory.mem_unit;
+	}
+#endif
 	if(model) {
 		status.LayerCount = model->Config.LayerCount;
 		status.EmbeddingSize = model->Config.EmbeddingSize;
