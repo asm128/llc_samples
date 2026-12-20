@@ -86,35 +86,16 @@ sttc ::llc::err_t sampleGeometryGUISetup(SSampleGeometry & app) {
 	gui.Controls.Placement[app.Desktop].Border = gui.Controls.Placement[app.Desktop].Margin = {};
 	gui.Controls.Draw[app.Desktop].NoBorder = gui.Controls.Draw[app.Desktop].NoClient = true;
 	gui.Controls.Constraints[app.Desktop].AttachSizeToControl = {app.Desktop, app.Desktop};
-	// Keep palette additions local; the GUI defaults are shared by other consumers.
-	::llc::pobj<::llc::SGUIColors> colors;
-	if_null_ve(-1, colors.create(*gui.Colors));
-	if_null_ve(-1, colors->Palette.create(*gui.Colors->Palette));
-	if_null_ve(-1, colors->ControlThemes.create(*gui.Colors->ControlThemes));
-	cnst ::llc::err_t transparent = colors->Palette->push_back({0, 0, 0, 0});
-	if_fail_fe(transparent);
-	::llc::SControlTheme clientTheme = (*colors->ControlThemes)[gui.ThemeDefault];
-	for(auto & combo : clientTheme.ColorCombos)
-		combo[::llc::UI_CONTROL_AREA_CLIENT] = (::llc::u2_t)transparent;
-	cnst ::llc::err_t theme = colors->ControlThemes->push_back(clientTheme);
-	if_fail_fe(theme);
-	app.ClientTheme = (::llc::s1_t)(theme + 1);
-	gui.Colors = colors;
 
 	stxp ::llc::vcst_t titles[SAMPLE_GEOMETRY_COUNT] = {"BOX", "SPHERE", "DISC", "CYLINDER", "GRID", "RING FLAT", "TUBE", "HELIX"};
-	stxp ::llc::s1_t themes[] = {::llc::ASCII_COLOR_CYAN * 16 + 9, ::llc::ASCII_COLOR_YELLOW * 16 + 9, ::llc::ASCII_COLOR_LIGHTGREY * 16 + 9};
 	for(::llc::u0_t i = 0; i < SAMPLE_GEOMETRY_COUNT; ++i) {
 		::llc::SViewport & viewport = app.Viewports[i];
 		if_fail_fe(::llc::viewportInitialize(gui, viewport));
 		if_fail_fe(::llc::controlSetParent(gui, viewport.IdControl, app.Desktop));
 		gui.Controls.Placement[viewport.IdControl].Border = {3, 3, 3, 3};
-		gui.Controls.Draw[viewport.IdControl].ColorTheme = themes[i % 3];
-		for(::llc::u0_t iControl = 0; iControl < ::llc::VIEWPORT_CONTROL_COUNT; ++iControl)
-			gui.Controls.Draw[viewport.IdControl + (::llc::cid_t)iControl].ColorTheme = themes[i % 3];
 		if_fail_fe(::llc::controlTextSet(gui, viewport.IdControl + ::llc::VIEWPORT_CONTROL_TITLE, titles[i]));
 		cnst ::llc::cid_t client = viewport.IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
-		gui.Controls.Draw[client].ColorTheme = app.ClientTheme;
-		gui.Controls.Draw[client].NoBorder = true;
+		gui.Controls.Draw[client].NoBorder = gui.Controls.Draw[client].NoClient = true;
 		gui.Controls.Images[client].ImageAlign = ::llc::ALIGN_CENTER;
 	}
 	::llc::cid_t help;
@@ -247,7 +228,7 @@ sttc ::llc::err_t sampleGeometryGUIUpdate(SSampleGeometry & app, double secondsL
 		if_fail_fe(length);
 		if_fail_fe(::llc::controlTextSet(gui, app.Performance, {app.PerformanceText.Storage, (::llc::u2_t)length}));
 	}
-	rtrn ::llc::guiUpdateMetrics(gui, app.Window.Size, gui.LastSize != app.Window.Size || gui.LastZoom != gui.Zoom);
+	rtrn ::llc::guiUpdateMetrics(gui, app.Window.Size, false);
 }
 ::llc::err_t sampleGeometrySetup(SSampleGeometry & app) {
 	::llc::SParamsBox			paramsBox		= {};
@@ -293,7 +274,7 @@ sttc ::llc::err_t sampleGeometryGUIUpdate(SSampleGeometry & app, double secondsL
 
 ::llc::err_t sampleGeometryDraw(SSampleGeometry & app, ::llc::SWindow::TOffscreen & target) {
 	::llc::SGUI & gui = app.GUI;
-	if_fail_fe(::llc::guiUpdateMetrics(gui, target.Color.metrics().u1(), gui.LastSize != target.Color.metrics().u1() || gui.LastZoom != gui.Zoom));
+	if_fail_fe(::llc::guiUpdateMetrics(gui, target.Color.metrics().u1(), false));
 	if_fail_fe(target.Color.View.fill(SAMPLE_CLEAR_COLOR));
 	::llc::SEngineScene & scene = *app.Engine.Scene;
 	for(::llc::u0_t i = 0; i < SAMPLE_GEOMETRY_COUNT; ++i) {
@@ -429,7 +410,7 @@ sttc ::llc::err_t sampleGeometryDrawD3D(SApplication & app) {
 	::llc::SD3DApplication & d3d = *app.D3D;
 	SSampleGeometry & sample = app.Sample;
 	::llc::SGUI & gui = sample.GUI;
-	if_fail_fe(::llc::guiUpdateMetrics(gui, sample.Window.Size, gui.LastSize != sample.Window.Size || gui.LastZoom != gui.Zoom));
+	if_fail_fe(::llc::guiUpdateMetrics(gui, sample.Window.Size, false));
 	auto & resources = *d3d.DeviceResources;
 	auto context = resources.GetD3DDeviceContext();
 	ID3D11RenderTargetView * target = resources.GetBackBufferRenderTargetView();
