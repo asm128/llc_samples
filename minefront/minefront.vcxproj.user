@@ -14,6 +14,7 @@
     <LocalDebuggerWorkingDirectory>$(OutDir)</LocalDebuggerWorkingDirectory>
     <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
     <LocalDebuggerCommandArguments>action?name=step&amp;x=0&amp;y=0&amp;game_id=MjAxLjIzNS4xMzEuMjMzX18xNTY0NDQyMDk3ODA1NzM4</LocalDebuggerCommandArguments>
+    <LocalDebuggerCommandArgumentsHistory>action?name=step&amp;x=0&amp;y=0&amp;game_id=MjAxLjIzNS4xMzEuMjMzX18xNTY0NDQyMDk3ODA1NzM4|</LocalDebuggerCommandArgumentsHistory>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <LocalDebuggerWorkingDirectory>$(OutDir)</LocalDebuggerWorkingDirectory>
