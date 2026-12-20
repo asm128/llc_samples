@@ -1,9 +1,5 @@
 #include "llc_side_viewport.h"
 
-::llc::cid_t sideViewportControl(cnst ::llc::SGUI & gui, ::llc::cid_t idViewport, ::llc::VIEWPORT_CONTROL control) {
-	rtrn ::llc::viewportControl(gui, idViewport, control);
-}
-
 ::llc::err_t sideViewportCreate(SSideApp & app, ::llc::cid_t & idViewport, ::llc::vcst_t title, cnst ::llc::rect2s1_t & area, ::llc::u0_t theme) {
 	if_true_fe((idViewport = ::llc::controlCreateChild(app.GUI, app.Desktop)) < 0);
 	::llc::SControlPlacement & root = app.GUI.Controls.Placement[idViewport];
@@ -18,23 +14,23 @@
 		sideThemeApply(app.GUI, idControl, theme);
 	}
 	for(::llc::u0_t iControl = ::llc::VIEWPORT_CONTROL_RESIZE_LEFT; iControl < ::llc::VIEWPORT_CONTROL_TITLE; ++iControl) {
-		const ::llc::cid_t idControl = ::sideViewportControl(app.GUI, idViewport, (::llc::VIEWPORT_CONTROL)iControl);
+		const ::llc::cid_t idControl = ::llc::viewportControl(app.GUI, idViewport, (::llc::VIEWPORT_CONTROL)iControl);
 		if_true_fe(idControl < 0);
 		app.GUI.Controls.Placement[idControl].Area.Size = {16, 16};
 		app.GUI.Controls.Placement[idControl].Area.Offset = {-2, -2};
 		app.GUI.Controls.Constraints[idControl].AttachSizeToControl = {-1, -1};
 	}
-	app.GUI.Controls.Placement[::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_LEFT)].Align = ::llc::ALIGN_CENTER_LEFT;
-	app.GUI.Controls.Placement[::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_TOP)].Align = ::llc::ALIGN_CENTER_TOP;
-	app.GUI.Controls.Placement[::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_RIGHT)].Align = ::llc::ALIGN_CENTER_RIGHT;
-	app.GUI.Controls.Placement[::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_BOTTOM)].Align = ::llc::ALIGN_CENTER_BOTTOM;
-	app.GUI.Controls.Placement[::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_TOP_LEFT)].Align = ::llc::ALIGN_TOP_LEFT;
-	app.GUI.Controls.Placement[::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_TOP_RIGHT)].Align = ::llc::ALIGN_TOP_RIGHT;
-	app.GUI.Controls.Placement[::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_BOTTOM_LEFT)].Align = ::llc::ALIGN_BOTTOM_LEFT;
-	app.GUI.Controls.Placement[::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_BOTTOM_RIGHT)].Align = ::llc::ALIGN_BOTTOM_RIGHT;
-	const ::llc::cid_t close = ::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_CLOSE);
-	const ::llc::cid_t titleId = ::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_TITLE);
-	const ::llc::cid_t client = ::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_TARGET);
+	app.GUI.Controls.Placement[::llc::viewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_LEFT)].Align = ::llc::ALIGN_CENTER_LEFT;
+	app.GUI.Controls.Placement[::llc::viewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_TOP)].Align = ::llc::ALIGN_CENTER_TOP;
+	app.GUI.Controls.Placement[::llc::viewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_RIGHT)].Align = ::llc::ALIGN_CENTER_RIGHT;
+	app.GUI.Controls.Placement[::llc::viewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_BOTTOM)].Align = ::llc::ALIGN_CENTER_BOTTOM;
+	app.GUI.Controls.Placement[::llc::viewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_TOP_LEFT)].Align = ::llc::ALIGN_TOP_LEFT;
+	app.GUI.Controls.Placement[::llc::viewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_TOP_RIGHT)].Align = ::llc::ALIGN_TOP_RIGHT;
+	app.GUI.Controls.Placement[::llc::viewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_BOTTOM_LEFT)].Align = ::llc::ALIGN_BOTTOM_LEFT;
+	app.GUI.Controls.Placement[::llc::viewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_BOTTOM_RIGHT)].Align = ::llc::ALIGN_BOTTOM_RIGHT;
+	const ::llc::cid_t close = ::llc::viewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_CLOSE);
+	const ::llc::cid_t titleId = ::llc::viewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_TITLE);
+	const ::llc::cid_t client = ::llc::viewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_TARGET);
 	const ::llc::s1_t titleHeight = (::llc::s1_t)(app.GUI.Fonts[app.GUI.SelectedFont]->CharSize.y + 4);
 	app.GUI.Controls.Placement[close].Area.Size = {titleHeight, titleHeight};
 	app.GUI.Controls.Placement[close].Align = ::llc::ALIGN_TOP_RIGHT;
@@ -61,12 +57,12 @@
 		{idViewport, idViewport, idViewport, idViewport},
 	};
 	for(::llc::u0_t iResize = 0; iResize < ::llc::VIEWPORT_CONTROL_TITLE; ++iResize)
-		app.GUI.Controls.Constraints[::sideViewportControl(app.GUI, idViewport, (::llc::VIEWPORT_CONTROL)(::llc::VIEWPORT_CONTROL_RESIZE_LEFT + iResize))].LockToControl = locks[iResize];
+		app.GUI.Controls.Constraints[::llc::viewportControl(app.GUI, idViewport, (::llc::VIEWPORT_CONTROL)(::llc::VIEWPORT_CONTROL_RESIZE_LEFT + iResize))].LockToControl = locks[iResize];
 	return ::llc::controlMetricsInvalidate(app.GUI, idViewport);
 }
 
 ::llc::err_t sideViewportAreaSet(SSideApp & app, ::llc::cid_t idViewport, cnst ::llc::rect2s1_t & area) {
-	const ::llc::cid_t client = ::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_TARGET);
+	const ::llc::cid_t client = ::llc::viewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_TARGET);
 	if_true_fe(client < 0);
 	app.GUI.Controls.Placement[idViewport].Area = area;
 	app.GUI.Controls.Placement[client].Area.Size = {
@@ -77,7 +73,7 @@
 }
 
 sttc ::llc::err_t sideViewportResize(SSideApp & app, ::llc::cid_t idViewport, cnst ::llc::SInput & input, ::llc::VIEWPORT_CONTROL resizeControl) {
-	const ::llc::cid_t client = ::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_TARGET);
+	const ::llc::cid_t client = ::llc::viewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_TARGET);
 	if_true_fe(client < 0);
 	::llc::n2s1_t delta = (input.MouseCurrent.Position - input.MousePrevious.Position).s1();
 	if(delta.x == 0 && delta.y == 0)
@@ -119,7 +115,7 @@ sttc ::llc::err_t sideViewportResize(SSideApp & app, ::llc::cid_t idViewport, cn
 	if(!app.Framework.RootWindow.Input.get_ref())
 		return 0;
 	const ::llc::SInput & input = *app.Framework.RootWindow.Input;
-	const ::llc::cid_t title = ::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_TITLE);
+	const ::llc::cid_t title = ::llc::viewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_TITLE);
 	if(title < 0)
 		return -1;
 	if(input.ButtonDown(0) && app.GUI.Controls.IsPressed(title))
@@ -135,7 +131,7 @@ sttc ::llc::err_t sideViewportResize(SSideApp & app, ::llc::cid_t idViewport, cn
 	}
 	for(::llc::u0_t iResize = 0; iResize < ::llc::VIEWPORT_CONTROL_TITLE; ++iResize) {
 		const ::llc::VIEWPORT_CONTROL resizeControl = (::llc::VIEWPORT_CONTROL)(::llc::VIEWPORT_CONTROL_RESIZE_LEFT + iResize);
-		const ::llc::cid_t idResize = ::sideViewportControl(app.GUI, idViewport, resizeControl);
+		const ::llc::cid_t idResize = ::llc::viewportControl(app.GUI, idViewport, resizeControl);
 		if(idResize >= 0 && app.GUI.Controls.IsDragging(idResize))
 			return ::sideViewportResize(app, idViewport, input, resizeControl);
 	}

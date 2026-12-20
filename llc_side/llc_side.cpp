@@ -82,7 +82,7 @@ sttc ::llc::err_t sideListCreate(SSideApp & app, ::llc::cid_t client, SFileContr
 }
 
 sttc ::llc::err_t sideScrollCreate(SSideApp & app, ::llc::SSlider & slider, ::llc::cid_t idViewport, bool vertical) {
-	const ::llc::cid_t client = ::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_TARGET);
+	const ::llc::cid_t client = ::llc::viewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_TARGET);
 	if_true_fe(client < 0);
 	if_fail_fe(::llc::sliderCreate(slider, app.GUI, client, vertical ? ::llc::rect2s1_t{{0, 0}, {12, 0}} : ::llc::rect2s1_t{{0, 0}, {0, 12}}, vertical, 0));
 	::llc::SControlPlacement & placement = app.GUI.Controls.Placement[slider.IdRoot];
@@ -101,7 +101,7 @@ sttc ::llc::err_t sideScrollCreate(SSideApp & app, ::llc::SSlider & slider, ::ll
 sttc ::llc::err_t sideDirectoryRefresh(SSideApp & app, SPathList & directory) {
 	const bool hasParent = ::sideFolderHasParent(directory.PathContents);
 	const ::llc::u2_t itemCount = (::llc::u2_t)(directory.PathContents.Name.size() + (hasParent ? 1 : 0));
-	const ::llc::cid_t client = ::sideViewportControl(app.GUI, directory.IdViewport, ::llc::VIEWPORT_CONTROL_TARGET);
+	const ::llc::cid_t client = ::llc::viewportControl(app.GUI, directory.IdViewport, ::llc::VIEWPORT_CONTROL_TARGET);
 	const ::llc::u2_t rowHeight = directory.Files.IdControls.size() ? (::llc::u2_t)::llc::max((::llc::s1_t)1, app.GUI.Controls.Placement[directory.Files.IdControls[0]].Area.Size.y) : 1;
 	const ::llc::s3_t visibleCount = ::llc::max((::llc::s3_t)1, (::llc::s3_t)app.GUI.Controls.Area[client].Client.Global.Size.y / (::llc::s3_t)rowHeight);
 	const ::llc::s3_t maxOffset = ::llc::max((::llc::s3_t)0, (::llc::s3_t)itemCount - visibleCount);
@@ -128,7 +128,7 @@ sttc ::llc::err_t sideDirectoryRefresh(SSideApp & app, SPathList & directory) {
 sttc ::llc::err_t sideDirectoryLoad(SSideApp & app, SPathList & directory, ::llc::vcst_t path) {
 	if_fail_fe(::llc::pathAbsolute(path, directory.PathContents.Root));
 	if_fail_fe(::llc::pathList(directory.PathContents, directory.PathContents.Root, [] (bool folder, ::llc::vcst_c &) -> ::llc::err_t { rtrn folder ? 2 : 0; }));
-	const ::llc::cid_t title = ::sideViewportControl(app.GUI, directory.IdViewport, ::llc::VIEWPORT_CONTROL_TITLE);
+	const ::llc::cid_t title = ::llc::viewportControl(app.GUI, directory.IdViewport, ::llc::VIEWPORT_CONTROL_TITLE);
 	::llc::vcst_t folderName = {};
 	if_fail_fe(::llc::pathFilename(directory.PathContents.Root, folderName));
 	if_fail_fe(::llc::controlTextSet(app.GUI, title, folderName.size() ? folderName : ::llc::vcst_t{"ROOT"}));
@@ -137,7 +137,7 @@ sttc ::llc::err_t sideDirectoryLoad(SSideApp & app, SPathList & directory, ::llc
 
 sttc ::llc::err_t sideEditorRefresh(SSideApp & app, ::llc::u0_t index) {
 	SFileEditor & editor = app.Editors[index];
-	const ::llc::cid_t client = ::sideViewportControl(app.GUI, editor.IdViewport, ::llc::VIEWPORT_CONTROL_TARGET);
+	const ::llc::cid_t client = ::llc::viewportControl(app.GUI, editor.IdViewport, ::llc::VIEWPORT_CONTROL_TARGET);
 	const ::llc::u2_t rowHeight = editor.Lines.IdControls.size() ? (::llc::u2_t)::llc::max((::llc::s1_t)1, app.GUI.Controls.Placement[editor.Lines.IdControls[0]].Area.Size.y) : 1;
 	const ::llc::u0_t charWidth = ::llc::max((::llc::u0_t)1, (::llc::u0_t)app.GUI.Fonts[app.GUI.SelectedFont]->CharSize.x);
 	const ::llc::s3_t visibleCount = ::llc::max((::llc::s3_t)1, (::llc::s3_t)app.GUI.Controls.Area[client].Client.Global.Size.y / rowHeight);
@@ -211,7 +211,7 @@ sttc ::llc::err_t sideEditorOpen(SSideApp & app, ::llc::u0_t index, ::llc::vcst_
 	if_fail_fe(::fileViewerTextViewsRebuild(editor));
 	::llc::vcst_t filename = {};
 	if_fail_fe(::llc::pathFilename(editor.FilePath, filename));
-	if_fail_fe(::llc::controlTextSet(app.GUI, ::sideViewportControl(app.GUI, editor.IdViewport, ::llc::VIEWPORT_CONTROL_TITLE), filename));
+	if_fail_fe(::llc::controlTextSet(app.GUI, ::llc::viewportControl(app.GUI, editor.IdViewport, ::llc::VIEWPORT_CONTROL_TITLE), filename));
 	return ::sideEditorRefresh(app, index);
 }
 
@@ -251,7 +251,7 @@ sttc ::llc::err_t sideDirectoryCreate(SSideApp & app, ::llc::vcst_t path) {
 	const ::llc::u0_t index = app.DirectoryCount;
 	SPathList & directory = app.Directories[index];
 	if_fail_fe(::sideViewportCreate(app, directory.IdViewport, "FILES", {{0, 0}, {320, 320}}, index % SIDE_THEME_COUNT));
-	const ::llc::cid_t client = ::sideViewportControl(app.GUI, directory.IdViewport, ::llc::VIEWPORT_CONTROL_TARGET);
+	const ::llc::cid_t client = ::llc::viewportControl(app.GUI, directory.IdViewport, ::llc::VIEWPORT_CONTROL_TARGET);
 	if_fail_fe(::sideListCreate(app, client, directory.Files, 1));
 	if_fail_fe(::sideScrollCreate(app, app.DirectoryScrollY[index], directory.IdViewport, true));
 	if_fail_fe(::sideTabCreate(app, app.DirectoryTabs, ::llc::label(::llc::str(index + 1)), index, 1));
@@ -266,7 +266,7 @@ sttc ::llc::err_t sideEditorCreate(SSideApp & app) {
 	const ::llc::u0_t index = app.EditorCount;
 	SFileEditor & editor = app.Editors[index];
 	if_fail_fe(::sideViewportCreate(app, editor.IdViewport, "SELECT A FILE", {{0, 0}, {320, 320}}, index % SIDE_THEME_COUNT));
-	const ::llc::cid_t client = ::sideViewportControl(app.GUI, editor.IdViewport, ::llc::VIEWPORT_CONTROL_TARGET);
+	const ::llc::cid_t client = ::llc::viewportControl(app.GUI, editor.IdViewport, ::llc::VIEWPORT_CONTROL_TARGET);
 	if_fail_fe(::sideListCreate(app, client, editor.Lines, index % SIDE_THEME_COUNT));
 	if_fail_fe(::sideScrollCreate(app, app.EditorScrollY[index], editor.IdViewport, true));
 	if_fail_fe(::sideScrollCreate(app, app.EditorScrollX[index], editor.IdViewport, false));
