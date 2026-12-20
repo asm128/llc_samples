@@ -13,29 +13,8 @@
 	sideThemeApply(app.GUI, idViewport, theme);
 	for(::llc::u0_t iControl = 0; iControl < ::llc::VIEWPORT_CONTROL_COUNT; ++iControl)
 		sideThemeApply(app.GUI, ::sideViewportControl(app.GUI, idViewport, (::llc::VIEWPORT_CONTROL)iControl), theme);
-	const ::llc::cid_t close = ::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_CLOSE);
 	const ::llc::cid_t titleId = ::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_TITLE);
-	const ::llc::cid_t client = ::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_TARGET);
-	const ::llc::s1_t titleHeight = (::llc::s1_t)(app.GUI.Fonts[app.GUI.SelectedFont]->CharSize.y + 4);
-	app.GUI.Controls.Placement[close].Area.Size = {titleHeight, titleHeight};
-	app.GUI.Controls.Placement[close].Align = ::llc::ALIGN_TOP_RIGHT;
-	app.GUI.Controls.Text[close].Text = "X";
-	app.GUI.Controls.Text[close].Align = ::llc::ALIGN_CENTER;
-	app.GUI.Controls.Constraints[close].AttachSizeToControl = {-1, -1};
-	app.GUI.Controls.Placement[titleId].Area.Size.y = titleHeight;
-	app.GUI.Controls.Placement[titleId].Area.Offset.x = titleHeight;
-	app.GUI.Controls.Placement[titleId].Align = ::llc::ALIGN_TOP_RIGHT;
-	app.GUI.Controls.Placement[titleId].Border = {1, 1, 1, 1};
-	app.GUI.Controls.Text[titleId].Text = title;
-	app.GUI.Controls.Text[titleId].Align = ::llc::ALIGN_CENTER;
-	app.GUI.Controls.Constraints[titleId].DockToControl.Right = close;
-	app.GUI.Controls.Placement[client].Area.Size = {
-		(::llc::s1_t)::llc::max((::llc::s1_t)1, (::llc::s1_t)(area.Size.x - 8)),
-		(::llc::s1_t)::llc::max((::llc::s1_t)1, (::llc::s1_t)(area.Size.y - titleHeight - 8))
-	};
-	app.GUI.Controls.Placement[client].Border = {1, 1, 1, 1};
-	app.GUI.Controls.Placement[client].Margin = {};
-	app.GUI.Controls.Constraints[client].DockToControl.Bottom = titleId;
+	if_fail_fe(::llc::controlTextSet(app.GUI, titleId, title));
 	return ::llc::controlMetricsInvalidate(app.GUI, idViewport);
 }
 
