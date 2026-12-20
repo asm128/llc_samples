@@ -5,33 +5,14 @@
 }
 
 ::llc::err_t sideViewportCreate(SSideApp & app, ::llc::cid_t & idViewport, ::llc::vcst_t title, cnst ::llc::rect2s1_t & area, ::llc::u0_t theme) {
-	if_true_fe((idViewport = ::llc::controlCreateChild(app.GUI, app.Desktop)) < 0);
+	if_true_fe((idViewport = ::llc::guiCreateViewport(app.GUI, idViewport, app.Desktop)) < 0);
 	::llc::SControlPlacement & root = app.GUI.Controls.Placement[idViewport];
 	root.Area = area;
 	root.Border = {2, 2, 2, 2};
 	root.Margin = {1, 1, 1, 1};
 	sideThemeApply(app.GUI, idViewport, theme);
-	for(::llc::u0_t iControl = ::llc::VIEWPORT_CONTROL_RESIZE_LEFT; iControl < ::llc::VIEWPORT_CONTROL_COUNT; ++iControl) {
-		const ::llc::cid_t idControl = ::llc::controlCreateChild(app.GUI, idViewport);
-		if_true_fe(idControl < 0);
-		app.GUI.Controls.Constraints[idControl].AttachSizeToControl.x = idControl;
-		sideThemeApply(app.GUI, idControl, theme);
-	}
-	for(::llc::u0_t iControl = ::llc::VIEWPORT_CONTROL_RESIZE_LEFT; iControl < ::llc::VIEWPORT_CONTROL_TITLE; ++iControl) {
-		const ::llc::cid_t idControl = ::sideViewportControl(app.GUI, idViewport, (::llc::VIEWPORT_CONTROL)iControl);
-		if_true_fe(idControl < 0);
-		app.GUI.Controls.Placement[idControl].Area.Size = {16, 16};
-		app.GUI.Controls.Placement[idControl].Area.Offset = {-2, -2};
-		app.GUI.Controls.Constraints[idControl].AttachSizeToControl = {-1, -1};
-	}
-	app.GUI.Controls.Placement[::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_LEFT)].Align = ::llc::ALIGN_CENTER_LEFT;
-	app.GUI.Controls.Placement[::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_TOP)].Align = ::llc::ALIGN_CENTER_TOP;
-	app.GUI.Controls.Placement[::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_RIGHT)].Align = ::llc::ALIGN_CENTER_RIGHT;
-	app.GUI.Controls.Placement[::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_BOTTOM)].Align = ::llc::ALIGN_CENTER_BOTTOM;
-	app.GUI.Controls.Placement[::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_TOP_LEFT)].Align = ::llc::ALIGN_TOP_LEFT;
-	app.GUI.Controls.Placement[::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_TOP_RIGHT)].Align = ::llc::ALIGN_TOP_RIGHT;
-	app.GUI.Controls.Placement[::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_BOTTOM_LEFT)].Align = ::llc::ALIGN_BOTTOM_LEFT;
-	app.GUI.Controls.Placement[::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_RESIZE_BOTTOM_RIGHT)].Align = ::llc::ALIGN_BOTTOM_RIGHT;
+	for(::llc::u0_t iControl = 0; iControl < ::llc::VIEWPORT_CONTROL_COUNT; ++iControl)
+		sideThemeApply(app.GUI, ::sideViewportControl(app.GUI, idViewport, (::llc::VIEWPORT_CONTROL)iControl), theme);
 	const ::llc::cid_t close = ::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_CLOSE);
 	const ::llc::cid_t titleId = ::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_TITLE);
 	const ::llc::cid_t client = ::sideViewportControl(app.GUI, idViewport, ::llc::VIEWPORT_CONTROL_TARGET);
@@ -55,13 +36,6 @@
 	app.GUI.Controls.Placement[client].Border = {1, 1, 1, 1};
 	app.GUI.Controls.Placement[client].Margin = {};
 	app.GUI.Controls.Constraints[client].DockToControl.Bottom = titleId;
-	const ::llc::rectcid locks[] = {
-		{idViewport, -1, -1, -1}, {-1, idViewport, -1, -1}, {-1, -1, idViewport, -1}, {-1, -1, -1, idViewport},
-		{idViewport, idViewport, -1, -1}, {-1, idViewport, idViewport, -1}, {idViewport, -1, -1, idViewport}, {-1, -1, idViewport, idViewport},
-		{idViewport, idViewport, idViewport, idViewport},
-	};
-	for(::llc::u0_t iResize = 0; iResize < ::llc::VIEWPORT_CONTROL_TITLE; ++iResize)
-		app.GUI.Controls.Constraints[::sideViewportControl(app.GUI, idViewport, (::llc::VIEWPORT_CONTROL)(::llc::VIEWPORT_CONTROL_RESIZE_LEFT + iResize))].LockToControl = locks[iResize];
 	return ::llc::controlMetricsInvalidate(app.GUI, idViewport);
 }
 
