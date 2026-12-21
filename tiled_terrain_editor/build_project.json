@@ -1,0 +1,41 @@
+{
+    "project_type":  "DynamicLibrary",
+    "depends":  [
+
+                ],
+    "sources":  [
+                    "llc_samples/tiled_terrain_editor/tiled_terrain_editor.cpp"
+                ],
+    "headers":  [
+                    "llc_samples/tiled_terrain_editor/tiled_terrain_editor.h"
+                ],
+    "inputs":  [
+
+               ],
+    "defines":  [
+
+                ],
+    "include_dirs":  [
+                         "llc/llc",
+                         "llc/llc_engine"
+                     ],
+    "libraries":  [
+                      "comctl32",
+                      "d2d1",
+                      "d3d11",
+                      "dwrite",
+                      "dxgi",
+                      "dxguid",
+                      "gdi32",
+                      "llc",
+                      "llc_engine",
+                      "ole32",
+                      "shcore",
+                      "user32",
+                      "windowscodecs",
+                      "winmm",
+                      "ws2_32",
+                      "xaudio2"
+                  ],
+    "interface":  "window"
+}
