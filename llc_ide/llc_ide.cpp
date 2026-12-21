@@ -2465,6 +2465,20 @@ if_fail_w(app.RemoteConsoles.for_each([](::llc::pobj<SLocalConsole> & console) {
 	cnst ::llc::err_t result = ::llc::updateFramework(app.Framework);
 	if(result)
 		rtrn result;
+	::llc::SWindow & window = app.Framework.RootWindow;
+	if_fail_fe(window.EventQueue.for_each([&window](cnst ::llc::pobj<::llc::SEventSystem> & event) -> ::llc::err_t {
+		if(0 == event.get_ref() || event->Type != ::llc::SYSTEM_EVENT_Screen)
+			rtrn 0;
+		rtrn ::llc::eventExtractAndHandle<::llc::EVENT_SCREEN>(*event, [&window](cnst ::llc::SScreenEventView & screenEvent) -> ::llc::err_t {
+			if(screenEvent.Type != ::llc::EVENT_SCREEN_Resize)
+				rtrn 0;
+			::llc::vcu0_t eventData = screenEvent.Data;
+			::llc::n2u1_t size = {};
+			if_fail_fe(::llc::loadPOD(eventData, size));
+			if_null_fe(window.BackBuffer.get_ref());
+			rtrn window.BackBuffer->resize(size.u2());
+		});
+	}));
 		::llc::SGUI & gui = *app.Framework.GUI;
 	bool consoleEditing = false;
 	if_fail_fe(::ideConsolesUpdate(app, consoleEditing));
@@ -2584,7 +2598,6 @@ if_fail_fe(::ideRemoteConsolesUpdate(app));
 	::llc::SWindow & window = app.Framework.RootWindow;
 	if(window.NoDraw)
 		rtrn 0;
-	if_fail_fe(window.BackBuffer->resize(window.Size.u2()));
 	rtrn ::sampleGUIViewportDraw(app.Sample, app.ClientImages, app.FrameIndex++, window.BackBuffer->Color.View);
 }
 
