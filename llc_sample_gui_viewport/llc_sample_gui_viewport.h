@@ -1,6 +1,6 @@
 #include "llc_engine.h"
 #include "llc_window.h"
-#include "llc_gui_viewport.h"
+#include "llc_gui_composite.h"
 
 #ifndef LLC_SAMPLE_GUI_VIEWPORT_H_23627
 #define LLC_SAMPLE_GUI_VIEWPORT_H_23627
@@ -18,7 +18,7 @@ stct SSampleGUIViewport {
 	::llc::cid_t			Performance		= ::llc::CID_INVALID;
 	::llc::cid_t			Exit			= ::llc::CID_INVALID;
 	::llc::astsc_t<96>		PerformanceText		= {};
-	::llc::astatic<::llc::SViewport, SAMPLE_GUI_VIEWPORT_COUNT>
+	::llc::astcid<SAMPLE_GUI_VIEWPORT_COUNT>
 						Viewports		= {};
 };
 
