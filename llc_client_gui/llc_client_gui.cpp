@@ -2,10 +2,12 @@
 #include "llc_framework.h"
 #include "llc_client_app.h"
 #include "llc_tcpip.h"
+#include <cstring>
 
 stct SApplication {
 	::llc::SFramework Framework;
 	::llc::SClient Client = {};
+	::llc::string RemoteHost = {}, RemotePort = {};
 	SApplication(::llc::SRuntimeValues & runtimeValues) : Framework(runtimeValues, {}) {}
 };
 
@@ -16,8 +18,21 @@ stct SApplication {
 	if_fail_fe(window.BackBuffer->resize(window.Size.u2()));
 	if_fail_fe(::llc::mainWindowCreate(window, app.Framework.RuntimeValues.PlatformDetail, window.Input));
 	if_fail_fe(::llc::tcpipInitialize());
-	app.Client.RemoteIp = "127.0.0.1";
-	app.Client.RemotePort = "9865";
+	::llc::SIPv4End localAddress = {};
+	char localHost[32] = {};
+	if(::llc::tcpipAddress((::llc::u1_t)9865, 0, ::llc::TRANSPORT_PROTOCOL_UDP, localAddress) >= 0
+	&& ::llc::sprintf_s(localHost, "%u.%u.%u.%u", (::llc::u2_t)::llc::byte_at(localAddress.IP, 0), (::llc::u2_t)::llc::byte_at(localAddress.IP, 1), (::llc::u2_t)::llc::byte_at(localAddress.IP, 2), (::llc::u2_t)::llc::byte_at(localAddress.IP, 3)) >= 0)
+		app.RemoteHost = ::llc::vcst_t{localHost, (::llc::u2_t)::strlen(localHost)};
+	else
+		app.RemoteHost = "127.0.0.1";
+	app.RemotePort = "9865";
+	::llc::vcst_t option = {};
+	if(::llc::argsOptionValue(app.Framework.RuntimeValues.EntryPointArgs, "host", option) >= 0)
+		app.RemoteHost = option;
+	if(::llc::argsOptionValue(app.Framework.RuntimeValues.EntryPointArgs, "port", option) >= 0)
+		app.RemotePort = option;
+	app.Client.RemoteIp = app.RemoteHost;
+	app.Client.RemotePort = app.RemotePort;
 	::llc::SGUI & gui = *app.Framework.GUI;
 	app.Framework.Settings.GUIZoom = false;
 	gui.SelectedFont = 7;
@@ -39,15 +54,18 @@ stct SApplication {
 	if(frameworkResult)
 		rtrn frameworkResult;
 	::llc::SGUI & gui = *app.Framework.GUI;
-	if(gui.Controls.IsAction(app.Client.UI.Input[::llc::UI_CLIENT_INPUT_Exit]))
-		rtrn ::llc::APPLICATION_STATE_EXIT;
-	if_fail_fe(gui.Controls.EventQueue.for_each([&](cnst ::llc::pobj<::llc::SEventSystem> & event) {
+	bool exitRequested = false;
+	if_fail_fe(gui.Controls.EventQueue.for_each([&](cnst ::llc::pobj<::llc::SEventSystem> & event) -> ::llc::err_t {
 		if(event->Type == ::llc::SYSTEM_EVENT_GUI)
 			if_fail_w(::llc::eventExtractAndHandle<::llc::EVENT_GUI_CONTROL>(*event, [&](cnst ::llc::SEventView<::llc::EVENT_GUI_CONTROL> & change) {
-				return ::llc::processGUIEvent(app.Client, gui, change);
+				cnst ::llc::err_t handled = ::llc::processGUIEvent(app.Client, gui, change);
+				if(handled == 1) exitRequested = true;
+				return handled < 0 ? handled : 0;
 			}));
 		rtrn 0;
 	}));
+	if(exitRequested)
+		rtrn ::llc::APPLICATION_STATE_EXIT;
 	if_fail_fe(::llc::clientUpdate(app.Client, gui));
 	if_fail_fe(::llc::guiUpdateMetrics(gui, app.Framework.RootWindow.Size, false));
 	::llc::sleep(1);
