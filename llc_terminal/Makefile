@@ -6,7 +6,6 @@ ProjectName		:= llc_terminal
 Configuration	:= Debug
 ProjectDir		?= .
 SolutionDir		?= $(ProjectDir)/..
-LLCExcludeSrc	?= llc_test_core.cpp
 
 C_DEFS			:= -DNOMINMAX -DLLC_XCB -DDEBUG
 OPT				:= 0
@@ -39,7 +38,7 @@ $(EngineIntDir)/%.o: ../../llc/llc_engine/%.cpp
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 $(OutDir)/llc.a:
-	$(MAKE) -C ../../llc/llc DEBUG=$(DEBUG) ExcludeSrc="$(LLCExcludeSrc)" build
+	$(MAKE) -C ../../llc/llc DEBUG=$(DEBUG) build
 
 build: $(IntDir) $(EngineIntDir) $(OBJ) $(EngineObj) $(LIBS)
 	mkdir -p $(OutDir)
