@@ -1,6 +1,6 @@
 #include "llc_engine.h"
 #include "llc_window.h"
-#include "llc_gui_viewport.h"
+#include "llc_gui_composite.h"
 
 #ifndef LLC_SAMPLE_GEOMETRY_H_23627
 #define LLC_SAMPLE_GEOMETRY_H_23627
@@ -15,7 +15,7 @@ stct SSampleGeometry {
 	::llc::minmaxf2_t		NearFar			= {.1f, 100.f};
 	::llc::n3f2_t			LightOffset		= {-3.f, 4.f, -4.f};
 	::llc::astatic<::llc::eid_t, SAMPLE_GEOMETRY_COUNT>	Entities	= {};
-	::llc::astatic<::llc::SViewport, SAMPLE_GEOMETRY_COUNT> Viewports	= {};
+	::llc::astcid<SAMPLE_GEOMETRY_COUNT> Viewports	= {};
 	::llc::SWindow::TOffscreen Targets[SAMPLE_GEOMETRY_COUNT] = {};
 	::llc::cid_t			Desktop			= ::llc::CID_INVALID;
 	::llc::cid_t			Scale			= ::llc::CID_INVALID;
@@ -27,7 +27,6 @@ stct SSampleGeometry {
 	::llc::rect2s1_t			RestoreArea		= {};
 	::llc::cid_t			DragControl		= ::llc::CID_INVALID;
 	::llc::n2s1_t			DragOrigin		= {};
-	::llc::rect2s1_t			DragArea		= {};
 	::llc::n2f3_t			DragScale		= {1, 1};
 	double					DragZoom		= 1;
 
