@@ -265,7 +265,22 @@ sttc ::llc::err_t editorControlsUpdate(::gme::SApplication & app) {
 sttc ::llc::err_t viewportCreate(::gme::SApplication & app, ::llc::u0_t index, ::llc::vcst_t title, cnst ::llc::rect2s1_t & area) {
 	::llc::SGUI & gui = *app.Framework.GUI;
 	::llc::cid_t & viewport = app.Viewports[index];
-	if_fail_fe(::llc::guiCreateViewport(gui, viewport, app.Desktop, app.ViewportActions[index]));
+	::llc::SViewport createdViewport = {};
+	if_fail_fe(::llc::guiCreateViewport(gui, createdViewport, app.Desktop));
+	viewport = createdViewport.IdControl;
+	cnst ::llc::cid_t close = ::llc::viewportControl(gui, viewport, ::llc::VIEWPORT_CONTROL_CLOSE);
+	cnst ::llc::vcst_t labels[] = {"A", "S", "W"};
+	cnst ::llc::GUI_VIEWPORT_ACTION order[] = {::llc::GUI_VIEWPORT_ACTION_SELECT_ALL, ::llc::GUI_VIEWPORT_ACTION_SAVE, ::llc::GUI_VIEWPORT_ACTION_WRAP};
+	::llc::cid_t right = close;
+	for(::llc::u0_t iAction = 0; iAction < ::llc::GUI_VIEWPORT_ACTION_COUNT; ++iAction) {
+		cnst ::llc::cid_t id = ::llc::guiCloneControl(gui, close, viewport);
+		if_fail_fe(id);
+		gui.Controls.Text[id].Text = labels[iAction];
+		app.ViewportActions[index][order[iAction]] = id;
+		gui.Controls.SetHidden(id, true);
+		gui.Controls.Constraints[id].DockToControl.Right = right;
+	}
+	if_fail_fe(::llc::controlMetricsInvalidate(gui.Controls, viewport));
 	gui.Controls.Placement[viewport].Area = area;
 	gui.Controls.Placement[viewport].Border = {3, 3, 3, 3};
 	cnst ::llc::cid_t titleControl = ::llc::viewportControl(*app.Framework.GUI, viewport, ::llc::VIEWPORT_CONTROL_TITLE);
@@ -346,7 +361,7 @@ sttc ::llc::err_t networkSetup(::gme::SApplication & app) {
 sttc ::llc::err_t guiSetup(::gme::SApplication & app) {
 	::llc::SGUI & gui = *app.Framework.GUI;
 	gui.SelectedFont = 8;
-	if_fail_fe(app.Desktop = ::llc::controlCreateLayout(gui));
+	if_fail_fe(app.Desktop = ::llc::createScreenLayout(gui));
 	::llc::pobj<::llc::SControlColors> colors;
 	if_null_fe(colors.create(*gui.Colors));
 	if_null_fe(colors->Palette.create(*gui.Colors->Palette));
@@ -379,7 +394,7 @@ sttc ::llc::err_t guiSetup(::gme::SApplication & app) {
 }
 
 sttc ::llc::err_t processNetworkEvent(::gme::SApplication & app, cnst ::llc::SEventSystem & systemEvent) {
-	if(systemEvent.Type != ::llc::EVENT_SYSTEM_GUI)
+	if(systemEvent.Type != ::llc::SYSTEM_EVENT_GUI)
 		rtrn 0;
 	rtrn ::llc::eventExtractAndHandle<::llc::EVENT_GUI_CONTROL>(systemEvent, [&](cnst ::llc::SEventView<::llc::EVENT_GUI_CONTROL> & controlEvent) -> ::llc::err_t {
 		cnst ::llc::err_t clientResult = ::llc::processGUIEvent(app.Client, *app.Framework.GUI, controlEvent);
@@ -511,7 +526,7 @@ sttc ::llc::err_t sceneEditorDrawD3D(::gme::SApplication & app) {
 	::gme::SSceneEditor & editor = app.SceneEditor;
 	::gme::SScene & scene = editor.Scene;
 	::llc::SGUI & gui = *app.Framework.GUI;
-	if_fail_fe(::llc::guiUpdateMetrics(gui, app.Framework.RootWindow.Size, gui.Controls.LastSize != app.Framework.RootWindow.Size || gui.LastZoom != gui.Zoom));
+	if_fail_fe(::llc::guiUpdateMetrics(gui, app.Framework.RootWindow.Size, gui.LastSize != app.Framework.RootWindow.Size || gui.LastZoom != gui.Zoom));
 	::llc::SD3DApplication & d3d = *editor.D3D;
 	auto & resources = *d3d.DeviceResources;
 	auto context = resources.GetD3DDeviceContext();
