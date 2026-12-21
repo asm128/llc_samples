@@ -2,7 +2,7 @@
 #include "llc_window.h"
 #include "llc_gui_composite.h"
 #include "llc_path.h"
-#include "llc_ide_common.h"
+#include "../llc_ide_common.h"
 #include "llc_gui_inputbox.h"
 #include "llc_json.h"
 

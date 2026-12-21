@@ -35,6 +35,9 @@ EngineObj	:= $(patsubst %.cpp,$(EngineIntDir)/%.o,$(EngineSrc))
 $(IntDir)/%.o: %.cpp
 	$(CC) $(CFLAGS) -c -o $@ $<
 
+$(IntDir)/llc_ide_common.o: ../llc_ide_common.cpp
+	$(CC) $(CFLAGS) -c -o $@ $<
+
 $(EngineIntDir)/%.o: ../../llc/llc_engine/%.cpp
 	$(CC) $(CFLAGS) -c -o $@ $<
 

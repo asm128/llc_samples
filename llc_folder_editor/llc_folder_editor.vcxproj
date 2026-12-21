@@ -338,11 +338,11 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="llc_folder_editor.cpp" />
-    <ClCompile Include="llc_ide_common.cpp" />
+    <ClCompile Include="..\llc_ide_common.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="llc_folder_editor.h" />
-    <ClInclude Include="llc_ide_common.h" />
+    <ClInclude Include="..\llc_ide_common.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

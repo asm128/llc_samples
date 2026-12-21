@@ -338,11 +338,11 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="llc_ide.cpp" />
-    <ClCompile Include="llc_ide_common.cpp" />
+    <ClCompile Include="..\llc_ide_common.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="llc_ide.h" />
-    <ClInclude Include="llc_ide_common.h" />
+    <ClInclude Include="..\llc_ide_common.h" />
     <ClInclude Include="..\llc_local_console.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

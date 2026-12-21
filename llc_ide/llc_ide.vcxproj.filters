@@ -6,11 +6,11 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="llc_ide.cpp"><Filter>Source Files</Filter></ClCompile>
-    <ClCompile Include="llc_ide_common.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="..\llc_ide_common.cpp"><Filter>Source Files</Filter></ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="llc_ide.h"><Filter>Header Files</Filter></ClInclude>
-    <ClInclude Include="llc_ide_common.h"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="..\llc_ide_common.h"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="..\llc_local_console.h"><Filter>Header Files</Filter></ClInclude>
   </ItemGroup>
 </Project>
