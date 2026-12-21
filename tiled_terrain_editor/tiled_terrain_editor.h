@@ -61,8 +61,7 @@ namespace gme {
 		::llc::cid_t			Desktop			= ::llc::CID_INVALID;
 		::llc::cid_t			Help				= ::llc::CID_INVALID;
 		::llc::cid_t			SelectionStatus		= ::llc::CID_INVALID;
-		::llc::astatic<::llc::SViewport, GND_EDITOR_VIEWPORT_COUNT>
-						Viewports			= {};
+		::llc::astcid<GND_EDITOR_VIEWPORT_COUNT> Viewports = {{::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID, ::llc::CID_INVALID}};
 		::llc::astatic<::llc::astcid<::llc::GUI_VIEWPORT_ACTION_COUNT>, GND_EDITOR_VIEWPORT_COUNT>
 						ViewportActions		= {};
 		::llc::acid			EditorControls		= {};
