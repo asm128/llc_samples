@@ -829,7 +829,7 @@ stct SApplication {
 ::llc::err_t setup(SApplication & app) {
 	::llc::SWindow & window = app.Framework.RootWindow;
 	window.Size = {1280, 720};
-	if_null_ve(::llc::OS_NO_MEMORY, window.BackBuffer.create());
+	if_null_ve(-19, window.BackBuffer.create());
 	if_fail_fe(window.BackBuffer->resize(window.Size.u2()));
 	if_fail_fe(::llc::mainWindowCreate(window, app.Framework.RuntimeValues.PlatformDetail, window.Input));
 	rtrn ::blitterDashboardSetup(app.Sample);
