@@ -2470,7 +2470,7 @@ if_fail_w(app.RemoteConsoles.for_each([](::llc::pobj<SLocalConsole> & console) {
 		if(0 == event.get_ref() || event->Type != ::llc::SYSTEM_EVENT_Screen)
 			rtrn 0;
 		rtrn ::llc::eventExtractAndHandle<::llc::EVENT_SCREEN>(*event, [&window](cnst ::llc::SScreenEventView & screenEvent) -> ::llc::err_t {
-			if(screenEvent.Type != ::llc::EVENT_SCREEN_Resize)
+			if(screenEvent.Type != ::llc::EVENT_SCREEN_Create && screenEvent.Type != ::llc::EVENT_SCREEN_Resize)
 				rtrn 0;
 			::llc::vcu0_t eventData = screenEvent.Data;
 			::llc::n2u1_t size = {};
