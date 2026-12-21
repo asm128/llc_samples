@@ -780,6 +780,18 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 
 stxp ::llc::vcst_t IDE_REMOTE_HOSTS[] = {"192.168.1.4", "192.168.1.8"};
 stxp ::llc::vcst_t IDE_ENDPOINT_LABELS[] = {"REMOTE HOST: ", "REMOTE PORT: ", "LISTEN PORT: ", "CLIENT ADAPTER: ", "SERVER ADAPTER: ", "CLIENT LOCAL IP: ", "SERVER LOCAL IP: "};
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_JSON = R"LLC({
+    "application": {
+        "llc_ide": {
+            "client": { "remote_ip": "192.168.1.2", "remote_port": "29866", "adapter": "0" },
+            "server": { "listen_port": "9865", "adapter": "0" },
+            "desktop_row_capacity": 100,
+            "desktop_file_max_bytes": 1048576,
+            "screenshot_path": "screenshots"
+        }
+    },
+    "qwen": { "default_model_path": "/media/drives/sda3/models/Qwen3.5-4B-Q4_K_M.gguf" }
+})LLC";
 
 enum QWEN_WORK_STAGE : ::llc::u1_t {
 	QWEN_WORK_STAGE_INDEX = 1,
@@ -911,7 +923,7 @@ sttc ::llc::err_t ideConsoleEventSend(::llc::SSocketServer & server, ::llc::u2_t
 	::llc::SEvent<::llc::EVENT_PROCESS> event;
 	if_fail_fe(::llc::processEventSave(event, type, data));
 	::llc::au0_t serialized;
-	if_fail_fe(event.Save(serialized));
+	if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::SYSTEM_EVENT_Process, event));
 	::llc::SConnection & client = *server.Clients[iClient];
 	rtrn ::llc::connectionPushData(client, client.Queue, serialized, true, true, 3);
 }
@@ -945,8 +957,12 @@ sttc ::llc::err_t ideRemoteConsoleGet(SApplication & app, ::llc::u2_t iClient, :
 }
 
 sttc ::llc::err_t receiveConsoleEvents(SApplication & app) {
-	return ::llc::processEvents<::llc::SEvent<::llc::EVENT_PROCESS>, SApplication>(app.Server.QueueReceived, app,
-		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEvent<::llc::EVENT_PROCESS> & event) {
+	return ::llc::processEvents<::llc::SEventSystem, SApplication>(app.Server.QueueReceived, app,
+		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEventSystem & parent) {
+			if(parent.Type != ::llc::SYSTEM_EVENT_Process)
+				return (::llc::err_t)0;
+			::llc::SEvent<::llc::EVENT_PROCESS> event = {};
+			if_fail_fe(parent.ExtractChild(event));
 			if(event.Type != ::llc::EVENT_PROCESS_Input)
 				return (::llc::err_t)0;
 			::llc::err_t console = -1;
@@ -994,7 +1010,7 @@ sttc ::llc::err_t ideClientConsoleSend(SApplication & app, SIDEConsole & console
 	if_fail_fe(::llc::processEventSave(event, ::llc::EVENT_PROCESS_Input, command.as<::llc::u0_c>()));
 	::llc::pobj<::llc::au0_t> payload = {};
 	if_null_fe(payload.create());
-	if_fail_fe(event.Save(*payload));
+	if_fail_fe(::llc::systemEventSaveChild(*payload, ::llc::SYSTEM_EVENT_Process, event));
 	if_fail_fe(app.Client.QueueToSend.push_back(payload));
 	console.ConsoleLineOpen = false;
 	::llc::string prompt = {};
@@ -1059,9 +1075,13 @@ sttc ::llc::err_t ideClientAIEventSend(SApplication & app, SIDEConsole * console
 }
 
 sttc ::llc::err_t ideClientConsoleReceive(SApplication & app) {
-	::llc::SEvent<::llc::EVENT_PROCESS> eventCache = {};
-	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEvent<::llc::EVENT_PROCESS> &)> handler =
-		[](::llc::u2_t, SApplication & app, cnst ::llc::SEvent<::llc::EVENT_PROCESS> & event) -> ::llc::err_t {
+	::llc::SEventSystem eventCache = {};
+	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEventSystem &)> handler =
+		[](::llc::u2_t, SApplication & app, cnst ::llc::SEventSystem & parent) -> ::llc::err_t {
+			if(parent.Type != ::llc::SYSTEM_EVENT_Process)
+				return 0;
+			::llc::SEvent<::llc::EVENT_PROCESS> event = {};
+			if_fail_fe(parent.ExtractChild(event));
 			if(event.Type != ::llc::EVENT_PROCESS_Output)
 				return (::llc::err_t)0;
 			cnst ::llc::err_t consoleIndex = app.Consoles.find([](cnst ::llc::pobj<SIDEConsole> & console) { rtrn console->RemoteMode && !console->QwenMode; });
@@ -2253,20 +2273,32 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 
 ::llc::err_t setup(SApplication & app) {
 	::llc::err_t configReadResult = ::llc::jsonFileRead(app.Framework.JSONConfig, "llc_config.json");
-	::llc::s2_t appConfigNode = configReadResult < 0 ? -1 : ::llc::jsonExpressionResolve("application.llc_ide", app.Framework.JSONConfig.Reader, 0);
-	::llc::s2_t qwenConfigNode = configReadResult < 0 ? -1 : ::llc::jsonExpressionResolve("qwen", app.Framework.JSONConfig.Reader, 0);
-	::llc::s2_t clientConfigNode = appConfigNode < 0 ? -1 : ::llc::jsonExpressionResolve("client", app.Framework.JSONConfig.Reader, appConfigNode);
-	::llc::s2_t serverConfigNode = appConfigNode < 0 ? -1 : ::llc::jsonExpressionResolve("server", app.Framework.JSONConfig.Reader, appConfigNode);
+	::llc::s2_t appConfigNode = -1, qwenConfigNode = -1, clientConfigNode = -1, serverConfigNode = -1;
 	::llc::vcst_t configuredModelPath = {}, configuredScreenshotPath = {};
 	::llc::u2_t desktopRowCapacity = 0, desktopFileMaxBytes = 0;
-	bool configReady = configReadResult >= 0 && appConfigNode >= 0 && qwenConfigNode >= 0 && clientConfigNode >= 0 && serverConfigNode >= 0;
-	if(configReady)
-		configReady = !::llc::failed(::llc::jsonExpressionResolve("default_model_path", app.Framework.JSONConfig.Reader, qwenConfigNode, configuredModelPath)) && configuredModelPath.size()
+	cnst auto resolveConfig = [&]() {
+		appConfigNode = ::llc::jsonExpressionResolve("application.llc_ide", app.Framework.JSONConfig.Reader, 0);
+		qwenConfigNode = ::llc::jsonExpressionResolve("qwen", app.Framework.JSONConfig.Reader, 0);
+		clientConfigNode = appConfigNode < 0 ? -1 : ::llc::jsonExpressionResolve("client", app.Framework.JSONConfig.Reader, appConfigNode);
+		serverConfigNode = appConfigNode < 0 ? -1 : ::llc::jsonExpressionResolve("server", app.Framework.JSONConfig.Reader, appConfigNode);
+		return appConfigNode >= 0 && qwenConfigNode >= 0 && clientConfigNode >= 0 && serverConfigNode >= 0
+			&& !::llc::failed(::llc::jsonExpressionResolve("default_model_path", app.Framework.JSONConfig.Reader, qwenConfigNode, configuredModelPath)) && configuredModelPath.size()
 			&& !::llc::failed(::llc::jsonExpressionResolve("screenshot_path", app.Framework.JSONConfig.Reader, appConfigNode, configuredScreenshotPath)) && configuredScreenshotPath.size()
 			&& !::llc::failed(::llc::jsonObjectGetAsInteger(app.Framework.JSONConfig.Reader, appConfigNode, "desktop_row_capacity", desktopRowCapacity)) && desktopRowCapacity
 			&& !::llc::failed(::llc::jsonObjectGetAsInteger(app.Framework.JSONConfig.Reader, appConfigNode, "desktop_file_max_bytes", desktopFileMaxBytes)) && desktopFileMaxBytes;
+	};
+	bool configReady = configReadResult >= 0 && resolveConfig();
+	if(!configReady) {
+		if_fail_fe(app.Framework.JSONConfig.Reader.Reader.Tree.clear());
+		if_fail_fe(app.Framework.JSONConfig.Reader.Reset());
+		if_fail_fe(app.Framework.JSONConfig.Bytes.clear());
+		if_fail_fe(::llc::append_strings(app.Framework.JSONConfig.Bytes, IDE_DEFAULT_CONFIG_JSON));
+		configReadResult = ::llc::readerRead(app.Framework.JSONConfig.Reader.Reader, app.Framework.JSONConfig.Bytes, ::llc::jsonReaderRulesSet(app.Framework.JSONConfig.Reader.Reader), (::llc::u1_t)::llc::JSON_PARSE_LLC);
+		configReady = configReadResult >= 0 && resolveConfig();
+		if_fail_fe(::llc::append_strings(app.ConfigWarning, "llc_config.json unavailable or incomplete; using built-in defaults"));
+	}
 	if(!configReady)
-		if_fail_fe(::llc::append_strings(app.ConfigWarning, "llc_config.json unavailable or incomplete; network and Qwen defaults disabled"));
+		return -1;
 	if(configReady) {
 		app.QwenDefaultModelPath = configuredModelPath;
 		app.Sample.DesktopRowCapacity = desktopRowCapacity;
@@ -2427,13 +2459,25 @@ if_fail_w(app.RemoteConsoles.for_each([](::llc::pobj<SLocalConsole> & console) {
 }
 
 ::llc::err_t receiveFileEvents(SApplication & app) {
-	rtrn ::llc::processEvents<::llc::SEvent<::llc::FILE_EVENT>, SApplication>(app.Server.QueueReceived, app,
-		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEvent<::llc::FILE_EVENT> & event) {
+	rtrn ::llc::processEvents<::llc::SEventSystem, SApplication>(app.Server.QueueReceived, app,
+		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEventSystem & parent) {
+			if(parent.Type != ::llc::SYSTEM_EVENT_File)
+				rtrn 0;
+			::llc::SEvent<::llc::FILE_EVENT> event = {};
+			if_fail_fe(parent.ExtractChild(event));
 			if(event.Type == ::llc::FILE_EVENT_WriteRange || event.Type == ::llc::FILE_EVENT_CreateDirectory) {
 				if_fail_w(::llc::fileEventApply(event));
 				rtrn 0;
 			}
-			if(event.Type == ::llc::FILE_EVENT_QueryRangeHash || event.Type == ::llc::FILE_EVENT_QueryWorkingDirectory || event.Type == ::llc::FILE_EVENT_QueryDirectory) { ::llc::SEvent<::llc::FILE_EVENT> reply; if_fail_fe(::llc::fileEventApply(event, reply)); if_true_fe(iClient >= app.Server.SocketServer.Clients.size() || !app.Server.SocketServer.Clients[iClient]); ::llc::SConnection & client = *app.Server.SocketServer.Clients[iClient]; ::llc::au0_t serialized; if_fail_fe(reply.Save(serialized)); rtrn ::llc::connectionPushData(client, client.Queue, serialized, true, true, 3); }
+			if(event.Type == ::llc::FILE_EVENT_QueryRangeHash || event.Type == ::llc::FILE_EVENT_QueryWorkingDirectory || event.Type == ::llc::FILE_EVENT_QueryDirectory) {
+				::llc::SEvent<::llc::FILE_EVENT> reply;
+				if_fail_fe(::llc::fileEventApply(event, reply));
+				if_true_fe(iClient >= app.Server.SocketServer.Clients.size() || !app.Server.SocketServer.Clients[iClient]);
+				::llc::SConnection & client = *app.Server.SocketServer.Clients[iClient];
+				::llc::au0_t serialized;
+				if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::SYSTEM_EVENT_File, reply));
+				rtrn ::llc::connectionPushData(client, client.Queue, serialized, true, true, 3);
+			}
 			rtrn 0;
 		});
 }

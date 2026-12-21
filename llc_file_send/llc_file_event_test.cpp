@@ -1,4 +1,7 @@
 #include "llc_file_event.h"
+#include "llc_process_event.h"
+#include "llc_system_event.h"
+#include "llc_event_ai.h"
 #include "llc_crc.h"
 #include "llc_server_app.h"
 #include "llc_chrono.h"
@@ -12,9 +15,18 @@ sttc ::llc::err_t fileEventListen(cnst ::llc::SCommandLineArgs & args) {
 	cnst ::llc::err_t listenIndex = ::llc::argsOptionIndex(args, "listen");
 	cnst bool dropFirst = 0 <= ::llc::argsOptionIndex(args, "drop-first");
 	cnst bool reject = 0 <= ::llc::argsOptionIndex(args, "reject");
-	if(0 > listenIndex || args.Positionals.size() || args.Options.size() != 1U + dropFirst + reject || (dropFirst && reject)) {
-		warning_printf("Usage: %.*s -listen [packet-count] [-drop-first|-reject]", LLC_VIEW_ARGS(args.ProgramName));
+	cnst ::llc::err_t portIndex = ::llc::argsOptionIndex(args, "port");
+	if(0 > listenIndex || args.Positionals.size() || args.Options.size() != 1U + dropFirst + reject + (portIndex >= 0) || (dropFirst && reject)) {
+		warning_printf("Usage: %.*s -listen [packet-count] [-drop-first|-reject] [-port N]", LLC_VIEW_ARGS(args.ProgramName));
 		rtrn -1;
+	}
+	::llc::u1_t listenPort = 9865;
+	if(portIndex >= 0) {
+		cnst ::llc::vcst_t portText = args.Options[portIndex].Val;
+		::llc::u3_t parsedPort = {};
+		if(::llc::parseIntegerDecimal(portText, parsedPort) != (::llc::err_t)portText.size() || !parsedPort || parsedPort > 65535)
+			rtrn -1;
+		listenPort = (::llc::u1_t)parsedPort;
 	}
 
 	::llc::u2_t expectedPackets = 1;
@@ -31,7 +43,7 @@ sttc ::llc::err_t fileEventListen(cnst ::llc::SCommandLineArgs & args) {
 
 	if_fail_fe(::llc::tcpipInitialize());
 	::llc::SServer server;
-	::llc::err_t result = ::llc::serverStart(server.SocketServer, 9865, 0);
+	::llc::err_t result = ::llc::serverStart(server.SocketServer, listenPort, 0);
 	cnst bool serverStarted = false == ::llc::failed(result);
 	::llc::u2_t verifiedPackets = 0;
 	::llc::au0_t verifiedRanges;
@@ -46,9 +58,13 @@ sttc ::llc::err_t fileEventListen(cnst ::llc::SCommandLineArgs & args) {
 			result = server.QueueReceived.enumerate([&](::llc::u2_t iClient, ::llc::TPacketQueue & messages) {
 				return messages.for_each([&](cnst ::llc::pobj<::llc::SMessage> & message) {
 					if_true_fe(!message || !message->Payload.size());
-					::llc::SEvent<::llc::FILE_EVENT> request;
+					::llc::SEventSystem parent = {};
 					::llc::vcu0_t input = message->Payload;
-					if_fail_fe(request.Load(input));
+					if_fail_fe(parent.Load(input));
+					if(parent.Type != ::llc::SYSTEM_EVENT_File)
+						rtrn 0;
+					::llc::SEvent<::llc::FILE_EVENT> request = {};
+					if_fail_fe(parent.ExtractChild(request));
 					if(request.Type == ::llc::FILE_EVENT_WriteRange) {
 						if(dropFirst && !dropped) {
 							dropped = true;
@@ -76,7 +92,7 @@ else if_fail_fe(::llc::fileEventApply(request, receipt));
 ::llc::err_t resultHash = -1;
 if_fail_fe(::llc::fileEventLoad(receipt, ::llc::FILE_EVENT_RangeHashResult, name, range, generation, hash, resultHash));
 ::llc::au0_t serialized;
-					if_fail_fe(receipt.Save(serialized));
+					if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::SYSTEM_EVENT_File, receipt));
 					if_true_fe(iClient >= server.SocketServer.Clients.size() || !server.SocketServer.Clients[iClient]);
 					::llc::SConnection & client = *server.SocketServer.Clients[iClient];
 					if_fail_fe(::llc::connectionPushData(client, client.Queue, serialized, true, true, 3));
@@ -132,9 +148,13 @@ sttc ::llc::err_t fileEventTreeListen(cnst ::llc::SCommandLineArgs & args) {
 			return messages.for_each([&](cnst ::llc::pobj<::llc::SMessage> & message) {
 				if(!message || !message->Payload.size())
 					rtrn 0;
-				::llc::SEvent<::llc::FILE_EVENT> request;
+				::llc::SEventSystem parent = {};
 				::llc::vcu0_t input = message->Payload;
-				if_fail_fe(request.Load(input));
+				if_fail_fe(parent.Load(input));
+				if(parent.Type != ::llc::SYSTEM_EVENT_File)
+					rtrn 0;
+				::llc::SEvent<::llc::FILE_EVENT> request = {};
+				if_fail_fe(parent.ExtractChild(request));
 				if(request.Type == ::llc::FILE_EVENT_WriteRange || request.Type == ::llc::FILE_EVENT_CreateDirectory) {
 					if_fail_w(::llc::fileEventApply(request));
 					rtrn 0;
@@ -143,7 +163,7 @@ sttc ::llc::err_t fileEventTreeListen(cnst ::llc::SCommandLineArgs & args) {
 ::llc::SEvent<::llc::FILE_EVENT> receipt;
 if_fail_fe(::llc::fileEventApply(request, receipt));
 ::llc::au0_t serialized;
-				if_fail_fe(receipt.Save(serialized));
+				if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::SYSTEM_EVENT_File, receipt));
 				if_true_fe(iClient >= server.SocketServer.Clients.size() || !server.SocketServer.Clients[iClient]);
 				::llc::SConnection & client = *server.SocketServer.Clients[iClient];
 				if_fail_fe(::llc::connectionPushData(client, client.Queue, serialized, true, true, 3));
@@ -163,7 +183,53 @@ if_fail_fe(::llc::fileEventApply(request, receipt));
 	rtrn result;
 }
 
+sttc ::llc::err_t eventEnvelopeTest() {
+	cnst ::llc::u0_t marker[] = {0xA5, 0x5A};
+	::llc::SEvent<::llc::FILE_EVENT> file = {};
+	if_fail_fe(file.Data.append(::llc::vcu0_c{marker}));
+	if_fail_fe(::llc::fileEventWorkingDirectoryQuery(file));
+	if_true_fe(file.Type != ::llc::FILE_EVENT_QueryWorkingDirectory || file.Data.size() != sizeof(marker) || file.Data[0] != marker[0] || file.Data[1] != marker[1]);
+
+	::llc::SEvent<::llc::EVENT_PROCESS> process = {};
+	cnst ::llc::u0_t command[] = {'l', 's'};
+	if_fail_fe(::llc::processEventSave(process, ::llc::EVENT_PROCESS_Input, ::llc::vcu0_c{command}));
+	::llc::SEvent<::llc::EVENT_AI> ai = {::llc::EVENT_AI_WorkStatus};
+	if_fail_fe(ai.Data.append(::llc::vcu0_c{marker}));
+	if_true_fe((::llc::u0_t)file.Type != (::llc::u0_t)process.Type || (::llc::u0_t)file.Type != (::llc::u0_t)ai.Type);
+
+	::llc::au0_t wire = {0x7E};
+	if_fail_fe(::llc::systemEventSaveChild(wire, ::llc::SYSTEM_EVENT_File, file));
+	if_true_fe(wire[0] != 0x7E);
+	::llc::vcu0_t input = {wire.begin() + 1, wire.size() - 1};
+	::llc::SEventSystem parent = {};
+	if_fail_fe(parent.Load(input));
+	if_true_fe(input.size() || parent.Type != ::llc::SYSTEM_EVENT_File);
+	::llc::SEvent<::llc::FILE_EVENT> fileRead = {};
+	if_fail_fe(parent.ExtractChild(fileRead));
+	if_true_fe(fileRead.Type != file.Type || fileRead.Data != file.Data);
+
+	::llc::au0_t processWire = {};
+	if_fail_fe(::llc::systemEventSaveChild(processWire, ::llc::SYSTEM_EVENT_Process, process));
+	input = processWire;
+	if_fail_fe(parent.Load(input));
+	if_true_fe(input.size() || parent.Type != ::llc::SYSTEM_EVENT_Process);
+	::llc::SEvent<::llc::EVENT_PROCESS> processRead = {};
+	if_fail_fe(parent.ExtractChild(processRead));
+	if_true_fe(processRead.Type != process.Type || processRead.Data != process.Data);
+
+	::llc::au0_t aiWire = {};
+	if_fail_fe(::llc::systemEventSaveChild(aiWire, ::llc::SYSTEM_EVENT_AI, ai));
+	input = aiWire;
+	if_fail_fe(parent.Load(input));
+	if_true_fe(input.size() || parent.Type != ::llc::SYSTEM_EVENT_AI);
+	::llc::SEvent<::llc::EVENT_AI> aiRead = {};
+	if_fail_fe(parent.ExtractChild(aiRead));
+	if_true_fe(aiRead.Type != ai.Type || aiRead.Data != ai.Data);
+	rtrn 0;
+}
+
 sttc ::llc::err_t fileEventTest() {
+	if_fail_fe(::eventEnvelopeTest());
 	stxp ::llc::vcst_t fileName = "_llc_file_event_test.bin";
 	stxp ::llc::vcst_t treeName = "_llc_file_event_test_tree";
 	stxp ::llc::vcst_t nestedDirectory = "_llc_file_event_test_tree/sub";
@@ -211,6 +277,7 @@ sttc ::llc::err_t fileEventTest() {
 	if_fail_fe(receivedDirectory.Load(input));
 	if_fail_fe(::llc::fileEventApply(receivedDirectory));
 	if_fail_fe(::llc::fileEventApply(receivedDirectory));
+	directoryEvent.Data.clear();
 	if_fail_fe(::llc::fileEventSave(directoryEvent, ::llc::FILE_EVENT_CreateDirectory, nestedDirectory));
 	directoryWire.clear();
 	if_fail_fe(directoryEvent.Save(directoryWire));
@@ -219,6 +286,7 @@ sttc ::llc::err_t fileEventTest() {
 	if_fail_fe(::llc::fileEventApply(receivedDirectory));
 	if_fail_fe(::llc::fileEventApply(receivedDirectory));
 
+	event.Data.clear();
 	if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_WriteRange, nestedFile, ::llc::rangeu3_t{0, sizeof(first)}, ::llc::vcu0_c{first}));
 	wire.clear();
 	if_fail_fe(event.Save(wire));
@@ -226,6 +294,7 @@ sttc ::llc::err_t fileEventTest() {
 	if_fail_fe(received.Load(input));
 	if_fail_fe(::llc::fileEventApply(received));
 	if_fail_fe(::llc::fileEventApply(received));
+	event.Data.clear();
 	if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_WriteRange, nestedFile, ::llc::rangeu3_t{70000, sizeof(tail)}, ::llc::vcu0_c{tail}));
 	wire.clear();
 	if_fail_fe(event.Save(wire));
@@ -238,6 +307,7 @@ sttc ::llc::err_t fileEventTest() {
 	::llc::au0_t nestedTail;
 	if_fail_fe(::llc::fileToMemory(nestedFile, nestedTail, 3, 70000));
 	if_true_fe(nestedTail.size() != 3 || nestedTail[0] != tail[0] || nestedTail[1] != tail[1] || nestedTail[2] != tail[2]);
+	receipt.Data.clear();
 	if_fail_fe(::llc::fileEventSave(receipt, ::llc::FILE_EVENT_QueryRangeHash, nestedFile, ::llc::rangeu3_t{70000, sizeof(tail)}, 8));
 	if_fail_fe(::llc::fileEventLoad(receipt, ::llc::FILE_EVENT_QueryRangeHash, queryName, queryRange, queryGeneration));
 	if_true_fe(queryName != nestedFile || queryRange.Offset != 70000 || queryRange.Count != sizeof(tail) || queryGeneration != 8);
@@ -248,6 +318,7 @@ if_fail_fe(::llc::fileEventApply(receipt, nestedReply));
 if_fail_fe(::llc::crcGenerate(tail, expectedNestedHash));
 if_fail_fe(::llc::fileEventLoad(nestedReply, ::llc::FILE_EVENT_RangeHashResult, queryName, queryRange, queryGeneration, nestedHash, queryResult));
 if_true_fe(queryName != nestedFile || queryRange.Offset != 70000 || queryRange.Count != sizeof(tail) || queryGeneration != 8 || queryResult || nestedHash != expectedNestedHash);
+receipt.Data.clear();
 if_fail_fe(::llc::fileEventSave(receipt, ::llc::FILE_EVENT_QueryRangeHash, nestedFile, ::llc::rangeu3_t{70004, 1}, 9));
 if_true_fe(false == ::llc::failed(::llc::fileEventApply(receipt, nestedReply)));
 
