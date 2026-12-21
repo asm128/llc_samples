@@ -47,8 +47,10 @@ $(IntDir)/%.o: %.cpp
 $(EngineIntDir)/%.o: ../../llc/llc_engine/%.cpp
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-$(OutDir)/llc.a:
+$(OutDir)/llc.a: FORCE
 	$(MAKE) -C ../../llc/llc DEBUG=$(DEBUG) FRAMEBUFFER=$(FRAMEBUFFER) Platform=$(Platform) ExcludeSrc="$(LLCExcludeSrc)" build
+
+.PHONY: FORCE
 
 build: $(IntDir) $(EngineIntDir) $(OBJ) $(EngineObj) $(LIBS)
 	mkdir -p $(OutDir)
