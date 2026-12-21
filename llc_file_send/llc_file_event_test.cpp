@@ -1,4 +1,4 @@
-#include "llc_file_event.h"
+#include "llc_event_file.h"
 #include "llc_process_event.h"
 #include "llc_system_event.h"
 #include "llc_event_ai.h"
@@ -236,10 +236,10 @@ sttc ::llc::err_t eventEnvelopeTest() {
 
 sttc ::llc::err_t fileEventTest() {
 	if_fail_fe(::eventEnvelopeTest());
-	stxp ::llc::vcst_t fileName = "_llc_file_event_test.bin";
-	stxp ::llc::vcst_t treeName = "_llc_file_event_test_tree";
-	stxp ::llc::vcst_t nestedDirectory = "_llc_file_event_test_tree/sub";
-	stxp ::llc::vcst_t nestedFile = "_llc_file_event_test_tree/sub/file.bin";
+	stxp ::llc::vcst_t fileName = "_llc_event_file_test.bin";
+	stxp ::llc::vcst_t treeName = "_llc_event_file_test_tree";
+	stxp ::llc::vcst_t nestedDirectory = "_llc_event_file_test_tree/sub";
+	stxp ::llc::vcst_t nestedFile = "_llc_event_file_test_tree/sub/file.bin";
 	cnst ::llc::u0_t first[] = {'A', 'B', 'C', 'D'};
 	cnst ::llc::u0_t second[] = {'X', 'Y'};
 	cnst ::llc::u0_t tail[] = {'Q', 'R', 'S'};
