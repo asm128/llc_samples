@@ -4,6 +4,10 @@
 #include "llc_path.h"
 #include "llc_chrono.h"
 
+#if defined(LLC_LINUX) || defined(LLC_ANDROID)
+#	include <sys/stat.h>
+#endif
+
 namespace llc_file_send {
 	static ::llc::err_t fileSendPathIsDirectory(::llc::vcst_t path, bool & output) {
 #ifdef LLC_WINDOWS
