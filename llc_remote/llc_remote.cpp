@@ -584,7 +584,7 @@ sttc ::llc::err_t consoleSend(SApplication & app, ::llc::vcst_t command) {
 	if_fail_fe(::llc::processEventSave(event, ::llc::EVENT_PROCESS_Input, command.as<::llc::u0_c>()));
 	::llc::pobj<::llc::au0_t> payload = {};
 	if_null_fe(payload.create());
-	if_fail_fe(event.Save(*payload));
+	if_fail_fe(::llc::systemEventSaveChild(*payload, ::llc::SYSTEM_EVENT_Process, event));
 	if_fail_fe(app.Client.QueueToSend.push_back(payload));
 	app.Console.ConsoleLineOpen = false;
 	::llc::string prompt = {};
@@ -594,9 +594,13 @@ sttc ::llc::err_t consoleSend(SApplication & app, ::llc::vcst_t command) {
 }
 
 sttc ::llc::err_t consoleReceive(SApplication & app) {
-	::llc::SEvent<::llc::EVENT_PROCESS> eventCache = {};
-	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEvent<::llc::EVENT_PROCESS> &)> handler =
-		[](::llc::u2_t, SApplication & app, cnst ::llc::SEvent<::llc::EVENT_PROCESS> & event) -> ::llc::err_t {
+	::llc::SEventSystem eventCache = {};
+	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEventSystem &)> handler =
+		[](::llc::u2_t, SApplication & app, cnst ::llc::SEventSystem & parent) -> ::llc::err_t {
+			if(parent.Type != ::llc::SYSTEM_EVENT_Process)
+				return 0;
+			::llc::SEvent<::llc::EVENT_PROCESS> event = {};
+			if_fail_fe(parent.ExtractChild(event));
 			if(event.Type == ::llc::EVENT_PROCESS_Output)
 				return ::consoleOutputAppend(app.Console, event.Data);
 			return (::llc::err_t)0;
@@ -605,9 +609,13 @@ sttc ::llc::err_t consoleReceive(SApplication & app) {
 }
 
 sttc ::llc::err_t fileEventReceive(SApplication & app) {
-	::llc::SEvent<::llc::FILE_EVENT> eventCache = {};
-	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEvent<::llc::FILE_EVENT> &)> handler =
-		[](::llc::u2_t, SApplication & app, cnst ::llc::SEvent<::llc::FILE_EVENT> & event) -> ::llc::err_t {
+	::llc::SEventSystem eventCache = {};
+	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEventSystem &)> handler =
+		[](::llc::u2_t, SApplication & app, cnst ::llc::SEventSystem & parent) -> ::llc::err_t {
+			if(parent.Type != ::llc::SYSTEM_EVENT_File)
+				return 0;
+			::llc::SEvent<::llc::FILE_EVENT> event = {};
+			if_fail_fe(parent.ExtractChild(event));
 			if(event.Type == ::llc::FILE_EVENT_WriteRange || event.Type == ::llc::FILE_EVENT_CreateDirectory)
 				return ::llc::fileEventApply(event);
 			if(event.Type != ::llc::FILE_EVENT_QueryRangeHash)
@@ -615,7 +623,7 @@ sttc ::llc::err_t fileEventReceive(SApplication & app) {
 			::llc::SEvent<::llc::FILE_EVENT> response;
 			if_fail_fe(::llc::fileEventApply(event, response));
 			::llc::au0_t serialized;
-			if_fail_fe(response.Save(serialized));
+			if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::SYSTEM_EVENT_File, response));
 			::llc::SConnection & connection = app.Client.SocketClient.Connection;
 			return ::llc::connectionPushData(connection, connection.Queue, serialized, true, true, 3);
 		};
