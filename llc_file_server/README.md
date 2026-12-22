@@ -1,7 +1,17 @@
-# LLC file server
+# MELINA file server
 
-`llc_file_server` is the file-event receiver for MELINA. It listens on UDP port 9867 by default and accepts only `SYSTEM_EVENT_File` packets. The IDE keeps its console and AI endpoint on port 9865.
+This windowed application runs the LLC UDP server. Its existing `processEvents` pass routes each `SYSTEM_EVENT_File` request to `llc::serverFileEventProcess`; that adapter uses `eventExtractAndHandle` and sends a reply only when `fileEventApply` reports one. `llc::fileEventApply` owns the choice of file operation. The IDE routes file, process, and AI events in one pass over its received queue and uses the same adapter for file replies.
 
-Run `llc_file_server -serve <existing-root-directory> [port]`. The server changes its working directory to that root before listening. File event paths are handled by LLC's file-event API.
+Build `llc_file_server` from `llc_samples.slnx` with `Debug|x64`. The checkout needs the matching LLC event-envelope branch with `llc_file_event_server.h` until that work is merged. `FILE_EVENT` values changed to start at zero; build the sender and receiver against the same LLC revision.
 
-On Windows, build the `llc_file_server` target through `llc_samples.slnx` with Debug x64. On MELINA, `build_llc_ide_bundle.sh` first builds the shared framebuffer LLC library and then builds `llc_file_server.bin` with `llc_file_server/Makefile`. The boot script starts it in a dedicated `llc-files` directory under the selected writable stash, or under `/run/melina-status` when no writable stash exists. Permission mode changes are best effort on exFAT.
+File-event payloads have concrete `Save(output)` and `Load(input)` implementations in LLC's `llc_event_file.h`. They compose fields with LLC's `saveView`/`savePOD` and `loadView`/`loadPOD` helpers. Rebuild both endpoints from the matching LLC and `llc_samples` branches; the intermediate packed-header format from the earlier PR revision is incompatible.
+
+Run from the intended working directory:
+
+```powershell
+llc_file_server.exe -serve D:\path\to\receive\root 9867
+```
+
+The root must already exist. The application changes its working directory to that root, so relative file-event names resolve there. The optional port defaults to `9867`. The window shows server status and has Stop, Restart, and Exit controls.
+
+For a sender on the same Windows host, use the IPv4 address of the selected network adapter. In the local test, connecting to `127.0.0.1` failed with “The requested address is not valid in its context”; connecting to the host's active adapter address succeeded. The server must be listening on the chosen port.

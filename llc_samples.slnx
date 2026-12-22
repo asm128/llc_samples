@@ -51,6 +51,10 @@
     <BuildDependency Project="../llc/llc_engine/llc_engine.vcxproj" />
     <BuildDependency Project="../llc/lrt/lrt.vcxproj" />
   </Project>
+  <Project Path="llc_file_server/llc_file_server.vcxproj" Id="a3407f3c-0940-4f89-a985-a2997c5c5706">
+    <BuildDependency Project="../llc/llc/llc.vcxproj" />
+    <BuildDependency Project="../llc/llc_engine/llc_engine.vcxproj" />
+  </Project>
   <Project Path="llc_side/llc_side.vcxproj" Id="5f5fce15-6dc8-4a54-bb0d-5e361853d2b8">
     <BuildDependency Project="../llc/llc/llc.vcxproj" />
     <BuildDependency Project="../llc/llc_engine/llc_engine.vcxproj" />
