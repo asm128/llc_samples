@@ -11,3 +11,5 @@ llc_file_server.exe -serve D:\path\to\receive\root 9867
 ```
 
 The root must already exist. The application changes its working directory to that root, so relative file-event names resolve there. The optional port defaults to `9867`. The window shows server status and has Stop, Restart, and Exit controls.
+
+For a sender on the same Windows host, use the IPv4 address of the selected network adapter. In the local test, connecting to `127.0.0.1` failed with “The requested address is not valid in its context”; connecting to the host's active adapter address succeeded. The server must be listening on the chosen port.
