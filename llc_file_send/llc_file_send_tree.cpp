@@ -217,8 +217,8 @@ namespace llc_file_send {
 	}
 
 	static ::llc::err_t fileSendTreeQueueDirectory(cnst SFileTreeEntry & entry, cnst SFileSendOptions & options, ::llc::SClient & client) {
-		::llc::SEvent<::llc::FILE_EVENT> event;
-		if_fail_fe(::llc::fileEventCreateDirectory(event, {entry.DestinationName}));
+		::llc::SEvent<::llc::FILE_EVENT> event = {::llc::FILE_EVENT_CreateDirectory};
+		if_fail_fe((::llc::SFileEventPath{entry.DestinationName}.Save(event.Data)));
 		::llc::au0_t serialized;
 		if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::SYSTEM_EVENT_File, event));
 		rtrn ::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, options.Encrypt, options.Compress, options.RetryCount);
