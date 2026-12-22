@@ -67,6 +67,7 @@ llc::err_t EngineRenderer::initialize(HWND window, llc::n2u1_t windowSize) {
 }
 
 llc::err_t EngineRenderer::resize(llc::n2u1_t windowSize) {
+    if(windowSize_.x == windowSize.x && windowSize_.y == windowSize.y) return 0;
     windowSize_ = windowSize;
     if(d3dReady_ && windowSize.x && windowSize.y)
         return d3d_.SetWindowSize(windowSize);
