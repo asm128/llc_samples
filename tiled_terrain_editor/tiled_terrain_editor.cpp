@@ -2,7 +2,7 @@
 #include "llc_png.h"
 #include "llc_grid_copy.h"
 #include "llc_grid_scale.h"
-#include "llc_bitmap_file.h"
+#include "llc_bmp.h"
 
 #include "llc_dialog_controls.h"
 //#define LLC_AVOID_LOCAL_APPLICATION_MODULE_MODEL_EXECUTABLE_RUNTIME
