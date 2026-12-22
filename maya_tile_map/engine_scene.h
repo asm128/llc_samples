@@ -14,6 +14,7 @@ namespace maya_tile_map {
         unsigned ChunkZ = 0;
         int Direction = 0;
         int Texture = -1;
+        int RSMNodeIndex = -1;
         // Contiguous source-skin runs inside this texture batch; one mesh draws all runs.
         unsigned SkinSubsets = 0;
         unsigned Triangles = 0;

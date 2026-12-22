@@ -483,6 +483,7 @@ namespace {
             EngineBatch record{};
             record.Direction = -1;
             record.Texture = node.TextureIndex;
+            record.RSMNodeIndex = node.RSMNodeIndex;
             record.SkinSubsets = 1;
             if(addMeshEntity(output, geometry, name,
                              livePivots ? llc::n3f2_t{} : position, node.TextureIndex,
