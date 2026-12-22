@@ -5,10 +5,72 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 
 namespace maya_tile_map {
+namespace {
+llc::err_t prepareMarkerFrames(llc::SEngineScene & scene, llc::u2_t nodeIndex,
+                                SelectionMarker & marker) {
+    if(!scene.Graphics || nodeIndex >= scene.RenderNodes.size()) return -1;
+    const auto & node = scene.RenderNodes[nodeIndex];
+    auto & graphics = *scene.Graphics;
+    if(node.Mesh >= graphics.Meshes.size() || !graphics.Meshes[node.Mesh]
+    || graphics.Meshes[node.Mesh]->GeometryBuffers.size() < 4) return -1;
+    const llc::u2_t sourceUV = graphics.Meshes[node.Mesh]->GeometryBuffers[3];
+    if(sourceUV >= graphics.Buffers.size() || !graphics.Buffers[sourceUV]
+    || graphics.Buffers[sourceUV]->Data.size() != 4 * sizeof(llc::n2f2_t)) return -1;
+    const auto & uv = *graphics.Buffers[sourceUV];
+
+    std::array<llc::u2_t, 4> frameMeshes{};
+    for(llc::u2_t frame = 0; frame < frameMeshes.size(); ++frame) {
+        const llc::err_t meshIndex = graphics.Meshes.Clone(node.Mesh);
+        if(meshIndex < 0) return meshIndex;
+        const llc::err_t uvIndex = graphics.Buffers.Clone(sourceUV);
+        if(uvIndex < 0) return uvIndex;
+        auto & frameUV = *graphics.Buffers[static_cast<llc::u2_t>(uvIndex)];
+        for(llc::u2_t i = 0; i < 4; ++i) {
+            llc::n2f2_t coord{};
+            std::memcpy(&coord, &uv.Data[i * sizeof(coord)], sizeof(coord));
+            coord = {(frame % 2) * .5f + coord.x * .5f,
+                     (frame / 2) * .5f + coord.y * .5f};
+            std::memcpy(&frameUV.Data[i * sizeof(coord)], &coord, sizeof(coord));
+        }
+        graphics.Meshes[static_cast<llc::u2_t>(meshIndex)]->GeometryBuffers[3] =
+            static_cast<llc::u2_t>(uvIndex);
+        frameMeshes[frame] = static_cast<llc::u2_t>(meshIndex);
+    }
+    marker.FrameMeshes = frameMeshes;
+    marker.RenderNode = nodeIndex;
+    return selectionSpriteSetFrame(scene, marker, 0);
+}
+}
+
+llc::err_t selectionSpriteSetFrame(llc::SEngineScene & scene, SelectionMarker & marker,
+                                   llc::u2_t frame) {
+    if(!marker.ready() || frame >= marker.FrameMeshes.size()
+    || marker.RenderNode >= scene.RenderNodes.size() || !scene.Graphics
+    || marker.FrameMeshes[frame] >= scene.Graphics->Meshes.size()) return -1;
+    scene.RenderNodes[marker.RenderNode].Mesh = marker.FrameMeshes[frame];
+    marker.CurrentFrame = frame;
+    return 0;
+}
+
+llc::err_t selectionSpriteAdvance(llc::SEngineScene & scene, SelectionMarker & marker,
+                                  double elapsedSeconds) {
+    if(!marker.ready() || !std::isfinite(elapsedSeconds) || elapsedSeconds < 0
+    || !std::isfinite(marker.Elapsed) || marker.Elapsed < 0) return -1;
+    constexpr double framePeriod = 1.0 / 3.0;
+    const double total = marker.Elapsed + elapsedSeconds;
+    if(!std::isfinite(total)) return -1;
+    const double steps = std::floor(total / framePeriod);
+    marker.Elapsed = std::fmod(total, framePeriod);
+    if(steps < 1) return 0;
+    const auto advance = static_cast<llc::u2_t>(std::fmod(steps, 4.0));
+    return selectionSpriteSetFrame(scene, marker, (marker.CurrentFrame + advance) % 4);
+}
+
 llc::err_t attachSelectionSprite(EngineScene & scene, const llc::SGNDFileContents & terrain,
-                                 int selectedX, int selectedZ, llc::SEngineSprite & sprite) {
+                                 int selectedX, int selectedZ, SelectionMarker & marker) {
     if(selectedX < 0 || selectedZ < 0
     || selectedX >= static_cast<int>(terrain.Metrics.Size.x)
     || selectedZ >= static_cast<int>(terrain.Metrics.Size.y)) return 0;
@@ -68,13 +130,7 @@ llc::err_t attachSelectionSprite(EngineScene & scene, const llc::SGNDFileContent
                 pixels[atlasY * 64 + atlasX] = color;
             }
 
-    sprite.RenderNode = static_cast<llc::u2_t>(node);
-    sprite.FrameSize = {32, 32};
-    sprite.FrameColumns = 2;
-    sprite.FrameOffset = 0;
-    sprite.FrameCount = 4;
-    sprite.FrameRate = 3;
-    sprite.Alpha = true;
-    return llc::spritePrepareFrames(*engine.Scene, sprite);
+    skin.Material.Color.Diffuse.a = .999f;
+    return prepareMarkerFrames(*engine.Scene, static_cast<llc::u2_t>(node), marker);
 }
 }

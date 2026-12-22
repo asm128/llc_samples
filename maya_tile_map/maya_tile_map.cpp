@@ -47,7 +47,7 @@ namespace {
         llc::SRSMFileContents rsm{};
         llc::SRSWFileContents rsw{};
         std::unique_ptr<EngineScene> engineScene;
-        llc::SEngineSprite sprite{};
+        SelectionMarker sprite{};
         EngineRenderer renderer;
         RenderMode renderMode = RenderMode::Software;
         bool rendererInitialized = false;
@@ -140,7 +140,7 @@ namespace {
                              const llc::SRSMFileContents * rsm,
                              int selectedX, int selectedZ, float yaw, float zoom,
                              double rsmFrame, std::unique_ptr<EngineScene> & next,
-                             llc::SEngineSprite & nextSprite) {
+                             SelectionMarker & nextSprite) {
         auto candidate = std::make_unique<EngineScene>();
         if(buildEngineScene(*candidate, gnd, rsm, selectedX, selectedZ) < 0
         || orbitCamera(*candidate, yaw, zoom) < 0
@@ -157,7 +157,7 @@ namespace {
     }
 
     void commitEngineScene(App & app, std::unique_ptr<EngineScene> next,
-                           llc::SEngineSprite nextSprite) {
+                           SelectionMarker nextSprite) {
         app.engineScene = std::move(next);
         app.sprite = std::move(nextSprite);
         ++app.sceneGeneration;
@@ -166,7 +166,7 @@ namespace {
     bool rebuildEngineScene(App & app) {
         if(!app.hasGnd) return false;
         std::unique_ptr<EngineScene> next;
-        llc::SEngineSprite nextSprite{};
+        SelectionMarker nextSprite{};
         if(!buildCandidateScene(app.gnd, app.hasRsm ? &app.rsm : nullptr,
             app.selectedX, app.selectedZ, app.yaw, app.zoom, app.rsmFrame,
             next, nextSprite)) return false;
@@ -268,7 +268,7 @@ namespace {
         llc::SGNDFileContents parsed{};
         if(!parseGnd(bytes, parsed)) return false;
         std::unique_ptr<EngineScene> next;
-        llc::SEngineSprite nextSprite{};
+        SelectionMarker nextSprite{};
         const auto [selectedX, selectedZ] = selectedTile(parsed);
         if(!buildCandidateScene(parsed, app.hasRsm ? &app.rsm : nullptr,
             selectedX, selectedZ, app.yaw, app.zoom, app.rsmFrame,
@@ -282,7 +282,7 @@ namespace {
         llc::SRSMFileContents parsed{};
         if(!parseRsm(bytes, parsed)) return false;
         std::unique_ptr<EngineScene> next;
-        llc::SEngineSprite nextSprite{};
+        SelectionMarker nextSprite{};
         if(!app.hasGnd || !buildCandidateScene(app.gnd, &parsed,
             app.selectedX, app.selectedZ, app.yaw, app.zoom, 0,
             next, nextSprite)) return false;
@@ -297,7 +297,7 @@ namespace {
         llc::SRSMFileContents parsedRsm{};
         if(!parseGnd(gnd, parsedGnd) || !parseRsm(rsm, parsedRsm)) return false;
         std::unique_ptr<EngineScene> next;
-        llc::SEngineSprite nextSprite{};
+        SelectionMarker nextSprite{};
         const auto [selectedX, selectedZ] = selectedTile(parsedGnd);
         if(!buildCandidateScene(parsedGnd, &parsedRsm,
             selectedX, selectedZ, app.yaw, app.zoom, 0,
@@ -356,7 +356,7 @@ namespace {
             }
         }
         std::unique_ptr<EngineScene> next;
-        llc::SEngineSprite nextSprite{};
+        SelectionMarker nextSprite{};
         const auto [selectedX, selectedZ] = selectedTile(parsedGnd);
         if(!buildCandidateScene(parsedGnd, modelLoaded ? &parsedRsm : nullptr,
             selectedX, selectedZ, app.yaw, app.zoom, 0,
@@ -571,7 +571,7 @@ namespace {
             }
         if(selectedX < 0) return false;
         std::unique_ptr<EngineScene> next;
-        llc::SEngineSprite nextSprite{};
+        SelectionMarker nextSprite{};
         if(!buildCandidateScene(app.gnd, app.hasRsm ? &app.rsm : nullptr,
             selectedX, selectedZ, app.yaw, app.zoom, app.rsmFrame,
             next, nextSprite)) return false;
@@ -851,8 +851,8 @@ namespace {
                 const double elapsed = std::chrono::duration<double>(now - app->lastSpriteTick).count();
                 app->lastSpriteTick = now;
                 bool changed = false;
-                if(app->sprite.FrameMeshes.size()
-                && llc::spriteAdvance(*app->engineScene->Engine.Scene,
+                if(app->sprite.ready()
+                && selectionSpriteAdvance(*app->engineScene->Engine.Scene,
                     app->sprite, elapsed) >= 0) changed = true;
                 if(app->playRsm && app->hasRsm && app->engineScene->ModelAnimationSupported) {
                     llc::SRSMAnimationState state{};
@@ -973,8 +973,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
         }
         if(!visibleAnimatedMesh) return 23;
     }
-    if(spriteFrame >= 0 && (!app.engineScene || !app.sprite.FrameMeshes.size()
-    || llc::spriteSetFrame(*app.engineScene->Engine.Scene,
+    if(spriteFrame >= 0 && (!app.engineScene || !app.sprite.ready()
+    || selectionSpriteSetFrame(*app.engineScene->Engine.Scene,
         app.sprite, static_cast<llc::u2_t>(spriteFrame)) < 0)) return 21;
     if(verify) {
         if(!app.hasGnd || !app.hasRsm || app.gnd.lstTileGeometryData.size() != 100
