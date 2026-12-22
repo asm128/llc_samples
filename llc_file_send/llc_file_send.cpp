@@ -117,6 +117,7 @@ static ::llc::err_t fileSendReadOptions(cnst ::llc::SCommandLineArgs & args, SFi
 	if_fail_fe(fileSendTreeUpdate(app.Transfer, app.Client));
 	if(app.Transfer.Finished) {
 		always_printf("Verified %" LLC_FMT_U3 " bytes in %" LLC_FMT_U3 " files and %" LLC_FMT_U3 " directories by remote range hashes.", app.Transfer.SourceBytes, app.Transfer.FileCount, app.Transfer.DirectoryCount);
+		always_printf("File queue passes: %" LLC_FMT_U3 "; files/pass min=%" LLC_FMT_U3 ", max=%" LLC_FMT_U3 "; files queued=%" LLC_FMT_U3 ", directories queued=%" LLC_FMT_U3 ".", app.Transfer.Stats.QueuePassCount, app.Transfer.Stats.MinFilesPerPass, app.Transfer.Stats.MaxFilesPerPass, app.Transfer.Stats.FilesQueued, app.Transfer.Stats.DirectoriesQueued);
 		rtrn ::llc::APPLICATION_STATE_EXIT;
 	}
 	::llc::sleep(1);
