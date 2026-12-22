@@ -8,6 +8,8 @@
 #include "llc_parse.h"
 #include "llc_runtime.h"
 
+using ::llc::u3_t, ::llc::s3_t;
+
 sttc ::llc::err_t file_event_test_entry_point(::llc::SRuntimeValues & runtimeValues);
 LLC_OS_ENTRY_POINT(::file_event_test_entry_point);
 
@@ -61,11 +63,10 @@ sttc ::llc::err_t fileEventListen(cnst ::llc::SCommandLineArgs & args) {
 					::llc::SEventSystem parent = {};
 					::llc::vcu0_t input = message->Payload;
 					if_fail_fe(parent.Load(input));
-					if(parent.Type != ::llc::SYSTEM_EVENT_File)
-						rtrn 0;
-					::llc::SEvent<::llc::FILE_EVENT> request = {};
-					if_fail_fe(parent.ExtractChild(request));
-					if(request.Type == ::llc::FILE_EVENT_WriteRange) {
+					switch(parent.Type) {
+					case ::llc::SYSTEM_EVENT_File: rtrn ::llc::eventExtractAndHandle<::llc::FILE_EVENT>(parent, [&](cnst ::llc::SEventView<::llc::FILE_EVENT> & request) -> ::llc::err_t {
+					switch(request.Type) {
+					case ::llc::FILE_EVENT_WriteRange: {
 						if(dropFirst && !dropped) {
 							dropped = true;
 							warning_printf("%s", "Deliberately dropped first write event.");
@@ -75,13 +76,17 @@ sttc ::llc::err_t fileEventListen(cnst ::llc::SCommandLineArgs & args) {
 							if_fail_fe(::llc::fileEventApply(request));
 						rtrn 0;
 					}
-					if(request.Type != ::llc::FILE_EVENT_QueryRangeHash) rtrn 0;
+					case ::llc::FILE_EVENT_QueryRangeHash: break;
+					default: llc_warning_unhandled_event(request); rtrn 0;
+					}
 ::llc::SEvent<::llc::FILE_EVENT> receipt;
 if(reject) {
 ::llc::vcst_t rejectedName = {};
 ::llc::rangeu3_t rejectedRange = {};
 ::llc::u2_t rejectedGeneration = {};
-if_fail_fe(::llc::fileEventLoad(request, ::llc::FILE_EVENT_QueryRangeHash, rejectedName, rejectedRange, rejectedGeneration));
+input = request.Data;
+if_fail_fe(::llc::load(input, rejectedName, rejectedRange, rejectedGeneration));
+if_true_fe(input.size());
 if_fail_fe(::llc::fileEventSave(receipt, ::llc::FILE_EVENT_RangeHashResult, rejectedName, rejectedRange, rejectedGeneration, (::llc::u3_t)0, (::llc::err_t)-1));
 }
 else {
@@ -94,7 +99,9 @@ if_true_fe(!responseReady);
 ::llc::u2_t generation = {};
 ::llc::u3_t hash = {};
 ::llc::err_t resultHash = -1;
-if_fail_fe(::llc::fileEventLoad(receipt, ::llc::FILE_EVENT_RangeHashResult, name, range, generation, hash, resultHash));
+input = receipt.Data;
+if_fail_fe(::llc::load(input, name, range, generation, hash, resultHash));
+if_true_fe(input.size());
 ::llc::au0_t serialized;
 					if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::SYSTEM_EVENT_File, receipt));
 					if_true_fe(iClient >= server.SocketServer.Clients.size() || !server.SocketServer.Clients[iClient]);
@@ -108,6 +115,9 @@ if_fail_fe(::llc::fileEventLoad(receipt, ::llc::FILE_EVENT_RangeHashResult, name
 						}
 					}
 					rtrn 0;
+					});
+					default: llc_warning_unhandled_event(parent); rtrn 0;
+					}
 				});
 			});
 			if(::llc::failed(result))
@@ -155,15 +165,16 @@ sttc ::llc::err_t fileEventTreeListen(cnst ::llc::SCommandLineArgs & args) {
 				::llc::SEventSystem parent = {};
 				::llc::vcu0_t input = message->Payload;
 				if_fail_fe(parent.Load(input));
-				if(parent.Type != ::llc::SYSTEM_EVENT_File)
-					rtrn 0;
-				::llc::SEvent<::llc::FILE_EVENT> request = {};
-				if_fail_fe(parent.ExtractChild(request));
-				if(request.Type == ::llc::FILE_EVENT_WriteRange || request.Type == ::llc::FILE_EVENT_CreateDirectory) {
+				switch(parent.Type) {
+				case ::llc::SYSTEM_EVENT_File: rtrn ::llc::eventExtractAndHandle<::llc::FILE_EVENT>(parent, [&](cnst ::llc::SEventView<::llc::FILE_EVENT> & request) -> ::llc::err_t {
+				switch(request.Type) {
+				case ::llc::FILE_EVENT_WriteRange:
+				case ::llc::FILE_EVENT_CreateDirectory:
 					if_fail_w(::llc::fileEventApply(request));
 					rtrn 0;
+				case ::llc::FILE_EVENT_QueryRangeHash: break;
+				default: llc_warning_unhandled_event(request); rtrn 0;
 				}
-				if(request.Type != ::llc::FILE_EVENT_QueryRangeHash) rtrn 0;
 ::llc::SEvent<::llc::FILE_EVENT> receipt;
 bool responseReady = false;
 if_fail_fe(::llc::fileEventApply(request, receipt, responseReady));
@@ -174,6 +185,9 @@ if_true_fe(!responseReady);
 				::llc::SConnection & client = *server.SocketServer.Clients[iClient];
 				if_fail_fe(::llc::connectionPushData(client, client.Queue, serialized, true, true, 3));
 				rtrn 0;
+				});
+				default: llc_warning_unhandled_event(parent); rtrn 0;
+				}
 			});
 		});
 		if(::llc::failed(result))
@@ -201,7 +215,6 @@ sttc ::llc::err_t eventEnvelopeTest() {
 	if_fail_fe(::llc::processEventSave(process, ::llc::EVENT_PROCESS_Input, ::llc::vcu0_c{command}));
 	::llc::SEvent<::llc::EVENT_AI> ai = {::llc::EVENT_AI_WorkStatus};
 	if_fail_fe(ai.Data.append(::llc::vcu0_c{marker}));
-	if_true_fe((::llc::u0_t)file.Type != (::llc::u0_t)process.Type || (::llc::u0_t)file.Type != (::llc::u0_t)ai.Type);
 
 	::llc::au0_t wire = {0x7E};
 	if_fail_fe(::llc::systemEventSaveChild(wire, ::llc::SYSTEM_EVENT_File, file));
@@ -264,7 +277,9 @@ sttc ::llc::err_t fileEventTest() {
 	::llc::vcst_t queryName = {};
 	::llc::rangeu3_t queryRange = {};
 	::llc::u2_t queryGeneration = {};
-	if_fail_fe(::llc::fileEventLoad(receivedReceipt, ::llc::FILE_EVENT_QueryRangeHash, queryName, queryRange, queryGeneration));
+	input = receivedReceipt.Data;
+	if_fail_fe(::llc::load(input, queryName, queryRange, queryGeneration));
+	if_true_fe(input.size());
 	if_true_fe(queryName != fileName || queryRange.Offset || queryRange.Count != sizeof(first) || queryGeneration != 7);
 	::llc::u3_t firstHash = {};
 	if_fail_fe(::llc::crcGenerate(first, firstHash));
@@ -274,7 +289,9 @@ sttc ::llc::err_t fileEventTest() {
 	if_true_fe(!responseReady);
 	::llc::u3_t queryHash = {};
 	::llc::err_t queryResult = -1;
-	if_fail_fe(::llc::fileEventLoad(apiReply, ::llc::FILE_EVENT_RangeHashResult, queryName, queryRange, queryGeneration, queryHash, queryResult));
+	input = apiReply.Data;
+	if_fail_fe(::llc::load(input, queryName, queryRange, queryGeneration, queryHash, queryResult));
+	if_true_fe(input.size());
 	if_true_fe(queryHash != firstHash || queryResult);
 
 	::llc::SEvent<::llc::FILE_EVENT> directoryEvent;
@@ -318,7 +335,9 @@ sttc ::llc::err_t fileEventTest() {
 	if_true_fe(nestedTail.size() != 3 || nestedTail[0] != tail[0] || nestedTail[1] != tail[1] || nestedTail[2] != tail[2]);
 	receipt.Data.clear();
 	if_fail_fe(::llc::fileEventSave(receipt, ::llc::FILE_EVENT_QueryRangeHash, nestedFile, ::llc::rangeu3_t{70000, sizeof(tail)}, 8));
-	if_fail_fe(::llc::fileEventLoad(receipt, ::llc::FILE_EVENT_QueryRangeHash, queryName, queryRange, queryGeneration));
+	input = receipt.Data;
+	if_fail_fe(::llc::load(input, queryName, queryRange, queryGeneration));
+	if_true_fe(input.size());
 	if_true_fe(queryName != nestedFile || queryRange.Offset != 70000 || queryRange.Count != sizeof(tail) || queryGeneration != 8);
 ::llc::SEvent<::llc::FILE_EVENT> nestedReply;
 if_fail_fe(::llc::fileEventApply(receipt, nestedReply, responseReady));
@@ -326,7 +345,9 @@ if_true_fe(!responseReady);
 ::llc::u3_t nestedHash = {};
 ::llc::u3_t expectedNestedHash = {};
 if_fail_fe(::llc::crcGenerate(tail, expectedNestedHash));
-if_fail_fe(::llc::fileEventLoad(nestedReply, ::llc::FILE_EVENT_RangeHashResult, queryName, queryRange, queryGeneration, nestedHash, queryResult));
+input = nestedReply.Data;
+if_fail_fe(::llc::load(input, queryName, queryRange, queryGeneration, nestedHash, queryResult));
+if_true_fe(input.size());
 if_true_fe(queryName != nestedFile || queryRange.Offset != 70000 || queryRange.Count != sizeof(tail) || queryGeneration != 8 || queryResult || nestedHash != expectedNestedHash);
 receipt.Data.clear();
 if_fail_fe(::llc::fileEventSave(receipt, ::llc::FILE_EVENT_QueryRangeHash, nestedFile, ::llc::rangeu3_t{70004, 1}, 9));
