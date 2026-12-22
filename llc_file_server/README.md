@@ -11,3 +11,7 @@ llc_file_server.exe -serve D:\path\to\receive\root 9867
 ```
 
 The root must already exist. The application changes its working directory to that root, so relative file-event names resolve there. The optional port defaults to `9867`. The window shows server status and has Stop, Restart, and Exit controls.
+
+The window also shows received file-event totals, successful range writes, distinct file paths seen per source, created-directory events, bytes written, failures, and the last source address and port. The append-only journal is `<absolute-root>.events.tsv`, beside the receive root. Every received event is appended and flushed before application; write and create-directory events get a second `A` (applied) or `F` (failed) row. `R` marks receipt. Columns are Unix milliseconds, phase, IPv4 address, source port, file event type, range offset, range length, byte count, result, and escaped filename. No file content is stored. There is no delete event in the current file protocol, so deletes are not reported.
+
+`llc::SFileServerStats` retains per-source totals and successful range-write timestamps in memory. `llc::serverFileRangesWritten` returns the number of distinct file ranges successfully written in a `[beginMs, endMs)` time span. The journal preserves the full event history if the process closes or crashes.

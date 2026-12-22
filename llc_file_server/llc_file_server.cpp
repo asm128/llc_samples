@@ -16,12 +16,19 @@
 stct SApplication {
 	::llc::SFramework Framework;
 	::llc::SServer Server = {};
+	::llc::SFileServerStats Stats = {};
 	::llc::string Root = {};
 	::llc::cid_t Title = ::llc::CID_INVALID;
 	::llc::cid_t RootLabel = ::llc::CID_INVALID;
 	::llc::cid_t PortLabel = ::llc::CID_INVALID;
 	::llc::cid_t Help = ::llc::CID_INVALID;
+	::llc::cid_t StatsEvents = ::llc::CID_INVALID;
+	::llc::cid_t StatsFiles = ::llc::CID_INVALID;
+	::llc::cid_t StatsRanges = ::llc::CID_INVALID;
+	::llc::cid_t StatsBytes = ::llc::CID_INVALID;
+	::llc::cid_t StatsSource = ::llc::CID_INVALID;
 	::llc::string PortText = {};
+	::llc::string StatsText[5] = {};
 
 	SApplication(::llc::SRuntimeValues & runtimeValues) : Framework(runtimeValues, {}) {}
 };
@@ -46,6 +53,11 @@ sttc ::llc::err_t fileServerLayout(SApplication & app) {
 	if_fail_fe(::llc::append_strings(app.PortText, "UDP port: ", app.Server.Port));
 	if_fail_fe(::fileServerLabel(app, app.PortLabel, {{20, 106}, {760, 28}}, app.PortText));
 	if_fail_fe(::fileServerLabel(app, app.Help, {{20, 510}, {760, 32}}, "File events use the LLC receiver. Stop or restart the server here."));
+	if_fail_fe(::fileServerLabel(app, app.StatsEvents, {{400, 170}, {380, 32}}, "Events: 0"));
+	if_fail_fe(::fileServerLabel(app, app.StatsFiles, {{400, 210}, {380, 32}}, "Files: 0"));
+	if_fail_fe(::fileServerLabel(app, app.StatsRanges, {{400, 250}, {380, 32}}, "Distinct ranges / 1 s: 0"));
+	if_fail_fe(::fileServerLabel(app, app.StatsBytes, {{400, 290}, {380, 32}}, "Bytes written: 0"));
+	if_fail_fe(::fileServerLabel(app, app.StatsSource, {{400, 330}, {380, 32}}, "Last source: -"));
 
 	cnst ::llc::cid_t info[] = {
 		app.Server.UI.Info[::llc::UI_SERVER_INFO_Listening],
@@ -86,7 +98,13 @@ sttc ::llc::err_t fileServerLayout(SApplication & app) {
 		warning_printf("Usage: %.*s -serve <root-directory> [port]", LLC_VIEW_ARGS(args.ProgramName));
 		rtrn -1;
 	}
-	app.Root = values[0];
+	::llc::string rootInput = values[0];
+#ifdef LLC_WINDOWS
+	for(::llc::u2_t i = 0; i < rootInput.size(); ++i)
+		if(rootInput[i] == '\\') rootInput[i] = '/';
+#endif
+	if_fail_fe(::llc::pathAbsolute(rootInput, app.Root));
+	if_fail_fe(::llc::append_strings(app.Stats.JournalPath, app.Root, ".events.tsv"));
 	app.Server.Port = values.size() == 2 ? values[1] : ::llc::vcst_t{"9867"};
 	::llc::u3_t port = {};
 	if(::llc::parseIntegerDecimal(app.Server.Port, port) != (::llc::err_t)app.Server.Port.size() || !port || port > 65535)
@@ -135,7 +153,33 @@ sttc ::llc::err_t fileServerLayout(SApplication & app) {
 	if(gui.Controls.IsAction(app.Server.UI.Input[::llc::UI_SERVER_INPUT_Exit]))
 		rtrn ::llc::APPLICATION_STATE_EXIT;
 	if_fail_fe(::llc::serverUpdate(app.Server, gui));
-	if_fail_fe(::llc::serverFileEventsProcess(app.Server));
+	if_fail_fe(::llc::serverFileEventsProcess(app.Server, &app.Stats));
+	::llc::u3_t fileCount = 0;
+	for(cnst ::llc::SFileSourceStats & source : app.Stats.Sources)
+		fileCount += source.Files.size();
+	cnst ::llc::u3_t now = (::llc::u3_t)::llc::timeCurrentInMs();
+	::llc::u3_t recentRanges = 0;
+	if_fail_fe(::llc::serverFileRangesWritten(app.Stats, now > 1000 ? now - 1000 : 0, now + 1, recentRanges));
+	app.StatsText[0] = {};
+	if_fail_fe(::llc::append_strings(app.StatsText[0], "Events: ", app.Stats.EventCount, "  Writes: ", app.Stats.AppliedWriteCount, '/', app.Stats.WriteCount));
+	if_fail_fe(::llc::controlTextSet(gui, app.StatsEvents, app.StatsText[0]));
+	app.StatsText[1] = {};
+	if_fail_fe(::llc::append_strings(app.StatsText[1], "Files: ", fileCount, "  Directories: ", app.Stats.AppliedDirectoryCreateCount));
+	if_fail_fe(::llc::controlTextSet(gui, app.StatsFiles, app.StatsText[1]));
+	app.StatsText[2] = {};
+	if_fail_fe(::llc::append_strings(app.StatsText[2], "Distinct ranges / 1 s: ", recentRanges));
+	if_fail_fe(::llc::controlTextSet(gui, app.StatsRanges, app.StatsText[2]));
+	app.StatsText[3] = {};
+	if_fail_fe(::llc::append_strings(app.StatsText[3], "Bytes written: ", app.Stats.BytesWritten, "  Failed: ", app.Stats.FailedCount));
+	if_fail_fe(::llc::controlTextSet(gui, app.StatsBytes, app.StatsText[3]));
+	if(app.Stats.Sources.size()) {
+		cnst ::llc::SIPv4End & source = app.Stats.Sources[app.Stats.Sources.size() - 1].Source;
+		char endpoint[32] = {};
+		if_true_fe(::sprintf_s(endpoint, "%u.%u.%u.%u:%u", LLC_IPV4_EXPAND(source)) < 0);
+		app.StatsText[4] = {};
+		if_fail_fe(::llc::append_strings(app.StatsText[4], "Last source: ", endpoint));
+		if_fail_fe(::llc::controlTextSet(gui, app.StatsSource, app.StatsText[4]));
+	}
 	::llc::sleep(1);
 	rtrn 0;
 }
