@@ -164,7 +164,7 @@ sttc ::llc::err_t fileServerLayout(SApplication & app) {
 	if_fail_fe(::llc::append_strings(app.StatsText[0], "Events: ", app.Stats.EventCount, "  Writes: ", app.Stats.AppliedWriteCount, '/', app.Stats.WriteCount));
 	if_fail_fe(::llc::controlTextSet(gui, app.StatsEvents, app.StatsText[0]));
 	app.StatsText[1] = {};
-	if_fail_fe(::llc::append_strings(app.StatsText[1], "Files: ", fileCount, "  Directories: ", app.Stats.AppliedDirectoryCreateCount));
+	if_fail_fe(::llc::append_strings(app.StatsText[1], "Files: ", fileCount, "  Created: ", app.Stats.FileCreateCount, "  Dirs: ", app.Stats.AppliedDirectoryCreateCount));
 	if_fail_fe(::llc::controlTextSet(gui, app.StatsFiles, app.StatsText[1]));
 	app.StatsText[2] = {};
 	if_fail_fe(::llc::append_strings(app.StatsText[2], "Distinct ranges / 1 s: ", recentRanges));
