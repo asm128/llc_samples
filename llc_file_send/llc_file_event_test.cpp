@@ -84,7 +84,8 @@ if(reject) {
 ::llc::SFileEventRangeHashQuery rejected = {};
 input = request.Data;
 if_fail_fe(rejected.Load(input));
-if_fail_fe(::llc::fileEventRangeHashResult(receipt, {rejected.Name, rejected.Range, rejected.Generation, (::llc::u3_t)0, (::llc::err_t)-1}));
+receipt.Type = ::llc::FILE_EVENT_RangeHashResult;
+if_fail_fe((::llc::SFileEventRangeHashResult{rejected.Name, rejected.Range, rejected.Generation, (::llc::u3_t)0, (::llc::err_t)-1}.Save(receipt.Data)));
 }
 else {
 bool responseReady = false;
@@ -197,9 +198,8 @@ if_true_fe(!responseReady);
 
 sttc ::llc::err_t eventEnvelopeTest() {
 	cnst ::llc::u0_t marker[] = {0xA5, 0x5A};
-	::llc::SEvent<::llc::FILE_EVENT> file = {};
+	::llc::SEvent<::llc::FILE_EVENT> file = {::llc::FILE_EVENT_QueryWorkingDirectory};
 	if_fail_fe(file.Data.append(::llc::vcu0_c{marker}));
-	if_fail_fe(::llc::fileEventWorkingDirectoryQuery(file));
 	if_true_fe(file.Type != ::llc::FILE_EVENT_QueryWorkingDirectory || file.Data.size() != sizeof(marker) || file.Data[0] != marker[0] || file.Data[1] != marker[1]);
 
 	::llc::SEvent<::llc::EVENT_PROCESS> process = {};
@@ -252,7 +252,8 @@ sttc ::llc::err_t fileEventTest() {
 	::llc::au0_t wire;
 	::llc::vcu0_t input;
 	::llc::SEvent<::llc::FILE_EVENT> received;
-	if_fail_fe(::llc::fileEventWriteRange(event, {fileName, {0, sizeof(first)}, ::llc::vcu0_c{first}}));
+	event.Type = ::llc::FILE_EVENT_WriteRange;
+	if_fail_fe((::llc::SFileEventWriteRange{fileName, {0, sizeof(first)}, ::llc::vcu0_c{first}}.Save(event.Data)));
 	if_fail_fe(event.Save(wire));
 	input = wire;
 	if_fail_fe(received.Load(input));
@@ -260,7 +261,8 @@ sttc ::llc::err_t fileEventTest() {
 	if_fail_fe(::llc::fileEventApply(received));
 
 	::llc::SEvent<::llc::FILE_EVENT> receipt;
-	if_fail_fe(::llc::fileEventQueryRangeHash(receipt, {fileName, {0, sizeof(first)}, 7}));
+	receipt.Type = ::llc::FILE_EVENT_QueryRangeHash;
+	if_fail_fe((::llc::SFileEventRangeHashQuery{fileName, {0, sizeof(first)}, 7}.Save(receipt.Data)));
 	::llc::au0_t receiptWire;
 	if_fail_fe(receipt.Save(receiptWire));
 	input = receiptWire;
@@ -283,7 +285,8 @@ sttc ::llc::err_t fileEventTest() {
 
 	::llc::SEvent<::llc::FILE_EVENT> directoryEvent;
 	::llc::au0_t directoryWire;
-	if_fail_fe(::llc::fileEventCreateDirectory(directoryEvent, {treeName}));
+	directoryEvent.Type = ::llc::FILE_EVENT_CreateDirectory;
+	if_fail_fe((::llc::SFileEventPath{treeName}.Save(directoryEvent.Data)));
 	if_fail_fe(directoryEvent.Save(directoryWire));
 	input = directoryWire;
 	::llc::SEvent<::llc::FILE_EVENT> receivedDirectory;
@@ -291,7 +294,7 @@ sttc ::llc::err_t fileEventTest() {
 	if_fail_fe(::llc::fileEventApply(receivedDirectory));
 	if_fail_fe(::llc::fileEventApply(receivedDirectory));
 	directoryEvent.Data.clear();
-	if_fail_fe(::llc::fileEventCreateDirectory(directoryEvent, {nestedDirectory}));
+	if_fail_fe((::llc::SFileEventPath{nestedDirectory}.Save(directoryEvent.Data)));
 	directoryWire.clear();
 	if_fail_fe(directoryEvent.Save(directoryWire));
 	input = directoryWire;
@@ -300,7 +303,7 @@ sttc ::llc::err_t fileEventTest() {
 	if_fail_fe(::llc::fileEventApply(receivedDirectory));
 
 	event.Data.clear();
-	if_fail_fe(::llc::fileEventWriteRange(event, {nestedFile, {0, sizeof(first)}, ::llc::vcu0_c{first}}));
+	if_fail_fe((::llc::SFileEventWriteRange{nestedFile, {0, sizeof(first)}, ::llc::vcu0_c{first}}.Save(event.Data)));
 	wire.clear();
 	if_fail_fe(event.Save(wire));
 	input = wire;
@@ -308,7 +311,7 @@ sttc ::llc::err_t fileEventTest() {
 	if_fail_fe(::llc::fileEventApply(received));
 	if_fail_fe(::llc::fileEventApply(received));
 	event.Data.clear();
-	if_fail_fe(::llc::fileEventWriteRange(event, {nestedFile, {70000, sizeof(tail)}, ::llc::vcu0_c{tail}}));
+	if_fail_fe((::llc::SFileEventWriteRange{nestedFile, {70000, sizeof(tail)}, ::llc::vcu0_c{tail}}.Save(event.Data)));
 	wire.clear();
 	if_fail_fe(event.Save(wire));
 	input = wire;
@@ -321,7 +324,7 @@ sttc ::llc::err_t fileEventTest() {
 	if_fail_fe(::llc::fileToMemory(nestedFile, nestedTail, 3, 70000));
 	if_true_fe(nestedTail.size() != 3 || nestedTail[0] != tail[0] || nestedTail[1] != tail[1] || nestedTail[2] != tail[2]);
 	receipt.Data.clear();
-	if_fail_fe(::llc::fileEventQueryRangeHash(receipt, {nestedFile, {70000, sizeof(tail)}, 8}));
+	if_fail_fe((::llc::SFileEventRangeHashQuery{nestedFile, {70000, sizeof(tail)}, 8}.Save(receipt.Data)));
 	input = receipt.Data;
 	if_fail_fe(queryPayload.Load(input));
 	if_true_fe(queryPayload.Name != nestedFile || queryPayload.Range.Offset != 70000 || queryPayload.Range.Count != sizeof(tail) || queryPayload.Generation != 8);
@@ -334,13 +337,13 @@ input = nestedReply.Data;
 if_fail_fe(resultPayload.Load(input));
 if_true_fe(resultPayload.Name != nestedFile || resultPayload.Range.Offset != 70000 || resultPayload.Range.Count != sizeof(tail) || resultPayload.Generation != 8 || resultPayload.Result || resultPayload.Hash != expectedNestedHash);
 receipt.Data.clear();
-if_fail_fe(::llc::fileEventQueryRangeHash(receipt, {nestedFile, {70004, 1}, 9}));
+if_fail_fe((::llc::SFileEventRangeHashQuery{nestedFile, {70004, 1}, 9}.Save(receipt.Data)));
 if_true_fe(false == ::llc::failed(::llc::fileEventApply(receipt, nestedReply, responseReady)));
 
 
 	event.Data.clear();
 	wire.clear();
-	if_fail_fe(::llc::fileEventWriteRange(event, {fileName, {1, sizeof(second)}, ::llc::vcu0_c{second}}));
+	if_fail_fe((::llc::SFileEventWriteRange{fileName, {1, sizeof(second)}, ::llc::vcu0_c{second}}.Save(event.Data)));
 	if_fail_fe(event.Save(wire));
 	input = wire;
 	if_fail_fe(received.Load(input));
