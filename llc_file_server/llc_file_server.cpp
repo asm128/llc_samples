@@ -4,18 +4,18 @@
 #include "llc_parse.h"
 #include "llc_runtime.h"
 #include "llc_server_app.h"
+#include "llc_string.h"
 #include "llc_system_event.h"
 #include "llc_tcpip.h"
 
-#include <csignal>
-#include <string>
+#include <signal.h>
 #ifdef LLC_WINDOWS
 #	include <Windows.h>
 #else
 #	include <unistd.h>
 #endif
 
-static volatile std::sig_atomic_t fileServerRunning = 1;
+static volatile sig_atomic_t fileServerRunning = 1;
 
 static void fileServerStop(int) {
 	fileServerRunning = 0;
@@ -62,11 +62,11 @@ static ::llc::err_t fileServerMain(::llc::SRuntimeValues & runtimeValues) {
 			rtrn -1;
 		port = (::llc::u1_t)parsedPort;
 	}
-	cnst std::string root(values[0].begin(), values[0].end());
+	cnst ::llc::string root(values[0]);
 #ifdef LLC_WINDOWS
-	if(!::SetCurrentDirectoryA(root.c_str()))
+	if(!::SetCurrentDirectoryA(root.begin()))
 #else
-	if(::chdir(root.c_str()))
+	if(::chdir(root.begin()))
 #endif
 		rtrn -1;
 	if_fail_fe(::llc::tcpipInitialize());
@@ -80,9 +80,9 @@ static ::llc::err_t fileServerMain(::llc::SRuntimeValues & runtimeValues) {
 		::llc::tcpipShutdown();
 		rtrn result;
 	}
-	std::signal(SIGINT, fileServerStop);
-	std::signal(SIGTERM, fileServerStop);
-	always_printf("LLC file server listening on UDP port %u in %s.", (::llc::u2_t)port, root.c_str());
+	::signal(SIGINT, fileServerStop);
+	::signal(SIGTERM, fileServerStop);
+	always_printf("LLC file server listening on UDP port %u in %s.", (::llc::u2_t)port, root.begin());
 	while(fileServerRunning) {
 		result = ::llc::serverUpdate(server, gui);
 		if(::llc::failed(result))
