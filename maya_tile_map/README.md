@@ -12,11 +12,11 @@ LLC master includes merged [#197](https://github.com/asm128/llc/pull/197) for GN
 
 ## Build
 
-For premerge testing, the local LLC integration checkout at `D:\enterprise\codebases\ProjectFileAuditor\llc_integrated_editor_validation` commit `257d2fd` combines master `d3e58eb`, the animation content restored by #214, #200 frustum rendering, and optional #201 mirrors. Its compiled source and project files match the tested `727ddbb` stack; the merge to `257d2fd` changed only `llc.sln`. After #214 and #200 merge, point `LLCRoot` at the updated LLC master checkout. These Debug x64 commands keep build products outside the source trees:
+For premerge testing, the local LLC integration checkout at `D:\enterprise\codebases\ProjectFileAuditor\llc_shared_vertex_final_validation` commit `0ccce8e` combines master `d3e58eb`, the animation content restored by #214, #200 frustum rendering with direct `planef2_t` and `SVertexPosition*` types, and optional #201 mirrors. Compared with the validated `dc939c7` stack, its compiled rendering flow and data layout are unchanged; the six touched files use direct type names, with layout assertions retained. The final Debug x64 engine/editor builds and paired GDI/D3D captures passed. After #214 and #200 merge, point `LLCRoot` at the updated LLC master checkout. These Debug x64 commands keep build products outside the source trees:
 
 ```powershell
 $msbuild = 'C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe'
-$llc = 'D:\enterprise\codebases\ProjectFileAuditor\llc_integrated_editor_validation'
+$llc = 'D:\enterprise\codebases\ProjectFileAuditor\llc_shared_vertex_final_validation'
 $samples = 'D:\enterprise\codebases\SpriteSceneRepair\llc_samples'
 $build = 'C:\llc_projectfileauditor_build\maya_tile_map_current_Debug_x64'
 New-Item -ItemType Directory -Force "$build\out", "$build\engine", "$build\int\llc", "$build\int\engine", "$build\int\editor" | Out-Null
