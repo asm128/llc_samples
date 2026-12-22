@@ -1,6 +1,6 @@
 # MELINA file server
 
-This windowed application runs the LLC UDP server and handles `SYSTEM_EVENT_File` requests through `llc::serverFileEventsProcess`. The IDE uses the same LLC receiver.
+This windowed application runs the LLC UDP server. Its existing `processEvents` pass routes each `SYSTEM_EVENT_File` request to `llc::serverFileEventProcess`; that adapter extracts the file event and sends any reply. `llc::fileEventApply` owns the choice of file operation. The IDE routes file, process, and AI events in one pass over its received queue and uses the same adapter for file replies.
 
 Build `llc_file_server` from `llc_samples.slnx` with `Debug|x64`. The checkout needs the LLC event-envelope branch with `llc_file_event_server.h` until that work is merged.
 
