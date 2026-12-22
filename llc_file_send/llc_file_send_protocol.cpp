@@ -65,7 +65,7 @@ namespace llc_file_send {
 			rtrn -1;
 		if_fail_fe(::llc::crcGenerate(bytes, transfer.Hashes[iRange]));
 		::llc::SEvent<::llc::FILE_EVENT> event;
-		if_fail_fe(::llc::fileEventWriteRange(event, fileSendName(transfer), range, bytes));
+		if_fail_fe(::llc::fileEventWriteRange(event, {fileSendName(transfer), range, bytes}));
 		::llc::au0_t serialized;
 		if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::SYSTEM_EVENT_File, event));
 		if_fail_fe(transfer.WriteHandles[iRange] = ::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, transfer.Options.Encrypt, transfer.Options.Compress, transfer.Options.RetryCount));
@@ -85,7 +85,7 @@ namespace llc_file_send {
 			rtrn -1;
 		cnst ::llc::rangeu3_t range = { (::llc::u3_t)iRange * transfer.Options.ChunkSize, fileSendRangeCount(transfer, iRange) };
 		::llc::SEvent<::llc::FILE_EVENT> event;
-		if_fail_fe(::llc::fileEventQueryRangeHash(event, fileSendName(transfer), range, (::llc::u2_t)(transfer.Queried[iRange] + 1)));
+		if_fail_fe(::llc::fileEventQueryRangeHash(event, {fileSendName(transfer), range, (::llc::u2_t)(transfer.Queried[iRange] + 1)}));
 		::llc::au0_t serialized;
 		if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::SYSTEM_EVENT_File, event));
 		if_fail_fe(::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, transfer.Options.Encrypt, transfer.Options.Compress, transfer.Options.RetryCount));
@@ -96,20 +96,17 @@ namespace llc_file_send {
 	}
 
 	static ::llc::err_t fileSendHandleRangeHashResult(SFileSend & transfer, cnst ::llc::SEventView<::llc::FILE_EVENT> & event) {
-		::llc::vcst_t name = {};
-		::llc::rangeu3_t range = {};
-		::llc::u2_t generation = {};
-		::llc::u3_t hash = {};
-		::llc::err_t result = {};
-		if_fail_fe(::llc::fileEventRangeHashResultView(event.Data, name, range, generation, hash, result));
-		if(name != fileSendName(transfer) || range.Offset % transfer.Options.ChunkSize)
+		::llc::SFileEventRangeHashResult payload = {};
+		::llc::vcu0_t input = event.Data;
+		if_fail_fe(payload.Load(input));
+		if(payload.Name != fileSendName(transfer) || payload.Range.Offset % transfer.Options.ChunkSize)
 			rtrn 0;
-		cnst ::llc::u3_t iRange = range.Offset / transfer.Options.ChunkSize;
-		if(iRange >= transfer.NextRange || generation != transfer.Queried[iRange] || transfer.PendingQuery[iRange] || transfer.Responded[iRange] || range.Count != fileSendRangeCount(transfer, iRange))
+		cnst ::llc::u3_t iRange = payload.Range.Offset / transfer.Options.ChunkSize;
+		if(iRange >= transfer.NextRange || payload.Generation != transfer.Queried[iRange] || transfer.PendingQuery[iRange] || transfer.Responded[iRange] || payload.Range.Count != fileSendRangeCount(transfer, iRange))
 			rtrn 0;
 		transfer.Responded[iRange] = 1;
 		transfer.WaitTicks = 0;
-		if(!::llc::failed(result) && hash == transfer.Hashes[iRange] && !transfer.Confirmed[iRange]) {
+		if(!::llc::failed(payload.Result) && payload.Hash == transfer.Hashes[iRange] && !transfer.Confirmed[iRange]) {
 			transfer.Confirmed[iRange] = 1;
 			++transfer.ConfirmedCount;
 		}

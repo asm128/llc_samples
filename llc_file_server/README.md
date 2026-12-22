@@ -4,7 +4,7 @@ This windowed application runs the LLC UDP server. Its existing `processEvents` 
 
 Build `llc_file_server` from `llc_samples.slnx` with `Debug|x64`. The checkout needs the matching LLC event-envelope branch with `llc_file_event_server.h` until that work is merged. `FILE_EVENT` values changed to start at zero; build the sender and receiver against the same LLC revision.
 
-The sender and receiver on these branches use the same typed file-event payload layout. A `WriteRange` contains a fixed header (offset, count, path length), followed by path bytes and content bytes. Range-hash query and result events have fixed headers followed by path bytes. Directory names are raw path bytes. Builds from before this layout change are incompatible with these file events; rebuild both endpoints from the matching LLC and `llc_samples` branches. SSiege supplies the parent/child event dispatch pattern; the file payload layout is defined in LLC's `llc_event_file.h`.
+File-event payloads have concrete `Save(output)` and `Load(input)` implementations in LLC's `llc_event_file.h`. They compose fields with LLC's `saveView`/`savePOD` and `loadView`/`loadPOD` helpers. Rebuild both endpoints from the matching LLC and `llc_samples` branches; the intermediate packed-header format from the earlier PR revision is incompatible.
 
 Run from the intended working directory:
 
