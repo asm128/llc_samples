@@ -16,4 +16,6 @@ llc_file_server.exe -serve D:\path\to\receive\root 9867
 
 The root must already exist. The application changes its working directory to that root, so relative file-event names resolve there. The optional port defaults to `9867`. The window shows server status and has Stop, Restart, and Exit controls.
 
+The receiver passes an `SFileServerStats` instance to the existing LLC file-event handler. It records event and file counts per source address and port, and appends each received event to `<root>/llc-file-events.tsv` before applying it. Mutation results are appended as a second row. Each row includes time, phase, source, event type, range, byte count, result, and file name; file content is omitted. The journal is flushed on each event so it survives an application exit or crash.
+
 For a sender on the same Windows host, use the IPv4 address of the selected network adapter. In the local test, connecting to `127.0.0.1` failed with “The requested address is not valid in its context”; connecting to the host's active adapter address succeeded. The server must be listening on the chosen port.
