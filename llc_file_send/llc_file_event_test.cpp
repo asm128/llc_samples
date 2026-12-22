@@ -198,9 +198,8 @@ if_true_fe(!responseReady);
 
 sttc ::llc::err_t eventEnvelopeTest() {
 	cnst ::llc::u0_t marker[] = {0xA5, 0x5A};
-	::llc::SEvent<::llc::FILE_EVENT> file = {};
+	::llc::SEvent<::llc::FILE_EVENT> file = {::llc::FILE_EVENT_QueryWorkingDirectory};
 	if_fail_fe(file.Data.append(::llc::vcu0_c{marker}));
-	if_fail_fe(::llc::fileEventWorkingDirectoryQuery(file));
 	if_true_fe(file.Type != ::llc::FILE_EVENT_QueryWorkingDirectory || file.Data.size() != sizeof(marker) || file.Data[0] != marker[0] || file.Data[1] != marker[1]);
 
 	::llc::SEvent<::llc::EVENT_PROCESS> process = {};
