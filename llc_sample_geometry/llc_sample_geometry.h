@@ -23,7 +23,6 @@ stct SSampleGeometry {
 	::llc::cid_t			Performance		= ::llc::CID_INVALID;
 	::llc::astsc_t<32>		ScaleText		= {};
 	::llc::astsc_t<96>		PerformanceText	= {};
-	::llc::s1_t				ClientTheme		= 0;
 	::llc::s1_t				Maximized		= -1;
 	::llc::rect2s1_t			RestoreArea		= {};
 	::llc::cid_t			DragControl		= ::llc::CID_INVALID;

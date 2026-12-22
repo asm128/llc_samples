@@ -1,5 +1,5 @@
 #include "llc_file_send.h"
-#include "llc_file_event.h"
+#include "llc_event_file.h"
 #include "llc_path.h"
 #include "llc_chrono.h"
 
@@ -123,7 +123,6 @@ namespace llc_file_send {
 			if_fail_fe(::llc::pathFilename(sourcePath, destinationName));
 			if(!destinationName.size())
 				rtrn -1;
-			if_fail_fe(::llc::fileEventPathValidate(destinationName));
 			transfer.CurrentEntry.SourcePath = sourcePath;
 			transfer.CurrentEntry.DestinationName = destinationName;
 			transfer.CurrentEntryReady = true;
@@ -141,7 +140,6 @@ namespace llc_file_send {
 		if_fail_fe(::llc::pathFilename(normalizedSource, rootName));
 		if(!rootName.size())
 			rtrn -1;
-		if_fail_fe(::llc::fileEventPathValidate(rootName));
 		transfer.RootDestinationName = rootName;
 		transfer.CurrentEntry.SourcePath = normalizedSource;
 		transfer.CurrentEntry.DestinationName = rootName;
@@ -191,7 +189,6 @@ namespace llc_file_send {
 				if_fail_fe(fileSendPathIsDirectory(sourceName, isDirectory));
 #endif
 			if_fail_fe(::llc::append_strings(destinationName, frame.DestinationName, '/', entryName));
-			if_fail_fe(::llc::fileEventPathValidate(destinationName));
 			frame.CurrentReady = false;
 			cnst ::llc::err_t advanceResult = fileSendDirectoryAdvance(frame);
 			if(::llc::failed(advanceResult))

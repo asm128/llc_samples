@@ -17,30 +17,19 @@ stct SFileScroll {
 	s3_t				Value				= 0;
 };
 
-stct SFileViewport {
-	cid_t				IdRoot				= -1;
-	cid_t				IdTitle			= -1;
-	cid_t				IdClient			= -1;
-	cid_t				IdClose			= -1;
-	cid_t				IdMinimize			= -1;
-	cid_t				IdResize			= -1;
-	SFileScroll			ScrollX				= {};
-	SFileScroll			ScrollY				= {};
-};
-
 stct SFileControlList {
 	cid_t				IdRoot				= -1;
 	acid				IdControls			= {};
 };
 
 stct SPathList {
-	SFileViewport		Viewport			= {};
+	cid_t				IdViewport			= -1;
 	SFileControlList	Files				= {};
 	SPathTree			PathContents		= {};
 };
 
 stct SFileEditor {
-	SFileViewport		Viewport			= {};
+	cid_t				IdViewport			= -1;
 	SFileControlList	Lines				= {};
 	string				FilePath			= {};
 	string				FileText			= {};

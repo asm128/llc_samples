@@ -39,6 +39,8 @@ stct SSampleGUIViewport {
 	::llc::SControlPlacement InputPlacement = {};
 	::llc::string RenamePath = {};
 	::llc::u2_t			FolderOffset		= 0;
+	::llc::u2_t			DesktopRowCapacity	= 0;
+	::llc::u2_t			DesktopFileMaxBytes	= 0;
 	::llc::string			OpenFile			= {};
 	::llc::string			FileBytes			= {};
 	::llc::string			FileDisplay		= {};

@@ -339,8 +339,5 @@
   <ItemGroup>
     <ClCompile Include="llc_sample_gui.cpp" />
   </ItemGroup>
-  <ItemGroup>
-    <ClInclude Include="llc_sample_gui.h" />
-  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

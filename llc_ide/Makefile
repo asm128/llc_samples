@@ -61,7 +61,8 @@ $(OutDir)/llc.a:
 
 build: $(IntDir) $(EngineIntDir) $(OBJ) $(EngineObj) $(LIBS)
 	mkdir -p $(OutDir)
-	$(CC) $(OBJ) $(EngineObj) $(CFLAGS) $(LINK_FLAGS) -o $(OutDir)/$(ProjectName).bin $(LIBS) $(GCCLIBS)
+	$(CC) $(OBJ) $(EngineObj) $(CFLAGS) -static -o $(OutDir)/$(ProjectName).bin $(LIBS) $(GCCLIBS)
+	cp ../../llc/llc/llc_config.json $(OutDir)/llc_config.json
 
 $(IntDir) $(EngineIntDir):
 	mkdir -p $@
