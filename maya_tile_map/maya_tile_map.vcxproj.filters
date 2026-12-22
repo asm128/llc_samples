@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClCompile Include="maya_tile_map.cpp" />
+    <ClCompile Include="fixtures.cpp" />
+    <ClCompile Include="engine_scene.cpp" />
+    <ClCompile Include="engine_render.cpp" />
+    <ClCompile Include="editor_sprite.cpp" />
+    <ClCompile Include="terrain_mesh.cpp" />
+    <ClInclude Include="fixtures.h" />
+    <ClInclude Include="engine_scene.h" />
+    <ClInclude Include="engine_render.h" />
+    <ClInclude Include="editor_sprite.h" />
+    <ClInclude Include="terrain_mesh.h" />
+  </ItemGroup>
+</Project>
