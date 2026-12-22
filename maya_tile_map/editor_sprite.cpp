@@ -80,8 +80,8 @@ llc::err_t attachSelectionSprite(EngineScene & scene, const llc::SGNDFileContent
 
     llc::SGeometryBuffers geometry{};
     const llc::n3f2_t positions[] = {
-        {-.38f, 0, -.38f}, {.38f, 0, -.38f},
-        {-.38f, 0, .38f}, {.38f, 0, .38f}
+        {0, 0, -.38f}, {.38f, 0, 0},
+        {-.38f, 0, 0}, {0, 0, .38f}
     };
     const llc::n2f2_t uvs[] = {{0, 0}, {1, 0}, {0, 1}, {1, 1}};
     for(unsigned i = 0; i < 4; ++i)
@@ -114,23 +114,22 @@ llc::err_t attachSelectionSprite(EngineScene & scene, const llc::SGNDFileContent
     surface.Desc.Dimensions = {64, 64};
     if(surface.Data.resize(64 * 64 * sizeof(llc::bgra)) < 0) return -1;
     auto * pixels = reinterpret_cast<llc::bgra *>(surface.Data.begin());
-    std::fill_n(pixels, 64 * 64, llc::bgra{0, 0, 0, 0});
+    std::fill_n(pixels, 64 * 64, llc::bgra{72, 181, 255, 255});
     constexpr std::array<llc::bgra, 4> colors = {
-        llc::bgra{72, 181, 255, 238}, llc::bgra{232, 198, 76, 238},
-        llc::bgra{226, 113, 225, 238}, llc::bgra{109, 230, 131, 238}
+        llc::bgra{72, 181, 255, 255}, llc::bgra{232, 198, 76, 255},
+        llc::bgra{226, 113, 225, 255}, llc::bgra{109, 230, 131, 255}
     };
     for(unsigned frame = 0; frame < colors.size(); ++frame)
         for(int y = 0; y < 32; ++y)
             for(int x = 0; x < 32; ++x) {
                 const int radius = std::abs(x - 15) + std::abs(y - 15);
-                if(radius > 12) continue;
-                llc::bgra color = radius < 4 ? llc::bgra{255, 255, 255, 246} : colors[frame];
+                llc::bgra color = radius < 4 ? llc::bgra{255, 255, 255, 255} : colors[frame];
                 const unsigned atlasX = (frame % 2) * 32 + static_cast<unsigned>(x);
                 const unsigned atlasY = (frame / 2) * 32 + static_cast<unsigned>(y);
                 pixels[atlasY * 64 + atlasX] = color;
             }
 
-    skin.Material.Color.Diffuse.a = .999f;
+    skin.Material.Color.Diffuse.a = 1.0f;
     return prepareMarkerFrames(*engine.Scene, static_cast<llc::u2_t>(node), marker);
 }
 }
