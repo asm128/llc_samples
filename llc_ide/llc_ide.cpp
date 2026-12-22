@@ -1,6 +1,6 @@
 #include "llc_ide.h"
 #include "llc_client_app.h"
-#include "llc_event_file.h"
+#include "llc_file_event_server.h"
 #include "llc_process_event.h"
 #include "llc_server_app.h"
 #include "../llc_file_selection.h"
@@ -2435,27 +2435,7 @@ if_fail_w(app.RemoteConsoles.for_each([](::llc::pobj<SLocalConsole> & console) {
 }
 
 ::llc::err_t receiveFileEvents(SApplication & app) {
-	rtrn ::llc::processEvents<::llc::SEventSystem, SApplication>(app.Server.QueueReceived, app,
-		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEventSystem & parent) {
-			if(parent.Type != ::llc::SYSTEM_EVENT_File)
-				rtrn 0;
-			::llc::SEvent<::llc::FILE_EVENT> event = {};
-			if_fail_fe(parent.ExtractChild(event));
-			if(event.Type == ::llc::FILE_EVENT_WriteRange || event.Type == ::llc::FILE_EVENT_CreateDirectory) {
-				if_fail_w(::llc::fileEventApply(event));
-				rtrn 0;
-			}
-			if(event.Type == ::llc::FILE_EVENT_QueryRangeHash || event.Type == ::llc::FILE_EVENT_QueryWorkingDirectory || event.Type == ::llc::FILE_EVENT_QueryDirectory) {
-				::llc::SEvent<::llc::FILE_EVENT> reply;
-				if_fail_fe(::llc::fileEventApply(event, reply));
-				if_true_fe(iClient >= app.Server.SocketServer.Clients.size() || !app.Server.SocketServer.Clients[iClient]);
-				::llc::SConnection & client = *app.Server.SocketServer.Clients[iClient];
-				::llc::au0_t serialized;
-				if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::SYSTEM_EVENT_File, reply));
-				rtrn ::llc::connectionPushData(client, client.Queue, serialized, true, true, 3);
-			}
-			rtrn 0;
-		});
+	rtrn ::llc::serverFileEventsProcess(app.Server);
 }
 
 ::llc::err_t update(SApplication & app, bool systemRequestedExit) {
