@@ -4,6 +4,8 @@ This windowed application runs the LLC UDP server. Its existing `processEvents` 
 
 Build `llc_file_server` from `llc_samples.slnx` with `Debug|x64`. The checkout needs the matching LLC event-envelope branch with `llc_file_event_server.h` until that work is merged. `FILE_EVENT` values changed to start at zero; build the sender and receiver against the same LLC revision.
 
+File-event payloads have concrete `Save(output)` and `Load(input)` implementations in LLC's `llc_event_file.h`. They compose fields with LLC's `saveView`/`savePOD` and `loadView`/`loadPOD` helpers. Rebuild both endpoints from the matching LLC and `llc_samples` branches; the intermediate packed-header format from the earlier PR revision is incompatible.
+
 Run from the intended working directory:
 
 ```powershell
