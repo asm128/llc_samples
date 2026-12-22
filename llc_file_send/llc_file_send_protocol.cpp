@@ -102,15 +102,24 @@ namespace llc_file_send {
 		if(payload.Name != fileSendName(transfer) || payload.Range.Offset % transfer.Options.ChunkSize)
 			rtrn 0;
 		cnst ::llc::u3_t iRange = payload.Range.Offset / transfer.Options.ChunkSize;
-		if(iRange >= transfer.NextRange || payload.Generation != transfer.Queried[iRange] || transfer.PendingQuery[iRange] || transfer.Responded[iRange] || payload.Range.Count != fileSendRangeCount(transfer, iRange))
+		if(iRange >= transfer.NextRange || payload.Range.Count != fileSendRangeCount(transfer, iRange))
+			rtrn 0;
+		if(payload.Generation && payload.Generation <= transfer.Queried[iRange] && !::llc::failed(payload.Result) && payload.Hash == transfer.Hashes[iRange]) {
+			if(!transfer.Confirmed[iRange]) {
+				transfer.Confirmed[iRange] = 1;
+				++transfer.ConfirmedCount;
+			}
+			transfer.Responded[iRange] = 1;
+			transfer.RetryWrite[iRange] = 0;
+			transfer.PendingQuery[iRange] = 0;
+			transfer.WaitTicks = 0;
+			rtrn 0;
+		}
+		if(payload.Generation != transfer.Queried[iRange] || transfer.PendingQuery[iRange] || transfer.Responded[iRange])
 			rtrn 0;
 		transfer.Responded[iRange] = 1;
 		transfer.WaitTicks = 0;
-		if(!::llc::failed(payload.Result) && payload.Hash == transfer.Hashes[iRange] && !transfer.Confirmed[iRange]) {
-			transfer.Confirmed[iRange] = 1;
-			++transfer.ConfirmedCount;
-		}
-		else if(!transfer.Confirmed[iRange])
+		if(!transfer.Confirmed[iRange])
 			transfer.RetryWrite[iRange] = 1;
 		rtrn 0;
 	}
