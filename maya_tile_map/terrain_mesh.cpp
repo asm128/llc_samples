@@ -172,6 +172,9 @@ bool exportTerrainObj(const llc::SGNDFileContents & terrain, int selectedX, int 
         if(node.Vertices.size() % 4 || node.UVs.size() != node.Vertices.size()
         || node.VertexIndices.size() != node.Vertices.size() / 2) return false;
         for(unsigned base = 0; base < node.Vertices.size(); base += 4) {
+            if(direction != llc::TILE_FACE_FACING_TOP
+            && node.Vertices[base + 0].y == node.Vertices[base + 2].y
+            && node.Vertices[base + 1].y == node.Vertices[base + 3].y) continue;
             const auto & first = node.Vertices[base];
             if(!std::isfinite(first.x) || !std::isfinite(first.z)) return false;
             int tileX = static_cast<int>(std::lround(first.x));
