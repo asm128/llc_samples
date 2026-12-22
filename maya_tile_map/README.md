@@ -12,13 +12,13 @@ LLC master includes merged [#197](https://github.com/asm128/llc/pull/197) for GN
 
 ## Build
 
-For premerge testing, the local LLC integration checkout at `D:\enterprise\codebases\ProjectFileAuditor\llc_shared_vertex_final_validation` commit `0ccce8e` combines master `d3e58eb`, the animation content restored by #214, #200 frustum rendering with direct `planef2_t` and `SVertexPosition*` types, and optional #201 mirrors. Compared with the validated `dc939c7` stack, its compiled rendering flow and data layout are unchanged; the six touched files use direct type names, with layout assertions retained. The final Debug x64 engine/editor builds and paired GDI/D3D captures passed. After #214 and #200 merge, point `LLCRoot` at the updated LLC master checkout. These Debug x64 commands keep build products outside the source trees:
+For premerge testing, the local LLC integration checkout at `D:\enterprise\codebases\ProjectFileAuditor\llc_shared_vertex_final_validation` commit `bbe3ee4` combines master `d3e58eb`, the animation content restored by #214, frustum PR #200 at `fd07fef`, and mirror PR #201 at `92aeeb8`. Frustum clipping preserves the engine's separate position, normal, and UV arrays; the unused `SVertexPosition*` hierarchy is absent. The Debug x64 LLC, engine, editor, and proof helper builds passed. Paired GDI/D3D captures matched the previous validated images byte for byte, and the native GUI proof raised a tile and exported matching 121-vertex, 200-face OBJs in both backends. After #214 and #200 merge, point `LLCRoot` at the updated LLC master checkout. These Debug x64 commands keep build products outside the source trees:
 
 ```powershell
 $msbuild = 'C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe'
 $llc = 'D:\enterprise\codebases\ProjectFileAuditor\llc_shared_vertex_final_validation'
 $samples = 'D:\enterprise\codebases\SpriteSceneRepair\llc_samples'
-$build = 'C:\llc_projectfileauditor_build\maya_tile_map_current_Debug_x64'
+$build = 'C:\llc_projectfileauditor_build\maya_tile_map_soa_Debug_x64'
 New-Item -ItemType Directory -Force "$build\out", "$build\engine", "$build\int\llc", "$build\int\engine", "$build\int\editor" | Out-Null
 
 $previousCL = $env:CL
@@ -65,5 +65,10 @@ $out = 'D:\temp\maya_tile_map_proof'
 New-Item -ItemType Directory -Force $out | Out-Null
 & $msbuild "$samples\maya_tile_map\proof\proof_capture.vcxproj" /t:Build /p:Configuration=Debug /p:Platform=x64 "/p:OutDir=$build\out\" "/p:IntDir=$build\int\proof\" /m:2 /nologo /v:minimal
 if($LASTEXITCODE -ne 0) { throw 'Maya tile-map proof helper build failed.' }
-& "$build\out\maya_tile_map_proof.exe" "$build\out\maya_tile_map.exe" $out --capture-initial (Join-Path $out 'initial_app.bmp') --capture-on-edit (Join-Path $out 'raised_app.bmp') --export-on-edit (Join-Path $out 'raised.obj')
+foreach($renderer in 'gdi', 'd3d') {
+    $modeOut = Join-Path $out $renderer
+    New-Item -ItemType Directory -Force $modeOut | Out-Null
+    & "$build\out\maya_tile_map_proof.exe" "$build\out\maya_tile_map.exe" $modeOut --renderer $renderer --capture-initial (Join-Path $modeOut 'initial_app.bmp') --capture-on-edit (Join-Path $modeOut 'raised_app.bmp') --export-on-edit (Join-Path $modeOut 'raised.obj')
+    if($LASTEXITCODE -ne 0) { throw "$renderer GUI proof failed." }
+}
 ```
