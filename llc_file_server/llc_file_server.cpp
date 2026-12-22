@@ -3,7 +3,7 @@
 #include "llc_event_file.h"
 #include "llc_parse.h"
 #include "llc_runtime.h"
-#include "llc_socket_server.h"
+#include "llc_server_app.h"
 #include "llc_system_event.h"
 #include "llc_tcpip.h"
 
@@ -21,12 +21,8 @@ static void fileServerStop(int) {
 	fileServerRunning = 0;
 }
 
-static ::llc::err_t fileServerHandle(::llc::SSocketServer & server, ::llc::u2_t iClient, cnst ::llc::SMessage & message) {
-	if(message.Command.Command != ::llc::ENDPOINT_COMMAND_PAYLOAD || message.Command.Type != ::llc::ENDPOINT_COMMAND_TYPE_REQUEST || !message.Payload.size())
-		rtrn 0;
-	::llc::SEventSystem parent = {};
-	::llc::vcu0_t input = message.Payload;
-	if(::llc::failed(parent.Load(input)) || input.size() || parent.Type != ::llc::SYSTEM_EVENT_File)
+static ::llc::err_t fileServerHandle(::llc::SServer & server, ::llc::u2_t iClient, cnst ::llc::SEventSystem & parent) {
+	if(parent.Type != ::llc::SYSTEM_EVENT_File)
 		rtrn 0;
 	::llc::SEvent<::llc::FILE_EVENT> event = {};
 	if(::llc::failed(parent.ExtractChild(event)))
@@ -43,11 +39,11 @@ static ::llc::err_t fileServerHandle(::llc::SSocketServer & server, ::llc::u2_t 
 		warning_printf("Failed to answer file event type %u.", (::llc::u2_t)event.Type);
 		rtrn 0;
 	}
-	if(iClient >= server.Clients.size() || !server.Clients[iClient])
+	if(iClient >= server.SocketServer.Clients.size() || !server.SocketServer.Clients[iClient])
 		rtrn 0;
 	::llc::au0_t serialized = {};
 	if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::SYSTEM_EVENT_File, response));
-	::llc::SConnection & client = *server.Clients[iClient];
+	::llc::SConnection & client = *server.SocketServer.Clients[iClient];
 	rtrn ::llc::connectionPushData(client, client.Queue, serialized, true, true, 3);
 }
 
@@ -74,8 +70,12 @@ static ::llc::err_t fileServerMain(::llc::SRuntimeValues & runtimeValues) {
 #endif
 		rtrn -1;
 	if_fail_fe(::llc::tcpipInitialize());
-	::llc::SSocketServer server = {};
-	::llc::err_t result = ::llc::serverStart(server, port, 0);
+	::llc::SGUI gui = {};
+	::llc::SServer server = {};
+	server.Port = values.size() == 2 ? values[1] : ::llc::vcst_t{"9867"};
+	::llc::err_t result = ::llc::setupGUI(server.UI, gui);
+	if(!::llc::failed(result))
+		result = ::llc::serverStart(server, gui);
 	if(::llc::failed(result)) {
 		::llc::tcpipShutdown();
 		rtrn result;
@@ -83,24 +83,19 @@ static ::llc::err_t fileServerMain(::llc::SRuntimeValues & runtimeValues) {
 	std::signal(SIGINT, fileServerStop);
 	std::signal(SIGTERM, fileServerStop);
 	always_printf("LLC file server listening on UDP port %u in %s.", (::llc::u2_t)port, root.c_str());
-	::llc::aobj<::llc::apobj<::llc::SMessage>> received = {};
 	while(fileServerRunning) {
-		received.clear();
-		result = ::llc::serverPayloadCollect(server, received);
+		result = ::llc::serverUpdate(server, gui);
 		if(::llc::failed(result))
 			break;
-		result = received.enumerate([&server](::llc::u2_t iClient, ::llc::apobj<::llc::SMessage> & messages) {
-			return messages.for_each([&server, iClient](cnst ::llc::pobj<::llc::SMessage> & message) {
-				if(message)
-					if_fail_w(::fileServerHandle(server, iClient, *message));
-				rtrn 0;
+		result = ::llc::processEvents<::llc::SEventSystem, ::llc::SServer>(server.QueueReceived, server,
+			[](::llc::u2_t iClient, ::llc::SServer & state, cnst ::llc::SEventSystem & event) {
+				return ::fileServerHandle(state, iClient, event);
 			});
-		});
 		if(::llc::failed(result))
 			break;
 		::llc::sleep(1);
 	}
-	cnst ::llc::err_t stopResult = ::llc::serverStop(server);
+	cnst ::llc::err_t stopResult = ::llc::serverStop(server.SocketServer);
 	if(!::llc::failed(result))
 		result = stopResult;
 	cnst ::llc::err_t shutdownResult = ::llc::tcpipShutdown();
