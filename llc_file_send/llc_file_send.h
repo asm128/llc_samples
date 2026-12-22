@@ -26,7 +26,7 @@ namespace llc_file_send {
 		::llc::u2_t MaxRounds = 5;
 		::llc::u2_t MaxWaitTicks = 5000;
 		::llc::u3_t HashDelayMs = 50;
-		::llc::u3_t HashReplyTimeoutMs = 500;
+		::llc::u3_t HashReplyTimeoutMs = 5000;
 	};
 
 	struct SFileSend {
