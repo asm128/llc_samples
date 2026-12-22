@@ -90,9 +90,9 @@ static	::llc::err_t	processKeyboardEvent	(::ghg::SGalaxyHellApp & app, const ::l
 static	::llc::err_t	processSystemEvent		(::ghg::SGalaxyHellApp & app, const ::llc::SEventSystem & sysEvent) { 
 	switch(sysEvent.Type) {
 	default: break;
-	case ::llc::SYSTEM_EVENT_Screen		: if_true_e(failed(::llc::eventExtractAndHandle<::llc::EVENT_SCREEN	>(sysEvent, [&app](auto ev) { return processScreenEvent		(app, ev); }))); break;
-	case ::llc::SYSTEM_EVENT_Text		: if_true_e(failed(::llc::eventExtractAndHandle<::llc::EVENT_TEXT		>(sysEvent, [&app](auto ev) { return processTextEvent		(app, ev); }))); break;
-	case ::llc::SYSTEM_EVENT_Keyboard	: if_true_e(failed(::llc::eventExtractAndHandle<::llc::EVENT_KEYBOARD	>(sysEvent, [&app](auto ev) { return processKeyboardEvent	(app, ev); }))); break;
+	case ::llc::EVENT_SYSTEM_Screen		: if_true_e(failed(::llc::eventExtractAndHandle<::llc::EVENT_SCREEN	>(sysEvent, [&app](auto ev) { return processScreenEvent		(app, ev); }))); break;
+	case ::llc::EVENT_SYSTEM_Text		: if_true_e(failed(::llc::eventExtractAndHandle<::llc::EVENT_TEXT		>(sysEvent, [&app](auto ev) { return processTextEvent		(app, ev); }))); break;
+	case ::llc::EVENT_SYSTEM_Keyboard	: if_true_e(failed(::llc::eventExtractAndHandle<::llc::EVENT_KEYBOARD	>(sysEvent, [&app](auto ev) { return processKeyboardEvent	(app, ev); }))); break;
 	}
 	return 0;
 }
