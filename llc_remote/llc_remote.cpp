@@ -621,7 +621,9 @@ sttc ::llc::err_t fileEventReceive(SApplication & app) {
 			if(event.Type != ::llc::FILE_EVENT_QueryRangeHash)
 				return 0;
 			::llc::SEvent<::llc::FILE_EVENT> response;
-			if_fail_fe(::llc::fileEventApply(event, response));
+			bool responseReady = false;
+			if_fail_fe(::llc::fileEventApply(event, response, responseReady));
+			if_true_fe(!responseReady);
 			::llc::au0_t serialized;
 			if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::SYSTEM_EVENT_File, response));
 			::llc::SConnection & connection = app.Client.SocketClient.Connection;
