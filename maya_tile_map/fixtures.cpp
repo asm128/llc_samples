@@ -83,8 +83,8 @@ std::vector<std::uint8_t> makeRsmFixture() {
         u32(out, 0); f32(out, (v[0] + 0.8f) / 1.6f); f32(out, (v[2] + 0.8f) / 1.6f);
     }
     constexpr std::array<std::array<std::uint16_t, 3>, 6> faces = {{
-        {{0, 1, 4}}, {{1, 2, 4}}, {{2, 3, 4}}, {{3, 0, 4}},
-        {{0, 2, 1}}, {{0, 3, 2}}
+        {{0, 4, 1}}, {{1, 4, 2}}, {{2, 4, 3}}, {{3, 4, 0}},
+        {{0, 1, 2}}, {{0, 2, 3}}
     }};
     u32(out, static_cast<std::uint32_t>(faces.size()));
     for(const auto & face : faces) {

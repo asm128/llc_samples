@@ -242,8 +242,11 @@ namespace {
         if(body < 0) return body;
         item.RigidBody = static_cast<llc::u2_t>(body);
         if(engine.SetPhysicsActive(entity, false) < 0
-        || engine.SetPosition(entity, position) < 0
-        || engine.SetShader(entity, llc::psHidden, "psHidden") < 0) return -1;
+        || engine.SetPosition(entity, position) < 0) return -1;
+        const llc::err_t shader = model
+            ? engine.SetShader(entity, llc::psCylinderIn, "psCylinderIn")
+            : engine.SetShader(entity, llc::psHidden, "psHidden");
+        if(shader < 0) return shader;
 
         const auto & renderNode = engine.Scene->RenderNodes[node];
         auto & skin = *engine.Scene->Graphics->Skins[renderNode.Skin];
@@ -266,7 +269,9 @@ namespace {
         }
         color.a = selected ? 176 : 255;
         std::fill_n(reinterpret_cast<llc::bgra *>(surface.Data.begin()), pixels, color);
-        skin.Material.Color.Diffuse = {1, 1, 1, selected ? .55f : 1.0f};
+        skin.Material.Color.Diffuse = model
+            ? llc::rgbaf{color.r / 255.0f, color.g / 255.0f, color.b / 255.0f, 1.0f}
+            : llc::rgbaf{1, 1, 1, selected ? .55f : 1.0f};
         engine.Scene->RenderNodes.BaseTransforms[node].NodeSize = {
             model ? 3.0f : static_cast<float>(chunkSize),
             model ? 3.0f : 8.0f,

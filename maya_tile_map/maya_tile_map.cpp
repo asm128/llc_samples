@@ -660,8 +660,9 @@ namespace {
                                         static_cast<llc::s1_t>(app.viewport.top)},
                                        {static_cast<llc::s1_t>(app.viewport.right - app.viewport.left),
                                         static_cast<llc::s1_t>(app.viewport.bottom - app.viewport.top)}};
-        bool okay = app.renderer.renderScene(*app.engineScene, viewport,
-            {0.10f, 0.13f, 0.17f, 1.0f}, {0.3f, 1.0f, -0.4f}) >= 0;
+        const llc::SCamera * camera = activeCamera(*app.engineScene);
+        bool okay = camera && app.renderer.renderScene(*app.engineScene, viewport,
+            {0.10f, 0.13f, 0.17f, 1.0f}, camera->Position) >= 0;
         if(okay && mode == RenderMode::Software) {
             const auto & cpu = app.renderer.cpuTarget().Color;
             BITMAPINFO sceneInfo{};
@@ -979,6 +980,19 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
         if(!app.hasGnd || !app.hasRsm || app.gnd.lstTileGeometryData.size() != 100
         || !app.rsm.Nodes.size() || app.rsm.Nodes[0].Vertices.size() != 5
         || app.rsm.Nodes[0].Faces.size() != 6) return 6;
+        const auto & pyramid = app.rsm.Nodes[0];
+        llc::n3f2_t pyramidCenter{};
+        for(const auto & vertex : pyramid.Vertices) pyramidCenter = pyramidCenter + vertex;
+        pyramidCenter = pyramidCenter * (1.0f / pyramid.Vertices.size());
+        for(const auto & face : pyramid.Faces) {
+            for(const auto index : face.Vertices)
+                if(index < 0 || static_cast<unsigned>(index) >= pyramid.Vertices.size()) return 24;
+            const auto & a = pyramid.Vertices[face.Vertices[0]];
+            const auto & b = pyramid.Vertices[face.Vertices[1]];
+            const auto & c = pyramid.Vertices[face.Vertices[2]];
+            const auto faceCenter = (a + b + c) * (1.0f / 3.0f);
+            if((b - a).Cross(c - a).Dot(faceCenter - pyramidCenter) <= 0) return 24;
+        }
         const auto & beforeNeighbor = app.gnd.lstTileGeometryData[3 * 10 + 3];
         const float beforeNorth = beforeNeighbor.fHeight[0];
         const float beforeSouth = beforeNeighbor.fHeight[2];
