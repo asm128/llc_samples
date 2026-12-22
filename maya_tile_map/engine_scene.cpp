@@ -291,6 +291,12 @@ namespace {
         const llc::err_t body = engine.Integrator.Create();
         if(body < 0) return body;
         engine.Entities[entity].RigidBody = static_cast<llc::u2_t>(body);
+        // Empty render nodes keep the integrator's cached transform local.
+        // Parent-only rigid bodies would accumulate parent transforms on Update.
+        const llc::err_t node = engine.Scene->RenderNodes.Create();
+        if(node < 0) return node;
+        engine.Entities[entity].RenderNode = static_cast<llc::u2_t>(node);
+        engine.Scene->RenderNodes.Flags[node].NoDraw = true;
         if(engine.SetPhysicsActive(entity, false) < 0
         || engine.SetPosition(entity, position) < 0
         || engine.SetOrientation(entity, orientation) < 0) return -1;
