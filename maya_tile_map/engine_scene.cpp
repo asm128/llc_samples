@@ -243,6 +243,8 @@ namespace {
         item.RigidBody = static_cast<llc::u2_t>(body);
         if(engine.SetPhysicsActive(entity, false) < 0
         || engine.SetPosition(entity, position) < 0) return -1;
+        // RSM faces use outward normals; psHidden's fixed downward light suits
+        // the GND preview, while psCylinderIn uses the shared scene light.
         const llc::err_t shader = model
             ? engine.SetShader(entity, llc::psCylinderIn, "psCylinderIn")
             : engine.SetShader(entity, llc::psHidden, "psHidden");
