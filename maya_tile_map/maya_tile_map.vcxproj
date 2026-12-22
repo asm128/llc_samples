@@ -39,7 +39,7 @@
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup>
-    <LLCRoot Condition="'$(LLCRoot)'==''">$(ProjectDir)..\..\llc_latest_work</LLCRoot>
+    <LLCRoot Condition="'$(LLCRoot)'==''">$(ProjectDir)..\..\llc</LLCRoot>
   </PropertyGroup>
   <PropertyGroup>
     <OutDir>$(ProjectDir)..\..\$(Platform).$(Configuration)\</OutDir>

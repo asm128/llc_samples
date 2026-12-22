@@ -4,21 +4,21 @@
 
 Terrain and models are engine entities and render nodes in one `SEngineScene`. The selected tile marker is generated editor geometry with four atlas frames in that same scene; it does not load a Ragnarok SPR file or use `llc_engine_sprite`. One engine camera drives both LLC's software `drawScene` and D3D `d3dDrawEngineScene`, following `ssiege` and `llc_sample_geometry`. Press **C** for GDI or **D** for D3D; switching keeps the scene and camera. The editor's Win32 panels are overlaid on either engine viewport.
 
-Both renderers consume the engine's opaque/alpha render list and the six-plane camera frustum from the current frustum branch. The software renderer clips crossing triangles; D3D uses depth clipping. This editor does not place mirror surfaces on the map.
+Both renderers consume the engine's opaque/alpha render list and the six-plane camera frustum from LLC master. The software renderer clips crossing triangles; D3D uses depth clipping. This editor does not place mirror surfaces on the map.
 
 ## LLC dependencies
 
-LLC master includes merged [#197](https://github.com/asm128/llc/pull/197) for GND/RSM/RSW readers and original SPR/ACT functions, and merged [#213](https://github.com/asm128/llc/pull/213) for software scene parity. [#199](https://github.com/asm128/llc/pull/199) was merged into #197 after #197 had entered master, so its animation files did not reach master; [#214](https://github.com/asm128/llc/pull/214) restores those same files there. The editor also needs [#200](https://github.com/asm128/llc/pull/200) for shared frustum rendering. [#201](https://github.com/asm128/llc/pull/201) adds optional engine mirror passes; this editor has no mirror calls. Until #214 and #200 merge, build against one LLC checkout containing both changes. The generated selection marker is separate from the original SPR/ACT functions.
+LLC master includes merged [#197](https://github.com/asm128/llc/pull/197) for GND/RSM/RSW readers and original SPR/ACT functions, [#213](https://github.com/asm128/llc/pull/213) for software scene parity, [#200](https://github.com/asm128/llc/pull/200) for shared frustum rendering, and [#214](https://github.com/asm128/llc/pull/214) for RSM animation. [#201](https://github.com/asm128/llc/pull/201) adds optional engine mirror passes; this editor has no mirror calls. The generated selection marker is separate from the original SPR/ACT functions.
 
 ## Build
 
-For premerge testing, the local LLC integration checkout at `D:\enterprise\codebases\ProjectFileAuditor\llc_shared_vertex_final_validation` commit `bbe3ee4` combines master `d3e58eb`, the animation content restored by #214, frustum PR #200 at `fd07fef`, and mirror PR #201 at `92aeeb8`. Frustum clipping preserves the engine's separate position, normal, and UV arrays; the unused `SVertexPosition*` hierarchy is absent. The Debug x64 LLC, engine, editor, and proof helper builds passed. Paired GDI/D3D captures matched the previous validated images byte for byte, and the native GUI proof raised a tile and exported matching 121-vertex, 200-face OBJs in both backends. After #214 and #200 merge, point `LLCRoot` at the updated LLC master checkout. These Debug x64 commands keep build products outside the source trees:
+Build from the `llc_samples` checkout root with an up-to-date sibling `llc` checkout. The editor project's default `LLCRoot` follows that sibling layout; the explicit `LLCRoot` property below also supports isolated checkouts. These Debug x64 commands keep build products outside the source trees:
 
 ```powershell
 $msbuild = 'C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe'
-$llc = 'D:\enterprise\codebases\ProjectFileAuditor\llc_shared_vertex_final_validation'
-$samples = 'D:\enterprise\codebases\SpriteSceneRepair\llc_samples'
-$build = 'C:\llc_projectfileauditor_build\maya_tile_map_soa_Debug_x64'
+$samples = (Get-Location).Path
+$llc = (Resolve-Path '..\llc').Path
+$build = 'C:\llc_projectfileauditor_build\maya_tile_map_Debug_x64'
 New-Item -ItemType Directory -Force "$build\out", "$build\engine", "$build\int\llc", "$build\int\engine", "$build\int\editor" | Out-Null
 
 $previousCL = $env:CL
@@ -35,7 +35,9 @@ if($LASTEXITCODE -ne 0) { throw 'LLC engine build failed.' }
 if($LASTEXITCODE -ne 0) { throw 'Maya tile-map editor build failed.' }
 ```
 
-The process-local `CL=/wd4505` applies only to the LLC diagnostic build because unchanged master `llc_encoding.cpp:51` emits C4505 under `/WX`; it does not establish a strict LLC build pass. The editor build produced two MSB8028 project-reference intermediate-directory warnings in the integrated check, while the direct link completed without warnings or errors. `LLCRoot` overrides the project's old checkout default without editing its project file. The editor copies compiled engine `.cso` shaders next to the executable, and the renderer restores the caller's working directory.
+The process-local `CL=/wd4505` applies only to the LLC diagnostic build because `llc_encoding.cpp:51` emits C4505 under `/WX`; it does not establish a strict LLC build pass. The editor build emits two MSB8028 project-reference intermediate-directory warnings with this isolated-output invocation, while the link succeeds. The editor copies compiled engine `.cso` shaders next to the executable, and the renderer restores the caller's working directory.
+
+The Debug x64 LLC, engine, editor, and proof helper builds passed against LLC master `3c41a4b` on 2026-12-22. `--verify-fixture` exited successfully and exported a 121-vertex, 200-face OBJ. The native isolated-desktop GUI proof rendered and raised a tile in both GDI and D3D, reported a responsive window, and exported a 121-vertex, 200-face OBJ from each backend. Its application-generated initial and edited BMPs are the visual evidence; the helper's `PrintWindow` images were blank and are not counted as rendering proof.
 
 Run `& "$build\out\maya_tile_map.exe"` in the same PowerShell session. `--gnd <file>`, `--rsm <file>`, and `--rsw <file>` load real files at startup. The app reads bounded byte arrays and uses the LLC view overloads for all three formats. Add `--export-obj <file> --export-only` to write terrain OBJ and exit without opening the editor.
 
