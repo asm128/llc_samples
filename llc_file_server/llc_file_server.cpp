@@ -135,7 +135,10 @@ sttc ::llc::err_t fileServerLayout(SApplication & app) {
 	if(gui.Controls.IsAction(app.Server.UI.Input[::llc::UI_SERVER_INPUT_Exit]))
 		rtrn ::llc::APPLICATION_STATE_EXIT;
 	if_fail_fe(::llc::serverUpdate(app.Server, gui));
-	if_fail_fe(::llc::serverFileEventsProcess(app.Server));
+	if_fail_fe(::llc::processEvents<::llc::SEventSystem, SApplication>(app.Server.QueueReceived, app,
+		[](::llc::u2_t iClient, SApplication & state, cnst ::llc::SEventSystem & event) {
+			rtrn ::llc::serverFileEventProcess(state.Server, iClient, event);
+		}));
 	::llc::sleep(1);
 	rtrn 0;
 }
