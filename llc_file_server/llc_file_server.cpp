@@ -2,16 +2,14 @@
 #include "llc_args.h"
 #include "llc_file_event_server.h"
 #include "llc_framework.h"
+#include "llc_path.h"
 #include "llc_parse.h"
 #include "llc_runtime.h"
 #include "llc_server_app.h"
 #include "llc_system_key.h"
 
-#ifdef LLC_WINDOWS
-#	include <Windows.h>
-#else
-#	include <unistd.h>
-#endif
+using ::llc::u3_t;
+using ::llc::s3_t;
 
 stct SApplication {
 	::llc::SFramework Framework;
@@ -91,12 +89,7 @@ sttc ::llc::err_t fileServerLayout(SApplication & app) {
 	::llc::u3_t port = {};
 	if(::llc::parseIntegerDecimal(app.Server.Port, port) != (::llc::err_t)app.Server.Port.size() || !port || port > 65535)
 		rtrn -1;
-#ifdef LLC_WINDOWS
-	if(!::SetCurrentDirectoryA(app.Root.begin()))
-#else
-	if(::chdir(app.Root.begin()))
-#endif
-		rtrn -1;
+	if_fail_fe(::llc::pathSetCurrentDirectory(app.Root));
 	::llc::SWindow & window = app.Framework.RootWindow;
 	window.Size = {800, 560};
 	if_null_ve(-1, window.BackBuffer.create());
@@ -120,9 +113,6 @@ sttc ::llc::err_t fileServerLayout(SApplication & app) {
 	cnst ::llc::err_t frameworkResult = ::llc::updateFramework(app.Framework);
 	if(frameworkResult)
 		rtrn frameworkResult;
-	::llc::SWindow & window = app.Framework.RootWindow;
-	if(window.Input->KeyDown(::llc::SYSTEM_KEY_Escape))
-		rtrn ::llc::APPLICATION_STATE_EXIT;
 	::llc::SGUI & gui = *app.Framework.GUI;
 	if_fail_fe(gui.Controls.EventQueue.for_each([&app, &gui](cnst ::llc::pobj<::llc::SEventSystem> & event) {
 		if(event->Type != ::llc::SYSTEM_EVENT_GUI)
@@ -137,7 +127,10 @@ sttc ::llc::err_t fileServerLayout(SApplication & app) {
 	if_fail_fe(::llc::serverUpdate(app.Server, gui));
 	cnst ::llc::err_t receiveResult = ::llc::processEvents<::llc::SEventSystem, SApplication>(app.Server.QueueReceived, app,
 		[](::llc::u2_t iClient, SApplication & state, cnst ::llc::SEventSystem & event) {
-			rtrn ::llc::serverFileEventProcess(state.Server, iClient, event);
+			switch(event.Type) {
+			case ::llc::SYSTEM_EVENT_File: rtrn ::llc::serverFileEventProcess(state.Server, iClient, event);
+			default: llc_warning_unhandled_event(event); rtrn (::llc::err_t)0;
+			}
 		});
 	if_fail_fe(receiveResult);
 	::llc::sleep(1);
