@@ -117,26 +117,26 @@ namespace llc_file_send {
 		fileSendTreeClose(transfer);
 		transfer = {};
 		transfer.Options = options;
+		::llc::string normalizedSource = {};
+		if_fail_fe(::llc::pathAbsolute(sourcePath, normalizedSource));
 		bool isDirectory = false;
-		if_fail_fe(fileSendPathIsDirectory(sourcePath, isDirectory));
+		if_fail_fe(fileSendPathIsDirectory(normalizedSource, isDirectory));
 		if(!isDirectory) {
 			::llc::vcst_t destinationName = {};
-			if_fail_fe(::llc::pathFilename(sourcePath, destinationName));
+			if_fail_fe(::llc::pathFilename(normalizedSource, destinationName));
 			if(!destinationName.size())
 				rtrn -1;
-			transfer.CurrentEntry.SourcePath = sourcePath;
+			transfer.CurrentEntry.SourcePath = normalizedSource;
 			transfer.CurrentEntry.DestinationName = destinationName;
 			transfer.CurrentEntryReady = true;
 			transfer.FileCount = 1;
-			cnst ::llc::s3_t sourceSize = ::llc::fileSize(sourcePath);
+			cnst ::llc::s3_t sourceSize = ::llc::fileSize(normalizedSource);
 			if(::llc::failed(sourceSize))
 				rtrn -1;
 			transfer.SourceBytes = (::llc::u3_t)sourceSize;
 			rtrn 0;
 		}
 
-		::llc::string normalizedSource = {};
-		if_fail_fe(::llc::pathNormalize(sourcePath, normalizedSource));
 		::llc::vcst_t rootName = {};
 		if_fail_fe(::llc::pathFilename(normalizedSource, rootName));
 		if(!rootName.size())
@@ -218,7 +218,7 @@ namespace llc_file_send {
 
 	static ::llc::err_t fileSendTreeQueueDirectory(cnst SFileTreeEntry & entry, cnst SFileSendOptions & options, ::llc::SClient & client) {
 		::llc::SEvent<::llc::FILE_EVENT> event;
-		if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_CreateDirectory, entry.DestinationName));
+		if_fail_fe(::llc::fileEventCreateDirectory(event, {entry.DestinationName}));
 		::llc::au0_t serialized;
 		if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::SYSTEM_EVENT_File, event));
 		rtrn ::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, options.Encrypt, options.Compress, options.RetryCount);
