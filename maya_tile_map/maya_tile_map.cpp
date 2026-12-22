@@ -8,6 +8,10 @@
 #undef NOMINMAX
 
 #include "fixtures.h"
+#include "engine_render.h"
+#include "engine_scene.h"
+#include "editor_sprite.h"
+#include "llc_engine_animation.h"
 #include "terrain_mesh.h"
 #include "llc_ro_gnd.h"
 #include "llc_ro_rsm.h"
@@ -15,11 +19,14 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <cwchar>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <string>
 #include <type_traits>
@@ -35,16 +42,20 @@ namespace {
     constexpr COLORREF textMuted = RGB(149, 160, 174);
     constexpr COLORREF accent = RGB(248, 178, 78);
 
-    struct TileShape {
-        std::array<POINT, 4> corners{};
-        unsigned x = 0;
-        unsigned z = 0;
-    };
-
     struct App {
         llc::SGNDFileContents gnd{};
         llc::SRSMFileContents rsm{};
         llc::SRSWFileContents rsw{};
+        std::unique_ptr<EngineScene> engineScene;
+        llc::SEngineSprite sprite{};
+        EngineRenderer renderer;
+        RenderMode renderMode = RenderMode::Software;
+        bool rendererInitialized = false;
+        bool strictD3D = false;
+        bool captureOnce = false;
+        bool renderFailed = false;
+        unsigned sceneGeneration = 0;
+        unsigned renderedGeneration = 0;
         bool hasGnd = false;
         bool hasRsm = false;
         std::string gndName = "Generated terrain";
@@ -56,13 +67,17 @@ namespace {
         std::filesystem::path exportOnEdit;
         std::filesystem::path captureInitial;
         std::filesystem::path captureOnEdit;
+        std::filesystem::path captureBothBase;
+        unsigned captureBothStage = 0;
         bool capturedInitial = false;
         int capturedEditCount = 0;
         float yaw = 0.78f;
         float zoom = 1.0f;
+        double rsmFrame = 0;
+        bool playRsm = false;
+        std::chrono::steady_clock::time_point lastSpriteTick{};
         bool orbiting = false;
         int orbitStart = 0;
-        std::vector<TileShape> tiles;
         RECT viewport{};
         RECT openGnd{};
         RECT openRsm{};
@@ -121,31 +136,121 @@ namespace {
         return true;
     }
 
-    void commitGnd(App & app, llc::SGNDFileContents && parsed, std::string label) {
-        const auto width = parsed.Metrics.Size.x, depth = parsed.Metrics.Size.y;
-        replaceParsed(app.gnd, std::move(parsed));
-        app.hasGnd = true;
-        app.gndName = std::move(label);
+    bool buildCandidateScene(const llc::SGNDFileContents & gnd,
+                             const llc::SRSMFileContents * rsm,
+                             int selectedX, int selectedZ, float yaw, float zoom,
+                             double rsmFrame, std::unique_ptr<EngineScene> & next,
+                             llc::SEngineSprite & nextSprite) {
+        auto candidate = std::make_unique<EngineScene>();
+        if(buildEngineScene(*candidate, gnd, rsm, selectedX, selectedZ) < 0
+        || orbitCamera(*candidate, yaw, zoom) < 0
+        || attachSelectionSprite(*candidate, gnd, selectedX, selectedZ,
+                                 nextSprite) < 0) return false;
+        if(rsm && candidate->ModelAnimationSupported) {
+            const llc::vceid mapped{candidate->ModelEntitiesByNode.data(),
+                static_cast<llc::u2_t>(candidate->ModelEntitiesByNode.size())};
+            if(llc::rsmAnimationApply(candidate->Engine, *rsm, mapped,
+                rsmFrame, candidate->ModelScale) < 0) return false;
+        }
+        next = std::move(candidate);
+        return true;
+    }
+
+    void commitEngineScene(App & app, std::unique_ptr<EngineScene> next,
+                           llc::SEngineSprite nextSprite) {
+        app.engineScene = std::move(next);
+        app.sprite = std::move(nextSprite);
+        ++app.sceneGeneration;
+    }
+
+    bool rebuildEngineScene(App & app) {
+        if(!app.hasGnd) return false;
+        std::unique_ptr<EngineScene> next;
+        llc::SEngineSprite nextSprite{};
+        if(!buildCandidateScene(app.gnd, app.hasRsm ? &app.rsm : nullptr,
+            app.selectedX, app.selectedZ, app.yaw, app.zoom, app.rsmFrame,
+            next, nextSprite)) return false;
+        commitEngineScene(app, std::move(next), std::move(nextSprite));
+        return true;
+    }
+
+    bool applyRsmFrame(App & app, double frame) {
+        if(!app.hasRsm || !app.engineScene || !app.engineScene->ModelAnimationSupported
+        || !std::isfinite(frame)) return false;
+        const llc::vceid mapped{app.engineScene->ModelEntitiesByNode.data(),
+            static_cast<llc::u2_t>(app.engineScene->ModelEntitiesByNode.size())};
+        if(llc::rsmAnimationApply(app.engineScene->Engine, app.rsm, mapped,
+            frame, app.engineScene->ModelScale) < 0) return false;
+        app.rsmFrame = frame;
+        app.playRsm = false;
+        app.status = "RSM raw frame " + std::to_string(static_cast<long long>(frame))
+            + ". [ and ] step through source keys.";
+        return true;
+    }
+
+    bool stepRsmFrame(App & app, llc::s1_t direction) {
+        if(!app.hasRsm) return false;
+        llc::f3_t next = app.rsmFrame;
+        return llc::rsmAnimationStepKey(app.rsm, app.rsmFrame, direction, next) >= 0
+            && applyRsmFrame(app, next);
+    }
+
+    bool hasRsmKeys(const App & app) {
+        for(const auto & node : app.rsm.Nodes)
+            if(node.PositionKeyframes.size() || node.RotationKeyframes.size()) return true;
+        return false;
+    }
+
+    bool focusModelCamera(App & app) {
+        if(!app.engineScene) return false;
+        llc::SCamera * camera = activeCamera(*app.engineScene);
+        if(!camera) return false;
+        camera->Target = {app.engineScene->Width * .5f,
+                          app.engineScene->Floor + 1.1f,
+                          app.engineScene->Depth * .5f};
+        camera->Position = {camera->Target.x + std::sin(app.yaw) * 2.5f,
+                            camera->Target.y + 1.2f,
+                            camera->Target.z - std::cos(app.yaw) * 2.5f};
+        camera->Up = {0, 1, 0};
+        camera->Front = (camera->Target - camera->Position).Normalized();
+        camera->Right = camera->Up.Cross(camera->Front).Normalized();
+        camera->NearFar = {.01f, 1000.0f};
+        return app.engineScene->Engine.SetPosition(app.engineScene->CameraEntity,
+            camera->Position) >= 0 && app.engineScene->Engine.Update(0) >= 0;
+    }
+
+    std::pair<int, int> selectedTile(const llc::SGNDFileContents & gnd) {
+        const auto width = gnd.Metrics.Size.x, depth = gnd.Metrics.Size.y;
         const unsigned visibleWidth = std::min<unsigned>(width, 64);
         const unsigned visibleDepth = std::min<unsigned>(depth, 64);
         const unsigned startX = (width - visibleWidth) / 2;
         const unsigned startZ = (depth - visibleDepth) / 2;
-        app.selectedX = static_cast<int>(startX + std::min(visibleWidth - 1, 2U));
-        app.selectedZ = static_cast<int>(startZ + std::min(visibleDepth - 1, 3U));
+        int selectedX = static_cast<int>(startX + std::min(visibleWidth - 1, 2U));
+        int selectedZ = static_cast<int>(startZ + std::min(visibleDepth - 1, 3U));
         const auto hasTop = [&](unsigned x, unsigned z) {
-            return app.gnd.lstTileGeometryData[z * width + x].SkinMapping.SkinIndexTop != -1;
+            return gnd.lstTileGeometryData[z * width + x].SkinMapping.SkinIndexTop != -1;
         };
-        if(!hasTop(static_cast<unsigned>(app.selectedX), static_cast<unsigned>(app.selectedZ))) {
-            app.selectedX = -1;
-            app.selectedZ = -1;
-            for(unsigned z = startZ; z < startZ + visibleDepth && app.selectedX < 0; ++z)
+        if(!hasTop(static_cast<unsigned>(selectedX), static_cast<unsigned>(selectedZ))) {
+            selectedX = -1;
+            selectedZ = -1;
+            for(unsigned z = startZ; z < startZ + visibleDepth && selectedX < 0; ++z)
                 for(unsigned x = startX; x < startX + visibleWidth; ++x)
                     if(hasTop(x, z)) {
-                        app.selectedX = static_cast<int>(x);
-                        app.selectedZ = static_cast<int>(z);
+                        selectedX = static_cast<int>(x);
+                        selectedZ = static_cast<int>(z);
                         break;
                     }
         }
+        return {selectedX, selectedZ};
+    }
+
+    void commitGnd(App & app, llc::SGNDFileContents && parsed, std::string label) {
+        const auto [selectedX, selectedZ] = selectedTile(parsed);
+        replaceParsed(app.gnd, std::move(parsed));
+        app.hasGnd = true;
+        app.gndName = std::move(label);
+        app.selectedX = selectedX;
+        app.selectedZ = selectedZ;
         app.edits = 0;
         app.status = "GND loaded. Select a tile, then use Raise or Lower.";
     }
@@ -153,6 +258,8 @@ namespace {
     void commitRsm(App & app, llc::SRSMFileContents && parsed, std::string label) {
         replaceParsed(app.rsm, std::move(parsed));
         app.hasRsm = true;
+        app.rsmFrame = 0;
+        app.playRsm = hasRsmKeys(app);
         app.rsmName = std::move(label);
         app.status = "RSM loaded. Orbit the viewport with the right mouse button.";
     }
@@ -160,14 +267,27 @@ namespace {
     bool loadGnd(App & app, const std::vector<std::uint8_t> & bytes, std::string label) {
         llc::SGNDFileContents parsed{};
         if(!parseGnd(bytes, parsed)) return false;
+        std::unique_ptr<EngineScene> next;
+        llc::SEngineSprite nextSprite{};
+        const auto [selectedX, selectedZ] = selectedTile(parsed);
+        if(!buildCandidateScene(parsed, app.hasRsm ? &app.rsm : nullptr,
+            selectedX, selectedZ, app.yaw, app.zoom, app.rsmFrame,
+            next, nextSprite)) return false;
         commitGnd(app, std::move(parsed), std::move(label));
+        commitEngineScene(app, std::move(next), std::move(nextSprite));
         return true;
     }
 
     bool loadRsm(App & app, const std::vector<std::uint8_t> & bytes, std::string label) {
         llc::SRSMFileContents parsed{};
         if(!parseRsm(bytes, parsed)) return false;
+        std::unique_ptr<EngineScene> next;
+        llc::SEngineSprite nextSprite{};
+        if(!app.hasGnd || !buildCandidateScene(app.gnd, &parsed,
+            app.selectedX, app.selectedZ, app.yaw, app.zoom, 0,
+            next, nextSprite)) return false;
         commitRsm(app, std::move(parsed), std::move(label));
+        commitEngineScene(app, std::move(next), std::move(nextSprite));
         return true;
     }
 
@@ -176,8 +296,15 @@ namespace {
         llc::SGNDFileContents parsedGnd{};
         llc::SRSMFileContents parsedRsm{};
         if(!parseGnd(gnd, parsedGnd) || !parseRsm(rsm, parsedRsm)) return false;
+        std::unique_ptr<EngineScene> next;
+        llc::SEngineSprite nextSprite{};
+        const auto [selectedX, selectedZ] = selectedTile(parsedGnd);
+        if(!buildCandidateScene(parsedGnd, &parsedRsm,
+            selectedX, selectedZ, app.yaw, app.zoom, 0,
+            next, nextSprite)) return false;
         commitGnd(app, std::move(parsedGnd), "Generated terrain");
         commitRsm(app, std::move(parsedRsm), "Generated pyramid");
+        commitEngineScene(app, std::move(next), std::move(nextSprite));
         return true;
     }
 
@@ -228,6 +355,12 @@ namespace {
                 if(!modelLoaded) return false;
             }
         }
+        std::unique_ptr<EngineScene> next;
+        llc::SEngineSprite nextSprite{};
+        const auto [selectedX, selectedZ] = selectedTile(parsedGnd);
+        if(!buildCandidateScene(parsedGnd, modelLoaded ? &parsedRsm : nullptr,
+            selectedX, selectedZ, app.yaw, app.zoom, 0,
+            next, nextSprite)) return false;
         replaceParsed(app.rsw, std::move(parsedRsw));
         commitGnd(app, std::move(parsedGnd), gndName);
         if(modelLoaded) commitRsm(app, std::move(parsedRsm), modelName);
@@ -236,9 +369,12 @@ namespace {
             replaceParsed(app.rsm, std::move(empty));
             app.hasRsm = false;
             app.rsmName = "No model in RSW";
+            app.rsmFrame = 0;
+            app.playRsm = false;
         }
         app.status = modelLoaded ? "RSW scene and first model loaded from " + path.filename().string()
                                  : "RSW terrain loaded; no model was listed.";
+        commitEngineScene(app, std::move(next), std::move(nextSprite));
         return true;
     }
 
@@ -294,131 +430,6 @@ namespace {
         outline(dc, bounds, strong ? accent : panelBorder);
         label(dc, bounds, title, strong ? RGB(255, 229, 185) : textMain, DT_CENTER);
     }
-    void polygon(HDC dc, const POINT * points, int count, COLORREF fillColor, COLORREF strokeColor, int width = 1) {
-        HBRUSH brush = CreateSolidBrush(fillColor);
-        HPEN pen = CreatePen(PS_SOLID, width, strokeColor);
-        HGDIOBJ oldBrush = SelectObject(dc, brush), oldPen = SelectObject(dc, pen);
-        Polygon(dc, points, count);
-        SelectObject(dc, oldBrush); SelectObject(dc, oldPen);
-        DeleteObject(brush); DeleteObject(pen);
-    }
-
-    POINT project(const App & app, float x, float y, float z, float scale) {
-        const float width = static_cast<float>(app.gnd.Metrics.Size.x);
-        const float depth = static_cast<float>(app.gnd.Metrics.Size.y);
-        x -= width * 0.5f; z -= depth * 0.5f;
-        const float c = std::cos(app.yaw), s = std::sin(app.yaw);
-        const float horizontal = x * c - z * s;
-        const float distance = x * s + z * c;
-        const float cx = (app.viewport.left + app.viewport.right) * 0.5f;
-        const float cy = (app.viewport.top + app.viewport.bottom) * 0.54f;
-        const float px = std::clamp(cx + horizontal * scale * 1.28f, -32000.0f, 32000.0f);
-        const float py = std::clamp(cy + distance * scale * 0.63f - y * scale * 1.17f, -32000.0f, 32000.0f);
-        return {static_cast<LONG>(std::lround(px)), static_cast<LONG>(std::lround(py))};
-    }
-
-    float terrainScale(const App & app) {
-        const unsigned width = std::min<unsigned>(app.gnd.Metrics.Size.x, 64);
-        const unsigned depth = std::min<unsigned>(app.gnd.Metrics.Size.y, 64);
-        const float available = static_cast<float>(std::min(app.viewport.right - app.viewport.left,
-                                                            app.viewport.bottom - app.viewport.top));
-        return std::clamp(available / static_cast<float>(std::max(width, depth) * 2 + 5),
-                          4.0f, 42.0f) * app.zoom;
-    }
-
-    void drawTerrain(HDC dc, App & app) {
-        app.tiles.clear();
-        if(!app.hasGnd) return;
-        const unsigned width = std::min<unsigned>(app.gnd.Metrics.Size.x, 64);
-        const unsigned depth = std::min<unsigned>(app.gnd.Metrics.Size.y, 64);
-        const unsigned startX = (app.gnd.Metrics.Size.x - width) / 2;
-        const unsigned startZ = (app.gnd.Metrics.Size.y - depth) / 2;
-        const float scale = terrainScale(app);
-        for(unsigned z = startZ; z < startZ + depth; ++z) {
-            for(unsigned x = startX; x < startX + width; ++x) {
-                const auto & tile = app.gnd.lstTileGeometryData[z * app.gnd.Metrics.Size.x + x];
-                const float h0 = worldHeight(app, tile.fHeight[0]), h1 = worldHeight(app, tile.fHeight[1]);
-                const float h2 = worldHeight(app, tile.fHeight[2]), h3 = worldHeight(app, tile.fHeight[3]);
-                const POINT nw = project(app, static_cast<float>(x), h0, static_cast<float>(z), scale);
-                const POINT ne = project(app, static_cast<float>(x + 1), h1, static_cast<float>(z), scale);
-                const POINT sw = project(app, static_cast<float>(x), h2, static_cast<float>(z + 1), scale);
-                const POINT se = project(app, static_cast<float>(x + 1), h3, static_cast<float>(z + 1), scale);
-                const float height = (h0 + h1 + h2 + h3) * 0.25f;
-                const int tint = std::clamp(static_cast<int>(height * 13.0f), -20, 40);
-                const COLORREF top = RGB(68 + tint / 3, 112 + tint, 104 + tint / 2);
-                if(tile.SkinMapping.SkinIndexRight != -1) {
-                    const auto * next = z + 1 < app.gnd.Metrics.Size.y
-                        ? &app.gnd.lstTileGeometryData[(z + 1) * app.gnd.Metrics.Size.x + x] : nullptr;
-                    const POINT south[] = {sw, se,
-                        project(app, static_cast<float>(x + 1), next ? worldHeight(app, next->fHeight[1]) : 0.0f, static_cast<float>(z + 1), scale),
-                        project(app, static_cast<float>(x), next ? worldHeight(app, next->fHeight[0]) : 0.0f, static_cast<float>(z + 1), scale)};
-                    polygon(dc, south, 4, RGB(48 + tint / 3, 75 + tint / 2, 72 + tint / 2), RGB(32, 64, 64));
-                }
-                if(tile.SkinMapping.SkinIndexFront != -1) {
-                    const auto * next = x + 1 < app.gnd.Metrics.Size.x
-                        ? &app.gnd.lstTileGeometryData[z * app.gnd.Metrics.Size.x + x + 1] : nullptr;
-                    const POINT east[] = {ne, se,
-                        project(app, static_cast<float>(x + 1), next ? worldHeight(app, next->fHeight[2]) : 0.0f, static_cast<float>(z + 1), scale),
-                        project(app, static_cast<float>(x + 1), next ? worldHeight(app, next->fHeight[0]) : 0.0f, static_cast<float>(z), scale)};
-                    polygon(dc, east, 4, RGB(37 + tint / 3, 66 + tint / 2, 67 + tint / 2), RGB(32, 64, 64));
-                }
-                if(tile.SkinMapping.SkinIndexTop != -1) {
-                    const POINT topPoints[] = {nw, ne, se, sw};
-                    polygon(dc, topPoints, 4, top, RGB(50, 89, 89));
-                    app.tiles.push_back({{nw, ne, se, sw}, x, z});
-                }
-            }
-        }
-        if(app.selectedX >= 0 && app.selectedZ >= 0) {
-            for(const auto & tile : app.tiles) {
-                if(static_cast<int>(tile.x) != app.selectedX || static_cast<int>(tile.z) != app.selectedZ) continue;
-                HPEN pen = CreatePen(PS_SOLID, 3, accent);
-                HGDIOBJ oldPen = SelectObject(dc, pen);
-                HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
-                Polygon(dc, tile.corners.data(), 4);
-                SelectObject(dc, oldBrush); SelectObject(dc, oldPen); DeleteObject(pen);
-                break;
-            }
-        }
-    }
-
-    void drawModel(HDC dc, const App & app) {
-        if(!app.hasGnd || !app.hasRsm || !app.rsm.Nodes.size()) return;
-        const auto & node = app.rsm.Nodes[0];
-        if(!node.Vertices.size() || !node.Faces.size()) return;
-        const float scale = terrainScale(app);
-        const float centerX = static_cast<float>(app.gnd.Metrics.Size.x) * 0.5f;
-        const float centerZ = static_cast<float>(app.gnd.Metrics.Size.y) * 0.5f;
-        const unsigned centerTile = std::min<unsigned>(app.gnd.lstTileGeometryData.size() - 1,
-            static_cast<unsigned>(centerZ) * app.gnd.Metrics.Size.x + static_cast<unsigned>(centerX));
-        const float floorHeight = worldHeight(app, app.gnd.lstTileGeometryData[centerTile].fHeight[0]) + 0.1f;
-        float minX = node.Vertices[0].x, minY = node.Vertices[0].y, minZ = node.Vertices[0].z;
-        float maxX = minX, maxY = minY, maxZ = minZ;
-        for(const auto & v : node.Vertices) {
-            minX = std::min(minX, v.x); minY = std::min(minY, v.y); minZ = std::min(minZ, v.z);
-            maxX = std::max(maxX, v.x); maxY = std::max(maxY, v.y); maxZ = std::max(maxZ, v.z);
-        }
-        const float span = std::max({maxX - minX, maxY - minY, maxZ - minZ, 0.001f});
-        const float normalize = 2.4f / span;
-        const float baseX = (minX + maxX) * 0.5f, baseZ = (minZ + maxZ) * 0.5f;
-        for(unsigned i = 0; i < node.Faces.size(); ++i) {
-            const auto & face = node.Faces[i];
-            POINT points[3]{};
-            bool valid = true;
-            for(unsigned corner = 0; corner < 3; ++corner) {
-                const int index = face.Vertices[corner];
-                if(index < 0 || static_cast<unsigned>(index) >= node.Vertices.size()) { valid = false; break; }
-                const auto & v = node.Vertices[index];
-                points[corner] = project(app, centerX + (v.x - baseX) * normalize,
-                    floorHeight + (v.y - minY) * normalize, centerZ + (v.z - baseZ) * normalize, scale);
-            }
-            if(valid) polygon(dc, points, 3,
-                (i % 2) ? RGB(147, 110, 180) : RGB(113, 84, 154), RGB(222, 192, 241), 2);
-        }
-        const POINT tag = project(app, centerX, floorHeight + 2.7f, centerZ, scale);
-        label(dc, rect(tag.x - 78, tag.y - 24, tag.x + 78, tag.y - 2), "RSM model", RGB(233, 206, 245), DT_CENTER);
-    }
-
     void drawApp(HDC dc, App & app, int width, int height) {
         fill(dc, rect(0, 0, width, height), background);
         app.viewport = rect(190, 67, std::max(191, width - 274), std::max(68, height - 57));
@@ -447,9 +458,11 @@ namespace {
         label(dc, rect(17, 330, 173, 357), "Mouse wheel  Zoom", textMuted);
         label(dc, rect(17, 357, 173, 384), "Click tile   Select", textMuted);
         label(dc, rect(17, 384, 173, 411), "E / Q       Sculpt", textMuted);
-
-        if(app.hasGnd) { drawTerrain(dc, app); drawModel(dc, app); }
-        else label(dc, app.viewport, "Open a GND file or load the demo scene", textMuted, DT_CENTER);
+        label(dc, rect(17, 411, 173, 438), "C / D       GDI / D3D", textMuted);
+        label(dc, rect(17, 447, 173, 473), app.renderMode == RenderMode::Direct3D ? "D3D engine" : "GDI engine", accent);
+        label(dc, rect(17, 478, 173, 505), "[ / ]       RSM keys", textMuted);
+        label(dc, rect(17, 505, 173, 532), "Sprite atlas  4 frames", textMuted);
+        label(dc, rect(17, 532, 173, 559), "Space       Play/Pause", textMuted);
 
         const int right = width - 247;
         label(dc, rect(right, 79, width - 16, 108), "TILE INSPECTOR", accent);
@@ -473,11 +486,20 @@ namespace {
         label(dc, rect(right, 405, width - 18, 431), std::to_string(app.edits), textMain);
         app.exportObj = rect(right, 456, width - 18, 494);
         button(dc, app.exportObj, "Export edited OBJ");
+        label(dc, rect(right, 517, width - 18, 544), "RSM raw frame", textMuted);
+        label(dc, rect(right, 545, width - 18, 572),
+            std::to_string(static_cast<long long>(app.rsmFrame)), textMain);
         label(dc, rect(15, height - 43, width - 20, height - 4), app.status, textMuted);
     }
 
-    bool captureAppFrame(HDC target, App & app, int width, int height, const std::filesystem::path & path) {
+    bool saveBmp(int width, int height, const llc::bgra * pixels, const std::filesystem::path & path) {
         if(width <= 0 || height <= 0 || width > 8192 || height > 8192) return false;
+        if(!pixels) return false;
+        const DWORD pixelBytes = static_cast<DWORD>(static_cast<std::uint64_t>(width) * height * 4);
+        BITMAPFILEHEADER file{};
+        file.bfType = 0x4D42;
+        file.bfOffBits = sizeof(file) + sizeof(BITMAPINFOHEADER);
+        file.bfSize = file.bfOffBits + pixelBytes;
         BITMAPINFO info{};
         info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
         info.bmiHeader.biWidth = width;
@@ -485,11 +507,145 @@ namespace {
         info.bmiHeader.biPlanes = 1;
         info.bmiHeader.biBitCount = 32;
         info.bmiHeader.biCompression = BI_RGB;
+        info.bmiHeader.biSizeImage = pixelBytes;
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        if(out) {
+            out.write(reinterpret_cast<const char *>(&file), sizeof(file));
+            out.write(reinterpret_cast<const char *>(&info.bmiHeader), sizeof(info.bmiHeader));
+            out.write(reinterpret_cast<const char *>(pixels), pixelBytes);
+        }
+        return static_cast<bool>(out);
+    }
+
+    bool rayTriangle(const llc::n3f2_t & origin, const llc::n3f2_t & direction,
+                     const llc::n3f2_t & a, const llc::n3f2_t & b,
+                     const llc::n3f2_t & c, float & distance) {
+        const llc::n3f2_t e1 = b - a, e2 = c - a;
+        const llc::n3f2_t p = direction.Cross(e2);
+        const double determinant = e1.Dot(p);
+        if(std::abs(determinant) < 1e-7) return false;
+        const double inverse = 1.0 / determinant;
+        const llc::n3f2_t t = origin - a;
+        const double u = t.Dot(p) * inverse;
+        if(u < 0 || u > 1) return false;
+        const llc::n3f2_t q = t.Cross(e1);
+        const double v = direction.Dot(q) * inverse;
+        if(v < 0 || u + v > 1) return false;
+        const double hit = e2.Dot(q) * inverse;
+        if(hit <= 0 || hit >= distance) return false;
+        distance = static_cast<float>(hit);
+        return true;
+    }
+
+    bool selectTile(App & app, POINT point) {
+        if(!app.hasGnd || !app.engineScene || !inside(app.viewport, point)) return false;
+        const llc::SCamera * camera = activeCamera(*app.engineScene);
+        if(!camera) return false;
+        const float width = static_cast<float>(app.viewport.right - app.viewport.left);
+        const float height = static_cast<float>(app.viewport.bottom - app.viewport.top);
+        const float halfField = static_cast<float>(llc::math_pi) * 0.125f;
+        const float spread = std::tan(halfField);
+        const float nx = (2.0f * (point.x - app.viewport.left + .5f) / width - 1.0f) * width / height * spread;
+        const float ny = (1.0f - 2.0f * (point.y - app.viewport.top + .5f) / height) * spread;
+        const llc::n3f2_t forward = (camera->Target - camera->Position).Normalized();
+        const llc::n3f2_t right = camera->Up.Cross(forward).Normalized();
+        const llc::n3f2_t up = forward.Cross(right).Normalized();
+        const llc::n3f2_t ray = (forward + right * nx + up * ny).Normalized();
+        float closest = std::numeric_limits<float>::max();
+        int selectedX = -1, selectedZ = -1;
+        const unsigned mapWidth = app.gnd.Metrics.Size.x, mapDepth = app.gnd.Metrics.Size.y;
+        const float scale = app.gnd.Metrics.TileScale;
+        for(unsigned z = 0; z < mapDepth; ++z)
+            for(unsigned x = 0; x < mapWidth; ++x) {
+                const auto & tile = app.gnd.lstTileGeometryData[z * mapWidth + x];
+                if(tile.SkinMapping.SkinIndexTop == -1) continue;
+                const llc::n3f2_t nw{static_cast<float>(x), tile.fHeight[0] / scale, static_cast<float>(z)};
+                const llc::n3f2_t ne{static_cast<float>(x + 1), tile.fHeight[1] / scale, static_cast<float>(z)};
+                const llc::n3f2_t sw{static_cast<float>(x), tile.fHeight[2] / scale, static_cast<float>(z + 1)};
+                const llc::n3f2_t se{static_cast<float>(x + 1), tile.fHeight[3] / scale, static_cast<float>(z + 1)};
+                if(rayTriangle(camera->Position, ray, nw, ne, sw, closest)
+                || rayTriangle(camera->Position, ray, ne, se, sw, closest)) {
+                    selectedX = static_cast<int>(x);
+                    selectedZ = static_cast<int>(z);
+                }
+            }
+        if(selectedX < 0) return false;
+        std::unique_ptr<EngineScene> next;
+        llc::SEngineSprite nextSprite{};
+        if(!buildCandidateScene(app.gnd, app.hasRsm ? &app.rsm : nullptr,
+            selectedX, selectedZ, app.yaw, app.zoom, app.rsmFrame,
+            next, nextSprite)) return false;
+        app.selectedX = selectedX;
+        app.selectedZ = selectedZ;
+        app.status = "Selected tile (" + std::to_string(selectedX) + ", " + std::to_string(selectedZ) + ").";
+        commitEngineScene(app, std::move(next), std::move(nextSprite));
+        return true;
+    }
+
+    void adjustTile(App & app, float delta) {
+        if(!app.hasGnd || app.selectedX < 0 || app.selectedZ < 0) return;
+        const unsigned x = static_cast<unsigned>(app.selectedX), z = static_cast<unsigned>(app.selectedZ);
+        if(x >= app.gnd.Metrics.Size.x || z >= app.gnd.Metrics.Size.y) return;
+        struct HeightBackup { std::size_t Index; std::array<float, 4> Heights; };
+        std::array<HeightBackup, 9> backup{};
+        unsigned backupCount = 0;
+        for(int tileZ = static_cast<int>(z) - 1; tileZ <= static_cast<int>(z) + 1; ++tileZ)
+            for(int tileX = static_cast<int>(x) - 1; tileX <= static_cast<int>(x) + 1; ++tileX) {
+                if(tileX < 0 || tileZ < 0
+                || tileX >= static_cast<int>(app.gnd.Metrics.Size.x)
+                || tileZ >= static_cast<int>(app.gnd.Metrics.Size.y)) continue;
+                const std::size_t index = static_cast<std::size_t>(tileZ) * app.gnd.Metrics.Size.x + tileX;
+                const auto & tile = app.gnd.lstTileGeometryData[index];
+                backup[backupCount++] = {index, {tile.fHeight[0], tile.fHeight[1],
+                                                   tile.fHeight[2], tile.fHeight[3]}};
+            }
+        if(!sculptConnectedTile(app.gnd, x, z, delta)) return;
+        if(!rebuildEngineScene(app)) {
+            for(unsigned i = 0; i < backupCount; ++i) {
+                auto & tile = app.gnd.lstTileGeometryData[backup[i].Index];
+                std::copy(backup[i].Heights.begin(), backup[i].Heights.end(), tile.fHeight);
+            }
+            app.status = "Tile edit was not applied because engine geometry rebuild failed.";
+            return;
+        }
+        ++app.edits;
+        app.status = std::string(delta > 0 ? "Raised" : "Lowered") + " tile ("
+            + std::to_string(x) + ", " + std::to_string(z) + ") by 0.5 world units.";
+        if(!app.exportOnEdit.empty() && !exportObj(app, app.exportOnEdit))
+            app.status = "Tile changed, but automatic OBJ export failed.";
+    }
+
+    bool renderFrame(HWND window, HDC target, App & app, bool printClient = false) {
+        RECT area{};
+        GetClientRect(window, &area);
+        const int width = std::max(1L, area.right), height = std::max(1L, area.bottom);
+        if(width > 8192 || height > 8192 || !app.engineScene) return false;
+        if(!app.rendererInitialized) {
+            if(app.renderer.initialize(window, {static_cast<llc::u1_t>(width),
+                                                static_cast<llc::u1_t>(height)}) < 0) return false;
+            app.rendererInitialized = true;
+        }
+        if(app.renderer.resize({static_cast<llc::u1_t>(width),
+                                static_cast<llc::u1_t>(height)}) < 0) return false;
+        const RenderMode mode = printClient ? RenderMode::Software : app.renderMode;
+        if(app.renderer.setMode(mode, *app.engineScene) < 0) return false;
+        if(app.renderedGeneration != app.sceneGeneration) {
+            if(app.renderer.refreshScene(*app.engineScene) < 0) return false;
+            app.renderedGeneration = app.sceneGeneration;
+        }
+
+        BITMAPINFO bitmapInfo{};
+        bitmapInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        bitmapInfo.bmiHeader.biWidth = width;
+        bitmapInfo.bmiHeader.biHeight = -height;
+        bitmapInfo.bmiHeader.biPlanes = 1;
+        bitmapInfo.bmiHeader.biBitCount = 32;
+        bitmapInfo.bmiHeader.biCompression = BI_RGB;
         HDC memory = CreateCompatibleDC(target);
         if(!memory) return false;
-        void * pixels = nullptr;
-        HBITMAP bitmap = CreateDIBSection(memory, &info, DIB_RGB_COLORS, &pixels, nullptr, 0);
-        if(!bitmap || !pixels) {
+        void * raw = nullptr;
+        HBITMAP bitmap = CreateDIBSection(memory, &bitmapInfo, DIB_RGB_COLORS, &raw, nullptr, 0);
+        if(!bitmap || !raw) {
             if(bitmap) DeleteObject(bitmap);
             DeleteDC(memory);
             return false;
@@ -500,45 +656,91 @@ namespace {
             DEFAULT_PITCH | FF_DONTCARE, "Segoe UI");
         HGDIOBJ oldFont = SelectObject(memory, font);
         drawApp(memory, app, width, height);
-        GdiFlush();
-        const DWORD pixelBytes = static_cast<DWORD>(static_cast<std::uint64_t>(width) * height * 4);
-        BITMAPFILEHEADER file{};
-        file.bfType = 0x4D42;
-        file.bfOffBits = sizeof(file) + sizeof(BITMAPINFOHEADER);
-        file.bfSize = file.bfOffBits + pixelBytes;
-        info.bmiHeader.biSizeImage = pixelBytes;
-        std::ofstream out(path, std::ios::binary | std::ios::trunc);
-        if(out) {
-            out.write(reinterpret_cast<const char *>(&file), sizeof(file));
-            out.write(reinterpret_cast<const char *>(&info.bmiHeader), sizeof(info.bmiHeader));
-            out.write(reinterpret_cast<const char *>(pixels), pixelBytes);
+        const llc::rect2s1_t viewport{{static_cast<llc::s1_t>(app.viewport.left),
+                                        static_cast<llc::s1_t>(app.viewport.top)},
+                                       {static_cast<llc::s1_t>(app.viewport.right - app.viewport.left),
+                                        static_cast<llc::s1_t>(app.viewport.bottom - app.viewport.top)}};
+        bool okay = app.renderer.renderScene(*app.engineScene, viewport,
+            {0.10f, 0.13f, 0.17f, 1.0f}, {0.3f, 1.0f, -0.4f}) >= 0;
+        if(okay && mode == RenderMode::Software) {
+            const auto & cpu = app.renderer.cpuTarget().Color;
+            BITMAPINFO sceneInfo{};
+            sceneInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+            sceneInfo.bmiHeader.biWidth = viewport.Size.x;
+            sceneInfo.bmiHeader.biHeight = -viewport.Size.y;
+            sceneInfo.bmiHeader.biPlanes = 1;
+            sceneInfo.bmiHeader.biBitCount = 32;
+            sceneInfo.bmiHeader.biCompression = BI_RGB;
+            StretchDIBits(memory, viewport.Offset.x, viewport.Offset.y,
+                viewport.Size.x, viewport.Size.y, 0, 0, viewport.Size.x,
+                viewport.Size.y, cpu.begin(), &sceneInfo, DIB_RGB_COLORS, SRCCOPY);
         }
-        const bool saved = static_cast<bool>(out);
+        if(okay) GdiFlush();
+        const auto * pixels = static_cast<const llc::bgra *>(raw);
+        llc::img<llc::bgra> gpuCapture{};
+        const bool capture = !printClient && ((!app.captureInitial.empty() && !app.capturedInitial)
+            || (!app.captureOnEdit.empty() && app.edits > app.capturedEditCount));
+        if(okay && mode == RenderMode::Direct3D) {
+            llc::img<llc::bgra> * gui = app.renderer.guiSurface();
+            if(!gui || gui->metrics().x != static_cast<unsigned>(width)
+            || gui->metrics().y != static_cast<unsigned>(height)) okay = false;
+            else {
+                for(int y = 0; y < height; ++y)
+                    for(int x = 0; x < width; ++x) {
+                        llc::bgra value = pixels[static_cast<std::size_t>(y) * width + x];
+                        value.a = x > app.viewport.left && x < app.viewport.right - 1
+                            && y > app.viewport.top && y < app.viewport.bottom - 1 ? 0 : 255;
+                        (*gui)[y][x] = value;
+                    }
+                okay = app.renderer.presentD3D(capture ? &gpuCapture : nullptr) >= 0;
+            }
+        }
+        else if(okay) {
+            if(app.renderer.hasD3D() && !printClient) {
+                llc::img<llc::bgra> * gui = app.renderer.guiSurface();
+                if(!gui || gui->metrics().x != static_cast<unsigned>(width)
+                || gui->metrics().y != static_cast<unsigned>(height)) okay = false;
+                else {
+                    for(int y = 0; y < height; ++y)
+                        std::memcpy((*gui)[y].begin(), pixels + static_cast<std::size_t>(y) * width,
+                                    static_cast<std::size_t>(width) * sizeof(llc::bgra));
+                    for(auto & pixel : gui->Texels) pixel.a = 255;
+                    okay = app.renderer.presentD3D() >= 0;
+                }
+            }
+            else BitBlt(target, 0, 0, width, height, memory, 0, 0, SRCCOPY);
+        }
+        if(okay && capture) {
+            if(mode == RenderMode::Direct3D && (gpuCapture.metrics().x != static_cast<unsigned>(width)
+            || gpuCapture.metrics().y != static_cast<unsigned>(height))) okay = false;
+        }
+        if(okay && capture) {
+            const llc::bgra * output = mode == RenderMode::Direct3D ? gpuCapture.begin() : pixels;
+            if(!app.captureInitial.empty() && !app.capturedInitial)
+                app.capturedInitial = saveBmp(width, height, output, app.captureInitial);
+            if(!app.captureOnEdit.empty() && app.edits > app.capturedEditCount
+            && saveBmp(width, height, output, app.captureOnEdit))
+                app.capturedEditCount = app.edits;
+        }
         SelectObject(memory, oldFont);
         SelectObject(memory, oldBitmap);
-        if(font) DeleteObject(font);
+        DeleteObject(font);
         DeleteObject(bitmap);
         DeleteDC(memory);
-        return saved;
-    }
-
-    bool pointInTile(const TileShape & tile, POINT point) {
-        HRGN region = CreatePolygonRgn(tile.corners.data(), 4, WINDING);
-        const bool result = PtInRegion(region, point.x, point.y) != 0;
-        DeleteObject(region);
-        return result;
-    }
-
-    void adjustTile(App & app, float delta) {
-        if(!app.hasGnd || app.selectedX < 0 || app.selectedZ < 0) return;
-        const unsigned x = static_cast<unsigned>(app.selectedX), z = static_cast<unsigned>(app.selectedZ);
-        if(x >= app.gnd.Metrics.Size.x || z >= app.gnd.Metrics.Size.y) return;
-        if(!sculptConnectedTile(app.gnd, x, z, delta)) return;
-        ++app.edits;
-        app.status = std::string(delta > 0 ? "Raised" : "Lowered") + " tile ("
-            + std::to_string(x) + ", " + std::to_string(z) + ") by 0.5 world units.";
-        if(!app.exportOnEdit.empty() && !exportObj(app, app.exportOnEdit))
-            app.status = "Tile changed, but automatic OBJ export failed.";
+        if(okay && app.captureOnce && app.capturedInitial) PostQuitMessage(0);
+        if(okay && app.capturedInitial && !app.captureBothBase.empty()) {
+            if(app.captureBothStage == 0) {
+                app.captureBothStage = 1;
+                app.captureInitial = app.captureBothBase;
+                app.captureInitial += L"_d3d.bmp";
+                app.capturedInitial = false;
+                app.renderMode = RenderMode::Direct3D;
+                app.strictD3D = true;
+                InvalidateRect(window, nullptr, FALSE);
+            }
+            else PostQuitMessage(0);
+        }
+        return okay;
     }
 
     LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
@@ -550,36 +752,32 @@ namespace {
         auto * app = reinterpret_cast<App *>(GetWindowLongPtrA(window, GWLP_USERDATA));
         if(!app) return DefWindowProcA(window, message, wParam, lParam);
         switch(message) {
+        case WM_CREATE:
+            app->lastSpriteTick = std::chrono::steady_clock::now();
+            SetTimer(window, 1, 250, nullptr);
+            return 0;
         case WM_PRINTCLIENT: {
-            RECT area{}; GetClientRect(window, &area);
-            drawApp(reinterpret_cast<HDC>(wParam), *app, std::max(1L, area.right), std::max(1L, area.bottom));
+            renderFrame(window, reinterpret_cast<HDC>(wParam), *app, true);
             return 0;
         }
         case WM_PAINT: {
             PAINTSTRUCT paint{};
             HDC target = BeginPaint(window, &paint);
-            RECT area{}; GetClientRect(window, &area);
-            const int width = std::max(1L, area.right), height = std::max(1L, area.bottom);
-            HDC memory = CreateCompatibleDC(target);
-            HBITMAP bitmap = CreateCompatibleBitmap(target, width, height);
-            HGDIOBJ oldBitmap = SelectObject(memory, bitmap);
-            HFONT font = CreateFontA(17, 0, 0, 0, FW_MEDIUM, FALSE, FALSE, FALSE,
-                DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-                DEFAULT_PITCH | FF_DONTCARE, "Segoe UI");
-            HGDIOBJ oldFont = SelectObject(memory, font);
-            drawApp(memory, *app, width, height);
-            BitBlt(target, 0, 0, width, height, memory, 0, 0, SRCCOPY);
-            if(!app->captureInitial.empty() && !app->capturedInitial)
-                app->capturedInitial = captureAppFrame(target, *app, width, height, app->captureInitial);
-            if(!app->captureOnEdit.empty() && app->edits > app->capturedEditCount
-            && captureAppFrame(target, *app, width, height, app->captureOnEdit))
-                app->capturedEditCount = app->edits;
-            SelectObject(memory, oldFont); SelectObject(memory, oldBitmap);
-            DeleteObject(font); DeleteObject(bitmap); DeleteDC(memory);
+            if(!renderFrame(window, target, *app)) {
+                app->renderFailed = true;
+                if(app->strictD3D) PostQuitMessage(17);
+            }
             EndPaint(window, &paint);
             return 0;
         }
-        case WM_SIZE: InvalidateRect(window, nullptr, FALSE); return 0;
+        case WM_SIZE:
+            if(app->rendererInitialized && LOWORD(lParam) && HIWORD(lParam)
+            && app->renderer.resize({LOWORD(lParam), HIWORD(lParam)}) < 0) {
+                app->status = "Could not resize the engine viewport.";
+                if(app->strictD3D) PostQuitMessage(17);
+            }
+            InvalidateRect(window, nullptr, FALSE);
+            return 0;
         case WM_LBUTTONDOWN: {
             const POINT point{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
             if(inside(app->openGnd, point) || inside(app->openRsm, point) || inside(app->openRsw, point)) {
@@ -606,13 +804,7 @@ namespace {
                     : "Could not export terrain OBJ.";
             }
             else if(inside(app->viewport, point)) {
-                for(auto it = app->tiles.rbegin(); it != app->tiles.rend(); ++it) {
-                    if(!pointInTile(*it, point)) continue;
-                    app->selectedX = static_cast<int>(it->x);
-                    app->selectedZ = static_cast<int>(it->z);
-                    app->status = "Selected tile (" + std::to_string(it->x) + ", " + std::to_string(it->z) + ").";
-                    break;
-                }
+                selectTile(*app, point);
             }
             InvalidateRect(window, nullptr, FALSE);
             return 0;
@@ -621,6 +813,18 @@ namespace {
             if(wParam == 'E' || wParam == VK_UP) adjustTile(*app, +0.5f);
             else if(wParam == 'Q' || wParam == VK_DOWN) adjustTile(*app, -0.5f);
             else if(wParam == 'R') loadDemo(*app);
+            else if(wParam == 'C') { app->renderMode = RenderMode::Software; app->status = "GDI engine renderer."; }
+            else if(wParam == 'D') { app->renderMode = RenderMode::Direct3D; app->status = "D3D engine renderer."; }
+            else if(wParam == VK_OEM_4 && !stepRsmFrame(*app, -1))
+                app->status = "No previous RSM keyframe is available for this model.";
+            else if(wParam == VK_OEM_6 && !stepRsmFrame(*app, +1))
+                app->status = "No next RSM keyframe is available for this model.";
+            else if(wParam == VK_SPACE && app->engineScene
+            && app->engineScene->ModelAnimationSupported && hasRsmKeys(*app)) {
+                app->playRsm = !app->playRsm;
+                app->status = app->playRsm ? "RSM animation playing." : "RSM animation paused.";
+                app->lastSpriteTick = std::chrono::steady_clock::now();
+            }
             InvalidateRect(window, nullptr, FALSE);
             return 0;
         case WM_RBUTTONDOWN:
@@ -632,13 +836,38 @@ namespace {
                 const int x = GET_X_LPARAM(lParam);
                 app->yaw += static_cast<float>(x - app->orbitStart) * 0.01f;
                 app->orbitStart = x;
+                if(app->engineScene) orbitCamera(*app->engineScene, app->yaw, app->zoom);
                 InvalidateRect(window, nullptr, FALSE);
             }
             return 0;
         case WM_MOUSEWHEEL:
             app->zoom = std::clamp(app->zoom + (GET_WHEEL_DELTA_WPARAM(wParam) > 0 ? 0.1f : -0.1f), 0.4f, 2.5f);
+            if(app->engineScene) orbitCamera(*app->engineScene, app->yaw, app->zoom);
             InvalidateRect(window, nullptr, FALSE); return 0;
-        case WM_DESTROY: PostQuitMessage(0); return 0;
+        case WM_TIMER:
+            if(wParam == 1 && app->engineScene && app->captureBothBase.empty()) {
+                const auto now = std::chrono::steady_clock::now();
+                const double elapsed = std::chrono::duration<double>(now - app->lastSpriteTick).count();
+                app->lastSpriteTick = now;
+                bool changed = false;
+                if(app->sprite.FrameMeshes.size()
+                && llc::spriteAdvance(*app->engineScene->Engine.Scene,
+                    app->sprite, elapsed) >= 0) changed = true;
+                if(app->playRsm && app->hasRsm && app->engineScene->ModelAnimationSupported) {
+                    llc::SRSMAnimationState state{};
+                    state.Frame = app->rsmFrame;
+                    const llc::vceid mapped{app->engineScene->ModelEntitiesByNode.data(),
+                        static_cast<llc::u2_t>(app->engineScene->ModelEntitiesByNode.size())};
+                    if(llc::rsmAnimationUpdate(app->engineScene->Engine, app->rsm, mapped,
+                        state, elapsed, app->engineScene->ModelScale) >= 0) {
+                        app->rsmFrame = state.Frame;
+                        changed = true;
+                    }
+                }
+                if(changed) InvalidateRect(window, nullptr, FALSE);
+            }
+            return 0;
+        case WM_DESTROY: KillTimer(window, 1); PostQuitMessage(0); return 0;
         }
         return DefWindowProcA(window, message, wParam, lParam);
     }
@@ -655,6 +884,12 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
     LPWSTR * argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     bool verify = false;
     bool exportOnly = false;
+    bool requestedFrame = false;
+    bool cameraOverride = false;
+    bool focusModel = false;
+    bool isolateAnimation = false;
+    double rawFrame = 0;
+    int spriteFrame = -1;
     std::filesystem::path exportPath;
     if(argv) {
         for(int i = 1; i < argc; ++i) {
@@ -668,9 +903,78 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
             else if(arg == L"--export-on-edit" && i + 1 < argc) app.exportOnEdit = argv[++i];
             else if(arg == L"--capture-initial" && i + 1 < argc) app.captureInitial = argv[++i];
             else if(arg == L"--capture-on-edit" && i + 1 < argc) app.captureOnEdit = argv[++i];
+            else if(arg == L"--capture-once") app.captureOnce = true;
+            else if(arg == L"--capture-both" && i + 1 < argc) app.captureBothBase = argv[++i];
+            else if(arg == L"--rsm-frame" && i + 1 < argc) {
+                const wchar_t * value = argv[++i];
+                wchar_t * end = nullptr;
+                rawFrame = std::wcstod(value, &end);
+                if(end == value || *end != L'\0' || !std::isfinite(rawFrame) || rawFrame < 0)
+                    return 20;
+                requestedFrame = true;
+            }
+            else if(arg == L"--sprite-frame" && i + 1 < argc) {
+                const wchar_t * value = argv[++i];
+                wchar_t * end = nullptr;
+                const unsigned long frame = std::wcstoul(value, &end, 10);
+                if(end == value || *end != L'\0' || frame >= 4) return 21;
+                spriteFrame = static_cast<int>(frame);
+            }
+            else if(arg == L"--camera-yaw" && i + 1 < argc) {
+                const wchar_t * value = argv[++i];
+                wchar_t * end = nullptr;
+                const double yaw = std::wcstod(value, &end);
+                if(end == value || *end != L'\0' || !std::isfinite(yaw)
+                || std::abs(yaw) > 1000) return 22;
+                app.yaw = static_cast<float>(yaw);
+                cameraOverride = true;
+            }
+            else if(arg == L"--camera-zoom" && i + 1 < argc) {
+                const wchar_t * value = argv[++i];
+                wchar_t * end = nullptr;
+                const double zoom = std::wcstod(value, &end);
+                if(end == value || *end != L'\0' || !std::isfinite(zoom)
+                || zoom < .4 || zoom > 2.5) return 22;
+                app.zoom = static_cast<float>(zoom);
+                cameraOverride = true;
+            }
+            else if(arg == L"--isolate-animation") isolateAnimation = true;
+            else if(arg == L"--focus-model") focusModel = true;
+            else if(arg == L"--renderer" && i + 1 < argc) {
+                const std::wstring backend = argv[++i];
+                if(backend == L"d3d") { app.renderMode = maya_tile_map::RenderMode::Direct3D; app.strictD3D = true; }
+                else if(backend == L"gdi") app.renderMode = maya_tile_map::RenderMode::Software;
+                else return 18;
+            }
         }
         LocalFree(argv);
     }
+    if(!app.captureBothBase.empty()) {
+        app.captureInitial = app.captureBothBase;
+        app.captureInitial += L"_gdi.bmp";
+        app.renderMode = maya_tile_map::RenderMode::Software;
+        app.captureOnce = false;
+    }
+    if(requestedFrame && !maya_tile_map::applyRsmFrame(app, rawFrame)) return 20;
+    if(cameraOverride && (!app.engineScene
+    || maya_tile_map::orbitCamera(*app.engineScene, app.yaw, app.zoom) < 0)) return 22;
+    if(focusModel && !maya_tile_map::focusModelCamera(app)) return 22;
+    if(isolateAnimation) {
+        if(!app.hasRsm || !app.engineScene || !app.engineScene->ModelAnimationSupported) return 23;
+        bool visibleAnimatedMesh = false;
+        for(const auto & batch : app.engineScene->ModelBatches) {
+            const int nodeIndex = batch.RSMNodeIndex;
+            if(nodeIndex < 0 || static_cast<unsigned>(nodeIndex) >= app.rsm.Nodes.size()) return 23;
+            const auto & node = app.rsm.Nodes[nodeIndex];
+            if(node.PositionKeyframes.size() || node.RotationKeyframes.size())
+                visibleAnimatedMesh = true;
+            else if(app.engineScene->Engine.SetHidden(batch.Entity, true) < 0) return 23;
+        }
+        if(!visibleAnimatedMesh) return 23;
+    }
+    if(spriteFrame >= 0 && (!app.engineScene || !app.sprite.FrameMeshes.size()
+    || llc::spriteSetFrame(*app.engineScene->Engine.Scene,
+        app.sprite, static_cast<llc::u2_t>(spriteFrame)) < 0)) return 21;
     if(verify) {
         if(!app.hasGnd || !app.hasRsm || app.gnd.lstTileGeometryData.size() != 100
         || !app.rsm.Nodes.size() || app.rsm.Nodes[0].Vertices.size() != 5
@@ -701,6 +1005,10 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
         const auto & selected = app.gnd.lstTileGeometryData[3 * 10 + 2];
         if(std::abs(neighbor.fHeight[0] - selected.fHeight[1]) > 0.001f
         || std::abs(neighbor.fHeight[2] - selected.fHeight[3]) > 0.001f) return 15;
+        app.viewport = maya_tile_map::rect(190, 67, 1000, 700);
+        const unsigned previousGeneration = app.sceneGeneration;
+        if(!maya_tile_map::selectTile(app, {595, 383}) || app.selectedX < 0
+        || app.selectedZ < 0 || app.sceneGeneration <= previousGeneration) return 19;
         return 0;
     }
     if(exportOnly) return exportPath.empty() ? 16 : 0;
@@ -723,5 +1031,5 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
         TranslateMessage(&message);
         DispatchMessageA(&message);
     }
-    return static_cast<int>(message.wParam);
+    return app.renderFailed ? 17 : static_cast<int>(message.wParam);
 }

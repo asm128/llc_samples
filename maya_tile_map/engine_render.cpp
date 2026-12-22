@@ -68,9 +68,11 @@ llc::err_t EngineRenderer::initialize(HWND window, llc::n2u1_t windowSize) {
 
 llc::err_t EngineRenderer::resize(llc::n2u1_t windowSize) {
     if(windowSize_.x == windowSize.x && windowSize_.y == windowSize.y) return 0;
+    if(d3dReady_ && windowSize.x && windowSize.y) {
+        const llc::err_t resized = d3d_.SetWindowSize(windowSize);
+        if(resized < 0) return resized;
+    }
     windowSize_ = windowSize;
-    if(d3dReady_ && windowSize.x && windowSize.y)
-        return d3d_.SetWindowSize(windowSize);
     return 0;
 }
 
@@ -136,7 +138,7 @@ llc::err_t EngineRenderer::renderScene(EngineScene & scene, llc::rect2s1_t viewp
         if(resized < 0) return resized;
         return llc::drawScene(cpuTarget_.Color.View, cpuTarget_.DepthStencil.View,
             scene.Engine.Scene->RenderCache, *scene.Engine.Scene, camera->Position,
-            camera->Target, camera->Up, camera->NearFar, lightPosition, time);
+            camera->Target, camera->Up, camera->NearFar, lightPosition, time, false);
     }
 
     const llc::err_t initialized = ensureD3D(scene);
