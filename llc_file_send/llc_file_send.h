@@ -68,8 +68,17 @@ namespace llc_file_send {
 		bool Finished = false;
 	};
 
+	struct SFileSendStats {
+		::llc::u3_t QueuePassCount = 0;
+		::llc::u3_t FilesQueued = 0;
+		::llc::u3_t DirectoriesQueued = 0;
+		::llc::u3_t MinFilesPerPass = 0;
+		::llc::u3_t MaxFilesPerPass = 0;
+	};
+
 	struct SFileTreeSend {
 		SFileSendOptions Options = {};
+		SFileSendStats Stats = {};
 		::llc::string RootDestinationName = {};
 		::llc::aobj<SDirectoryFrame> Directories = {};
 		SFileTreeEntry CurrentEntry = {};

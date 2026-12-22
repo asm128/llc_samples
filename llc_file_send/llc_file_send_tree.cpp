@@ -236,6 +236,7 @@ namespace llc_file_send {
 
 	static ::llc::err_t fileSendTreeQueueBatch(SFileTreeSend & transfer, ::llc::SClient & client) {
 		::llc::u2_t queuedEntries = 0;
+		::llc::u3_t queuedFiles = 0;
 		while(queuedEntries < transfer.Options.RangesPerTick && transfer.PendingFiles.size() < transfer.Options.MaxBatchFiles && fileSendQueueHasRoom(client, transfer.Options)) {
 			if(!transfer.CurrentEntryReady)
 				if_fail_fe(fileSendTreePrepareNext(transfer));
@@ -244,14 +245,24 @@ namespace llc_file_send {
 			SFileTreeEntry & entry = transfer.CurrentEntry;
 			if(entry.Directory) {
 				if_fail_fe(fileSendTreeQueueDirectory(entry, transfer.Options, client));
+				++transfer.Stats.DirectoriesQueued;
 			}
 			else {
 				cnst ::llc::err_t index = transfer.PendingFiles.emplace_back();
 				if_fail_fe(index);
 				if_fail_fe(fileSendStart(transfer.PendingFiles[(::llc::u2_t)index], entry.SourcePath, entry.DestinationName, transfer.Options));
+				++queuedFiles;
 			}
 			transfer.CurrentEntryReady = false;
 			++queuedEntries;
+		}
+		if(queuedFiles) {
+			++transfer.Stats.QueuePassCount;
+			transfer.Stats.FilesQueued += queuedFiles;
+			if(transfer.Stats.QueuePassCount == 1 || transfer.Stats.MinFilesPerPass > queuedFiles)
+				transfer.Stats.MinFilesPerPass = queuedFiles;
+			if(transfer.Stats.MaxFilesPerPass < queuedFiles)
+				transfer.Stats.MaxFilesPerPass = queuedFiles;
 		}
 		rtrn 0;
 	}
