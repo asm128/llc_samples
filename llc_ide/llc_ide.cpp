@@ -892,13 +892,13 @@ stct SApplication {
 };
 
  tplt<tpnm _tChild>
-sttc ::llc::err_t ideSystemEventBuild(::llc::SEventSystem & event, ::llc::SYSTEM_EVENT parentType, _tChild childType, ::llc::vcu0_t data) {
+sttc ::llc::err_t ideSystemEventBuild(::llc::SEventSystem & event, ::llc::EVENT_SYSTEM parentType, _tChild childType, ::llc::vcu0_t data) {
 	event.Type = parentType;
 	rtrn ::llc::eventWrapChild(event, childType, data);
 }
 
 tplt<tpnm _tChild>
-sttc ::llc::err_t ideSystemEventSend(::llc::SSocketServer & server, ::llc::u2_t iClient, ::llc::SYSTEM_EVENT parentType, _tChild childType, ::llc::vcu0_t data) {
+sttc ::llc::err_t ideSystemEventSend(::llc::SSocketServer & server, ::llc::u2_t iClient, ::llc::EVENT_SYSTEM parentType, _tChild childType, ::llc::vcu0_t data) {
 	if_true_fe(iClient >= server.Clients.size() || !server.Clients[iClient]);
 	if_true_fe(server.Clients[iClient]->State != ::llc::CONNECTION_STATE_IDLE);
 	::llc::SEventSystem event = {};
