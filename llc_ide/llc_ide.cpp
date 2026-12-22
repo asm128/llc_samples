@@ -783,6 +783,18 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 
 stxp ::llc::vcst_t IDE_REMOTE_HOSTS[] = {"192.168.1.4", "192.168.1.8"};
 stxp ::llc::vcst_t IDE_ENDPOINT_LABELS[] = {"REMOTE HOST: ", "REMOTE PORT: ", "LISTEN PORT: ", "CLIENT ADAPTER: ", "SERVER ADAPTER: ", "CLIENT LOCAL IP: ", "SERVER LOCAL IP: "};
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_JSON = R"LLC({
+    "application": {
+        "llc_ide": {
+            "client": { "remote_ip": "192.168.1.2", "remote_port": "29866", "adapter": "0" },
+            "server": { "listen_port": "9865", "adapter": "0" },
+            "desktop_row_capacity": 100,
+            "desktop_file_max_bytes": 1048576,
+            "screenshot_path": "screenshots"
+        }
+    },
+    "qwen": { "default_model_path": "/media/drives/sda3/models/Qwen3.5-4B-Q4_K_M.gguf" }
+})LLC";
 
 enum QWEN_WORK_STAGE : ::llc::u1_t {
 	QWEN_WORK_STAGE_INDEX = 1,
@@ -2265,20 +2277,32 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 
 ::llc::err_t setup(SApplication & app) {
 	::llc::err_t configReadResult = ::llc::jsonFileRead(app.Framework.JSONConfig, "llc_config.json");
-	::llc::s2_t appConfigNode = configReadResult < 0 ? -1 : ::llc::jsonExpressionResolve("application.llc_ide", app.Framework.JSONConfig.Reader, 0);
-	::llc::s2_t qwenConfigNode = configReadResult < 0 ? -1 : ::llc::jsonExpressionResolve("qwen", app.Framework.JSONConfig.Reader, 0);
-	::llc::s2_t clientConfigNode = appConfigNode < 0 ? -1 : ::llc::jsonExpressionResolve("client", app.Framework.JSONConfig.Reader, appConfigNode);
-	::llc::s2_t serverConfigNode = appConfigNode < 0 ? -1 : ::llc::jsonExpressionResolve("server", app.Framework.JSONConfig.Reader, appConfigNode);
+	::llc::s2_t appConfigNode = -1, qwenConfigNode = -1, clientConfigNode = -1, serverConfigNode = -1;
 	::llc::vcst_t configuredModelPath = {}, configuredScreenshotPath = {};
 	::llc::u2_t desktopRowCapacity = 0, desktopFileMaxBytes = 0;
-	bool configReady = configReadResult >= 0 && appConfigNode >= 0 && qwenConfigNode >= 0 && clientConfigNode >= 0 && serverConfigNode >= 0;
-	if(configReady)
-		configReady = !::llc::failed(::llc::jsonExpressionResolve("default_model_path", app.Framework.JSONConfig.Reader, qwenConfigNode, configuredModelPath)) && configuredModelPath.size()
+	cnst auto resolveConfig = [&]() {
+		appConfigNode = ::llc::jsonExpressionResolve("application.llc_ide", app.Framework.JSONConfig.Reader, 0);
+		qwenConfigNode = ::llc::jsonExpressionResolve("qwen", app.Framework.JSONConfig.Reader, 0);
+		clientConfigNode = appConfigNode < 0 ? -1 : ::llc::jsonExpressionResolve("client", app.Framework.JSONConfig.Reader, appConfigNode);
+		serverConfigNode = appConfigNode < 0 ? -1 : ::llc::jsonExpressionResolve("server", app.Framework.JSONConfig.Reader, appConfigNode);
+		return appConfigNode >= 0 && qwenConfigNode >= 0 && clientConfigNode >= 0 && serverConfigNode >= 0
+			&& !::llc::failed(::llc::jsonExpressionResolve("default_model_path", app.Framework.JSONConfig.Reader, qwenConfigNode, configuredModelPath)) && configuredModelPath.size()
 			&& !::llc::failed(::llc::jsonExpressionResolve("screenshot_path", app.Framework.JSONConfig.Reader, appConfigNode, configuredScreenshotPath)) && configuredScreenshotPath.size()
 			&& !::llc::failed(::llc::jsonObjectGetAsInteger(app.Framework.JSONConfig.Reader, appConfigNode, "desktop_row_capacity", desktopRowCapacity)) && desktopRowCapacity
 			&& !::llc::failed(::llc::jsonObjectGetAsInteger(app.Framework.JSONConfig.Reader, appConfigNode, "desktop_file_max_bytes", desktopFileMaxBytes)) && desktopFileMaxBytes;
+	};
+	bool configReady = configReadResult >= 0 && resolveConfig();
+	if(!configReady) {
+		if_fail_fe(app.Framework.JSONConfig.Reader.Reader.Tree.clear());
+		if_fail_fe(app.Framework.JSONConfig.Reader.Reset());
+		if_fail_fe(app.Framework.JSONConfig.Bytes.clear());
+		if_fail_fe(::llc::append_strings(app.Framework.JSONConfig.Bytes, IDE_DEFAULT_CONFIG_JSON));
+		configReadResult = ::llc::readerRead(app.Framework.JSONConfig.Reader.Reader, app.Framework.JSONConfig.Bytes, ::llc::jsonReaderRulesSet(app.Framework.JSONConfig.Reader.Reader), (::llc::u1_t)::llc::JSON_PARSE_LLC);
+		configReady = configReadResult >= 0 && resolveConfig();
+		if_fail_fe(::llc::append_strings(app.ConfigWarning, "llc_config.json unavailable or incomplete; using built-in defaults"));
+	}
 	if(!configReady)
-		if_fail_fe(::llc::append_strings(app.ConfigWarning, "llc_config.json unavailable or incomplete; network and Qwen defaults disabled"));
+		return -1;
 	if(configReady) {
 		app.QwenDefaultModelPath = configuredModelPath;
 		app.Sample.DesktopRowCapacity = desktopRowCapacity;
@@ -2458,6 +2482,20 @@ if_fail_w(app.RemoteConsoles.for_each([](::llc::pobj<SLocalConsole> & console) {
 	cnst ::llc::err_t result = ::llc::updateFramework(app.Framework);
 	if(result)
 		rtrn result;
+	::llc::SWindow & window = app.Framework.RootWindow;
+	if_fail_fe(window.EventQueue.for_each([&window](cnst ::llc::pobj<::llc::SEventSystem> & event) -> ::llc::err_t {
+		if(0 == event.get_ref() || event->Type != ::llc::EVENT_SYSTEM_Screen)
+			rtrn 0;
+		rtrn ::llc::eventExtractAndHandle<::llc::EVENT_SCREEN>(*event, [&window](cnst ::llc::SScreenEventView & screenEvent) -> ::llc::err_t {
+			if(screenEvent.Type != ::llc::EVENT_SCREEN_Create && screenEvent.Type != ::llc::EVENT_SCREEN_Resize)
+				rtrn 0;
+			::llc::vcu0_t eventData = screenEvent.Data;
+			::llc::n2u1_t size = {};
+			if_fail_fe(::llc::loadPOD(eventData, size));
+			if_null_fe(window.BackBuffer.get_ref());
+			rtrn window.BackBuffer->resize(size.u2());
+		});
+	}));
 		::llc::SGUI & gui = *app.Framework.GUI;
 	bool consoleEditing = false;
 	if_fail_fe(::ideConsolesUpdate(app, consoleEditing));
@@ -2576,7 +2614,6 @@ if_fail_fe(::ideRemoteConsolesUpdate(app));
 	::llc::SWindow & window = app.Framework.RootWindow;
 	if(window.NoDraw)
 		rtrn 0;
-	if_fail_fe(window.BackBuffer->resize(window.Size.u2()));
 	rtrn ::sampleGUIViewportDraw(app.Sample, app.ClientImages, app.FrameIndex++, window.BackBuffer->Color.View);
 }
 
