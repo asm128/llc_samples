@@ -6,7 +6,6 @@
 #include "llc_socket_server.h"
 #include "llc_system_event.h"
 #include "llc_tcpip.h"
-#include "llc_file_server_path.h"
 
 #include <csignal>
 #include <string>
@@ -32,14 +31,6 @@ static ::llc::err_t fileServerHandle(::llc::SSocketServer & server, ::llc::u2_t 
 	::llc::SEvent<::llc::FILE_EVENT> event = {};
 	if(::llc::failed(parent.ExtractChild(event)))
 		rtrn 0;
-	if(event.Type != ::llc::FILE_EVENT_QueryWorkingDirectory) {
-		::llc::vcu0_t data = event.Data;
-		::llc::vcst_t path = {};
-		if(::llc::failed(::llc::loadView(data, path)) || !::llc_file_server::pathAllowed(path)) {
-			warning_printf("Rejected file event with an invalid path.");
-			rtrn 0;
-		}
-	}
 	if(event.Type == ::llc::FILE_EVENT_WriteRange || event.Type == ::llc::FILE_EVENT_CreateDirectory) {
 		if(::llc::failed(::llc::fileEventApply(event)))
 			warning_printf("Failed to apply file event type %u.", (::llc::u2_t)event.Type);
