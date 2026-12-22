@@ -14,6 +14,7 @@ using ::llc::s3_t;
 stct SApplication {
 	::llc::SFramework Framework;
 	::llc::SServer Server = {};
+	::llc::SFileServerStats FileStats = {};
 	::llc::string Root = {};
 	::llc::cid_t Title = ::llc::CID_INVALID;
 	::llc::cid_t RootLabel = ::llc::CID_INVALID;
@@ -92,6 +93,7 @@ sttc ::llc::err_t fileServerLayout(SApplication & app) {
 	if(::llc::parseIntegerDecimal(app.Server.Port, port) != (::llc::err_t)app.Server.Port.size() || !port || port > 65535)
 		rtrn -1;
 	if_fail_fe(::llc::pathSetCurrentDirectory(app.Root));
+	if_fail_fe(::llc::append_strings(app.FileStats.JournalPath, "llc-file-events.tsv"));
 #if !defined(LLC_FRAMEBUFFER)
 	::llc::SWindow & window = app.Framework.RootWindow;
 	window.Size = {800, 560};
@@ -142,7 +144,7 @@ sttc ::llc::err_t fileServerLayout(SApplication & app) {
 	cnst ::llc::err_t receiveResult = ::llc::processEvents<::llc::SEventSystem, SApplication>(app.Server.QueueReceived, app,
 		[](::llc::u2_t iClient, SApplication & state, cnst ::llc::SEventSystem & event) {
 			switch(event.Type) {
-			case ::llc::EVENT_SYSTEM_File: rtrn ::llc::serverFileEventProcess(state.Server, iClient, event);
+			case ::llc::EVENT_SYSTEM_File: rtrn ::llc::serverFileEventProcess(state.Server, iClient, event, &state.FileStats);
 			default: llc_warning_unhandled_event(event); rtrn (::llc::err_t)0;
 			}
 		});
