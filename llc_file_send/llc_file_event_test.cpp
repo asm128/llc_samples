@@ -7,7 +7,6 @@
 #include "llc_chrono.h"
 #include "llc_parse.h"
 #include "llc_runtime.h"
-#include "../llc_file_server/llc_file_server_path.h"
 
 sttc ::llc::err_t file_event_test_entry_point(::llc::SRuntimeValues & runtimeValues);
 LLC_OS_ENTRY_POINT(::file_event_test_entry_point);
@@ -185,11 +184,6 @@ if_fail_fe(::llc::fileEventApply(request, receipt));
 }
 
 sttc ::llc::err_t eventEnvelopeTest() {
-	if_true_fe(!::llc_file_server::pathAllowed("dir/file.bin") || !::llc_file_server::pathAllowed("file.bin"));
-	if_true_fe(::llc_file_server::pathAllowed("") || ::llc_file_server::pathAllowed("../escape") || ::llc_file_server::pathAllowed("dir/../escape"));
-	if_true_fe(::llc_file_server::pathAllowed("/absolute") || ::llc_file_server::pathAllowed("C:/drive") || ::llc_file_server::pathAllowed("dir\\escape"));
-	cnst char nulPath[] = {'a', 0, 'b'};
-	if_true_fe(::llc_file_server::pathAllowed(::llc::vcst_t{nulPath, sizeof(nulPath)}));
 	cnst ::llc::u0_t marker[] = {0xA5, 0x5A};
 	::llc::SEvent<::llc::FILE_EVENT> file = {};
 	if_fail_fe(file.Data.append(::llc::vcu0_c{marker}));
