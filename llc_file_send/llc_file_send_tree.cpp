@@ -117,18 +117,24 @@ namespace llc_file_send {
 		fileSendTreeClose(transfer);
 		transfer = {};
 		transfer.Options = options;
+		::llc::string platformSource = sourcePath;
+#ifdef LLC_WINDOWS
+		for(::llc::u2_t i = 0; i < platformSource.size(); ++i)
+			if(platformSource[i] == '\\')
+				platformSource[i] = '/';
+#endif
 		bool isDirectory = false;
-		if_fail_fe(fileSendPathIsDirectory(sourcePath, isDirectory));
+		if_fail_fe(fileSendPathIsDirectory(platformSource, isDirectory));
 		if(!isDirectory) {
 			::llc::vcst_t destinationName = {};
-			if_fail_fe(::llc::pathFilename(sourcePath, destinationName));
+			if_fail_fe(::llc::pathFilename(platformSource, destinationName));
 			if(!destinationName.size())
 				rtrn -1;
-			transfer.CurrentEntry.SourcePath = sourcePath;
+			transfer.CurrentEntry.SourcePath = platformSource;
 			transfer.CurrentEntry.DestinationName = destinationName;
 			transfer.CurrentEntryReady = true;
 			transfer.FileCount = 1;
-			cnst ::llc::s3_t sourceSize = ::llc::fileSize(sourcePath);
+			cnst ::llc::s3_t sourceSize = ::llc::fileSize(platformSource);
 			if(::llc::failed(sourceSize))
 				rtrn -1;
 			transfer.SourceBytes = (::llc::u3_t)sourceSize;
@@ -136,7 +142,7 @@ namespace llc_file_send {
 		}
 
 		::llc::string normalizedSource = {};
-		if_fail_fe(::llc::pathNormalize(sourcePath, normalizedSource));
+		if_fail_fe(::llc::pathNormalize(platformSource, normalizedSource));
 		::llc::vcst_t rootName = {};
 		if_fail_fe(::llc::pathFilename(normalizedSource, rootName));
 		if(!rootName.size())
