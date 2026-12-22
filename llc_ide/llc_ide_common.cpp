@@ -381,7 +381,7 @@ llc::err_t fileViewerEditorInput(SGUI & gui, SVirtualKeyboard & keyboard, SFileE
 		if_zero_fe(systemEvents[iEvent].get_ref());
 		cnst bool virtualEvent = iEvent >= physicalEventCount;
 		switch(systemEvents[iEvent]->Type) {
-		case SYSTEM_EVENT_Text:
+		case EVENT_SYSTEM_Text:
 			if_fail_fe(eventExtractAndHandle<EVENT_TEXT>(*systemEvents[iEvent], [&gui, &editor, &controlDown, virtualEvent](cnst SEView<EVENT_TEXT> & eventText) {
 				if(eventText.Type != EVENT_TEXT_Char)
 					rtrn 0;
@@ -395,7 +395,7 @@ llc::err_t fileViewerEditorInput(SGUI & gui, SVirtualKeyboard & keyboard, SFileE
 				rtrn 0;
 			}));
 			break;
-		case SYSTEM_EVENT_Keyboard:
+		case EVENT_SYSTEM_Keyboard:
 			if_fail_fe(eventExtractAndHandle<EVENT_KEYBOARD>(*systemEvents[iEvent], [&gui, &keyboard, &editor, &shiftDown, &controlDown, &capsDown](cnst SEView<EVENT_KEYBOARD> & eventKeyboard) {
 				if(eventKeyboard.Type != EVENT_KEYBOARD_Down && eventKeyboard.Type != EVENT_KEYBOARD_Up)
 					rtrn 0;

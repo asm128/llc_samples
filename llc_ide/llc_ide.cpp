@@ -122,7 +122,7 @@ sttc ::llc::err_t sampleGUIViewportDoubleClick(cnst ::llc::TQueueSystemEvent & e
 	doubleClick = false;
 	for(::llc::u2_t iEvent = 0; iEvent < events.size(); ++iEvent) {
 		cnst ::llc::pobj<::llc::SEventSystem> & eventSystem = events[iEvent];
-		if(0 == eventSystem.get_ref() || eventSystem->Type != ::llc::SYSTEM_EVENT_Mouse)
+		if(0 == eventSystem.get_ref() || eventSystem->Type != ::llc::EVENT_SYSTEM_Mouse)
 			continue;
 		::llc::SEView<::llc::EVENT_MOUSE> eventMouse = {};
 		if_fail_fe(eventSystem->ExtractChild(eventMouse));
@@ -914,13 +914,13 @@ sttc ::llc::err_t ideConsoleEventSend(::llc::SSocketServer & server, ::llc::u2_t
 	::llc::SEvent<::llc::EVENT_PROCESS> event;
 	if_fail_fe(::llc::processEventSave(event, type, data));
 	::llc::au0_t serialized;
-	if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::SYSTEM_EVENT_Process, event));
+	if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::EVENT_SYSTEM_Process, event));
 	::llc::SConnection & client = *server.Clients[iClient];
 	rtrn ::llc::connectionPushData(client, client.Queue, serialized, true, true, 3);
 }
 
 sttc ::llc::err_t ideAIEventSend(::llc::SSocketServer & server, ::llc::u2_t iClient, ::llc::EVENT_AI type, ::llc::vcu0_t data) {
-	rtrn ::ideSystemEventSend(server, iClient, ::llc::SYSTEM_EVENT_AI, type, data);
+	rtrn ::ideSystemEventSend(server, iClient, ::llc::EVENT_SYSTEM_AI, type, data);
 }
 
 sttc ::llc::err_t ideRemoteAIEventHandle(SApplication & app, ::llc::u2_t iClient, cnst ::llc::SEventAI & event);
@@ -994,7 +994,7 @@ sttc ::llc::err_t ideClientConsoleSend(SApplication & app, SIDEConsole & console
 	if_fail_fe(::llc::processEventSave(event, ::llc::EVENT_PROCESS_Input, command.as<::llc::u0_c>()));
 	::llc::pobj<::llc::au0_t> payload = {};
 	if_null_fe(payload.create());
-	if_fail_fe(::llc::systemEventSaveChild(*payload, ::llc::SYSTEM_EVENT_Process, event));
+	if_fail_fe(::llc::systemEventSaveChild(*payload, ::llc::EVENT_SYSTEM_Process, event));
 	if_fail_fe(app.Client.QueueToSend.push_back(payload));
 	console.ConsoleLineOpen = false;
 	::llc::string prompt = {};
@@ -1020,7 +1020,7 @@ sttc ::llc::err_t ideClientAIEventSend(SApplication & app, SIDEConsole * console
 			return -1;
 	}
 	::llc::SEventSystem event = {};
-	if_fail_fe(::ideSystemEventBuild(event, ::llc::SYSTEM_EVENT_AI, type, data));
+	if_fail_fe(::ideSystemEventBuild(event, ::llc::EVENT_SYSTEM_AI, type, data));
 	::llc::pobj<::llc::au0_t> payload = {};
 	if_null_fe(payload.create());
 	if_fail_fe(event.Save(*payload));
@@ -1062,7 +1062,7 @@ sttc ::llc::err_t ideClientConsoleReceive(SApplication & app) {
 	::llc::SEventSystem eventCache = {};
 	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEventSystem &)> handler =
 		[](::llc::u2_t, SApplication & app, cnst ::llc::SEventSystem & parent) -> ::llc::err_t {
-			if(parent.Type != ::llc::SYSTEM_EVENT_Process)
+			if(parent.Type != ::llc::EVENT_SYSTEM_Process)
 				return 0;
 			::llc::SEvent<::llc::EVENT_PROCESS> event = {};
 			if_fail_fe(parent.ExtractChild(event));
@@ -1086,7 +1086,7 @@ sttc ::llc::err_t ideClientAIReceive(SApplication & app) {
 	::llc::SEventSystem eventCache = {};
 	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEventSystem &)> handler =
 		[](::llc::u2_t, SApplication & app, cnst ::llc::SEventSystem & event) -> ::llc::err_t {
-			if(event.Type != ::llc::SYSTEM_EVENT_AI)
+			if(event.Type != ::llc::EVENT_SYSTEM_AI)
 				return 0;
 			::llc::SEventAI aiEvent = {};
 			if_fail_fe(event.ExtractChild(aiEvent));
@@ -1268,7 +1268,7 @@ sttc ::llc::err_t ideQwenSessionRun(SQwenIDEWork & work, ::llc::vcst_t modelPath
 
 sttc ::llc::err_t ideQwenEventFrame(::llc::au0_t & output, ::llc::EVENT_AI type, ::llc::vcu0_t data) {
 	::llc::SEventSystem event = {};
-	if_fail_fe(::ideSystemEventBuild(event, ::llc::SYSTEM_EVENT_AI, type, data));
+	if_fail_fe(::ideSystemEventBuild(event, ::llc::EVENT_SYSTEM_AI, type, data));
 	::llc::au0_t serialized = {};
 	if_fail_fe(event.Save(serialized));
 	if_true_fe(serialized.size() > 65535);
@@ -1373,7 +1373,7 @@ sttc ::llc::err_t ideQwenWorkerRun(SApplication & app) {
 		if(1 == readResult)
 			return 0;
 		if_fail_fe(readResult);
-		if(parentEvent.Type != ::llc::SYSTEM_EVENT_AI)
+		if(parentEvent.Type != ::llc::EVENT_SYSTEM_AI)
 			continue;
 		::llc::SEventAI request = {};
 		if_fail_fe(parentEvent.ExtractChild(request));
@@ -1456,7 +1456,7 @@ sttc ::llc::err_t ideQwenBrokerSend(SApplication & app, SIDEConsole & console, :
 }
 
 sttc ::llc::err_t ideQwenWorkerOutputHandle(SApplication & app, SIDEConsole & console, cnst ::llc::SEventSystem & event) {
-	if(event.Type != ::llc::SYSTEM_EVENT_AI)
+	if(event.Type != ::llc::EVENT_SYSTEM_AI)
 		return 0;
 	::llc::SEventAI aiEvent = {};
 	if_fail_fe(event.ExtractChild(aiEvent));
@@ -2442,9 +2442,9 @@ if_fail_w(app.RemoteConsoles.for_each([](::llc::pobj<SLocalConsole> & console) {
 	rtrn ::llc::processEvents<::llc::SEventSystem, SApplication>(app.Server.QueueReceived, app,
 		[](::llc::u2_t iClient, SApplication & state, cnst ::llc::SEventSystem & event) -> ::llc::err_t {
 			switch(event.Type) {
-			case ::llc::SYSTEM_EVENT_File: return ::llc::serverFileEventProcess(state.Server, iClient, event);
-			case ::llc::SYSTEM_EVENT_Process: return ::receiveConsoleEvent(state, iClient, event);
-			case ::llc::SYSTEM_EVENT_AI: return ::receiveAIEvent(state, iClient, event);
+			case ::llc::EVENT_SYSTEM_File: return ::llc::serverFileEventProcess(state.Server, iClient, event);
+			case ::llc::EVENT_SYSTEM_Process: return ::receiveConsoleEvent(state, iClient, event);
+			case ::llc::EVENT_SYSTEM_AI: return ::receiveAIEvent(state, iClient, event);
 			default: llc_warning_unhandled_event(event); return 0;
 			}
 		});
@@ -2462,7 +2462,7 @@ if_fail_w(app.RemoteConsoles.for_each([](::llc::pobj<SLocalConsole> & console) {
 	bool consoleEditing = false;
 	if_fail_fe(::ideConsolesUpdate(app, consoleEditing));
 	if_fail_fe(gui.Controls.EventQueue.for_each([&app, &gui](cnst ::llc::pobj<::llc::SEventSystem> & event) {
-		if(event->Type == ::llc::SYSTEM_EVENT_GUI)
+		if(event->Type == ::llc::EVENT_SYSTEM_GUI)
 			if_fail_w(::llc::eventExtractAndHandle<::llc::EVENT_GUI_CONTROL>(*event, [&app, &gui](cnst ::llc::SEventView<::llc::EVENT_GUI_CONTROL> & controlEvent) {
 				if_fail_w(::llc::processGUIEvent(app.Client, gui, controlEvent));
 				if_fail_w(::llc::processGUIEvent(app.Server, gui, controlEvent));

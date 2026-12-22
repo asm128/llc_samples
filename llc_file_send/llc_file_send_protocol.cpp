@@ -67,7 +67,7 @@ namespace llc_file_send {
 		::llc::SEvent<::llc::FILE_EVENT> event = {::llc::FILE_EVENT_WriteRange};
 		if_fail_fe((::llc::SFileEventWriteRange{fileSendName(transfer), range, bytes}.Save(event.Data)));
 		::llc::au0_t serialized;
-		if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::SYSTEM_EVENT_File, event));
+		if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::EVENT_SYSTEM_File, event));
 		if_fail_fe(transfer.WriteHandles[iRange] = ::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, transfer.Options.Encrypt, transfer.Options.Compress, transfer.Options.RetryCount));
 		if(iRange == transfer.NextRange)
 			++transfer.NextRange;
@@ -87,7 +87,7 @@ namespace llc_file_send {
 		::llc::SEvent<::llc::FILE_EVENT> event = {::llc::FILE_EVENT_QueryRangeHash};
 		if_fail_fe((::llc::SFileEventRangeHashQuery{fileSendName(transfer), range, (::llc::u2_t)(transfer.Queried[iRange] + 1)}.Save(event.Data)));
 		::llc::au0_t serialized;
-		if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::SYSTEM_EVENT_File, event));
+		if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::EVENT_SYSTEM_File, event));
 		if_fail_fe(::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, transfer.Options.Encrypt, transfer.Options.Compress, transfer.Options.RetryCount));
 		++transfer.Queried[iRange];
 		transfer.PendingQuery[iRange] = 0;
@@ -132,7 +132,7 @@ namespace llc_file_send {
 			::llc::vcu0_t input = message->Payload;
 			if_fail_fe(parent.Load(input));
 			switch(parent.Type) {
-			case ::llc::SYSTEM_EVENT_File:
+			case ::llc::EVENT_SYSTEM_File:
 				if_fail_fe(::llc::eventExtractAndHandle<::llc::FILE_EVENT>(parent, [&transfers](cnst ::llc::SEventView<::llc::FILE_EVENT> & event) {
 					for(SFileSend & transfer : transfers)
 						if_fail_fe(fileSendProcessReply(transfer, event));

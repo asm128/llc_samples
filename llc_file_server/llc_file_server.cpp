@@ -115,7 +115,7 @@ sttc ::llc::err_t fileServerLayout(SApplication & app) {
 		rtrn frameworkResult;
 	::llc::SGUI & gui = *app.Framework.GUI;
 	if_fail_fe(gui.Controls.EventQueue.for_each([&app, &gui](cnst ::llc::pobj<::llc::SEventSystem> & event) {
-		if(event->Type != ::llc::SYSTEM_EVENT_GUI)
+		if(event->Type != ::llc::EVENT_SYSTEM_GUI)
 			rtrn (::llc::err_t)0;
 		rtrn ::llc::eventExtractAndHandle<::llc::EVENT_GUI_CONTROL>(*event,
 			[&app, &gui](cnst ::llc::SEventView<::llc::EVENT_GUI_CONTROL> & controlEvent) {
@@ -128,7 +128,7 @@ sttc ::llc::err_t fileServerLayout(SApplication & app) {
 	cnst ::llc::err_t receiveResult = ::llc::processEvents<::llc::SEventSystem, SApplication>(app.Server.QueueReceived, app,
 		[](::llc::u2_t iClient, SApplication & state, cnst ::llc::SEventSystem & event) {
 			switch(event.Type) {
-			case ::llc::SYSTEM_EVENT_File: rtrn ::llc::serverFileEventProcess(state.Server, iClient, event);
+			case ::llc::EVENT_SYSTEM_File: rtrn ::llc::serverFileEventProcess(state.Server, iClient, event);
 			default: llc_warning_unhandled_event(event); rtrn (::llc::err_t)0;
 			}
 		});

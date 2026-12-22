@@ -64,7 +64,7 @@ sttc ::llc::err_t fileEventListen(cnst ::llc::SCommandLineArgs & args) {
 					::llc::vcu0_t input = message->Payload;
 					if_fail_fe(parent.Load(input));
 					switch(parent.Type) {
-					case ::llc::SYSTEM_EVENT_File: rtrn ::llc::eventExtractAndHandle<::llc::FILE_EVENT>(parent, [&](cnst ::llc::SEventView<::llc::FILE_EVENT> & request) -> ::llc::err_t {
+					case ::llc::EVENT_SYSTEM_File: rtrn ::llc::eventExtractAndHandle<::llc::FILE_EVENT>(parent, [&](cnst ::llc::SEventView<::llc::FILE_EVENT> & request) -> ::llc::err_t {
 					switch(request.Type) {
 					case ::llc::FILE_EVENT_WriteRange: {
 						if(dropFirst && !dropped) {
@@ -96,7 +96,7 @@ if_true_fe(!responseReady);
 input = receipt.Data;
 if_fail_fe(receiptPayload.Load(input));
 ::llc::au0_t serialized;
-					if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::SYSTEM_EVENT_File, receipt));
+					if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::EVENT_SYSTEM_File, receipt));
 					if_true_fe(iClient >= server.SocketServer.Clients.size() || !server.SocketServer.Clients[iClient]);
 					::llc::SConnection & client = *server.SocketServer.Clients[iClient];
 					if_fail_fe(::llc::connectionPushData(client, client.Queue, serialized, true, true, 3));
@@ -159,7 +159,7 @@ sttc ::llc::err_t fileEventTreeListen(cnst ::llc::SCommandLineArgs & args) {
 				::llc::vcu0_t input = message->Payload;
 				if_fail_fe(parent.Load(input));
 				switch(parent.Type) {
-				case ::llc::SYSTEM_EVENT_File: rtrn ::llc::eventExtractAndHandle<::llc::FILE_EVENT>(parent, [&](cnst ::llc::SEventView<::llc::FILE_EVENT> & request) -> ::llc::err_t {
+				case ::llc::EVENT_SYSTEM_File: rtrn ::llc::eventExtractAndHandle<::llc::FILE_EVENT>(parent, [&](cnst ::llc::SEventView<::llc::FILE_EVENT> & request) -> ::llc::err_t {
 				switch(request.Type) {
 				case ::llc::FILE_EVENT_WriteRange:
 				case ::llc::FILE_EVENT_CreateDirectory:
@@ -173,7 +173,7 @@ bool responseReady = false;
 if_fail_fe(::llc::fileEventApply(request, receipt, responseReady));
 if_true_fe(!responseReady);
 ::llc::au0_t serialized;
-				if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::SYSTEM_EVENT_File, receipt));
+				if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::EVENT_SYSTEM_File, receipt));
 				if_true_fe(iClient >= server.SocketServer.Clients.size() || !server.SocketServer.Clients[iClient]);
 				::llc::SConnection & client = *server.SocketServer.Clients[iClient];
 				if_fail_fe(::llc::connectionPushData(client, client.Queue, serialized, true, true, 3));
@@ -209,30 +209,30 @@ sttc ::llc::err_t eventEnvelopeTest() {
 	if_fail_fe(ai.Data.append(::llc::vcu0_c{marker}));
 
 	::llc::au0_t wire = {0x7E};
-	if_fail_fe(::llc::systemEventSaveChild(wire, ::llc::SYSTEM_EVENT_File, file));
+	if_fail_fe(::llc::systemEventSaveChild(wire, ::llc::EVENT_SYSTEM_File, file));
 	if_true_fe(wire[0] != 0x7E);
 	::llc::vcu0_t input = {wire.begin() + 1, wire.size() - 1};
 	::llc::SEventSystem parent = {};
 	if_fail_fe(parent.Load(input));
-	if_true_fe(input.size() || parent.Type != ::llc::SYSTEM_EVENT_File);
+	if_true_fe(input.size() || parent.Type != ::llc::EVENT_SYSTEM_File);
 	::llc::SEvent<::llc::FILE_EVENT> fileRead = {};
 	if_fail_fe(parent.ExtractChild(fileRead));
 	if_true_fe(fileRead.Type != file.Type || fileRead.Data != file.Data);
 
 	::llc::au0_t processWire = {};
-	if_fail_fe(::llc::systemEventSaveChild(processWire, ::llc::SYSTEM_EVENT_Process, process));
+	if_fail_fe(::llc::systemEventSaveChild(processWire, ::llc::EVENT_SYSTEM_Process, process));
 	input = processWire;
 	if_fail_fe(parent.Load(input));
-	if_true_fe(input.size() || parent.Type != ::llc::SYSTEM_EVENT_Process);
+	if_true_fe(input.size() || parent.Type != ::llc::EVENT_SYSTEM_Process);
 	::llc::SEvent<::llc::EVENT_PROCESS> processRead = {};
 	if_fail_fe(parent.ExtractChild(processRead));
 	if_true_fe(processRead.Type != process.Type || processRead.Data != process.Data);
 
 	::llc::au0_t aiWire = {};
-	if_fail_fe(::llc::systemEventSaveChild(aiWire, ::llc::SYSTEM_EVENT_AI, ai));
+	if_fail_fe(::llc::systemEventSaveChild(aiWire, ::llc::EVENT_SYSTEM_AI, ai));
 	input = aiWire;
 	if_fail_fe(parent.Load(input));
-	if_true_fe(input.size() || parent.Type != ::llc::SYSTEM_EVENT_AI);
+	if_true_fe(input.size() || parent.Type != ::llc::EVENT_SYSTEM_AI);
 	::llc::SEvent<::llc::EVENT_AI> aiRead = {};
 	if_fail_fe(parent.ExtractChild(aiRead));
 	if_true_fe(aiRead.Type != ai.Type || aiRead.Data != ai.Data);
