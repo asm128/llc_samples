@@ -944,30 +944,20 @@ sttc ::llc::err_t ideRemoteConsoleGet(SApplication & app, ::llc::u2_t iClient, :
 	rtrn 0;
 }
 
-sttc ::llc::err_t receiveConsoleEvents(SApplication & app) {
-	return ::llc::processEvents<::llc::SEventSystem, SApplication>(app.Server.QueueReceived, app,
-		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEventSystem & parent) {
-			if(parent.Type != ::llc::SYSTEM_EVENT_Process)
-				return (::llc::err_t)0;
-			::llc::SEvent<::llc::EVENT_PROCESS> event = {};
-			if_fail_fe(parent.ExtractChild(event));
-			if(event.Type != ::llc::EVENT_PROCESS_Input)
-				return (::llc::err_t)0;
-			::llc::err_t console = -1;
-			if_fail_fe(::ideRemoteConsoleGet(app, iClient, console));
-			return ::consoleBrokerRun(*app.RemoteConsoles[console], event.Data.as<const char>());
-		});
+sttc ::llc::err_t receiveConsoleEvent(SApplication & app, ::llc::u2_t iClient, cnst ::llc::SEventSystem & parent) {
+	::llc::SEvent<::llc::EVENT_PROCESS> event = {};
+	if_fail_fe(parent.ExtractChild(event));
+	if(event.Type != ::llc::EVENT_PROCESS_Input)
+		return 0;
+	::llc::err_t console = -1;
+	if_fail_fe(::ideRemoteConsoleGet(app, iClient, console));
+	return ::consoleBrokerRun(*app.RemoteConsoles[console], event.Data.as<const char>());
 }
 
-sttc ::llc::err_t receiveAIEvents(SApplication & app) {
-	return ::llc::processEvents<::llc::SEventSystem, SApplication>(app.Server.QueueReceived, app,
-		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEventSystem & event) -> ::llc::err_t {
-			if(event.Type != ::llc::SYSTEM_EVENT_AI)
-				return 0;
-			::llc::SEventAI aiEvent = {};
-			if_fail_fe(event.ExtractChild(aiEvent));
-			return ::ideRemoteAIEventHandle(app, iClient, aiEvent);
-		});
+sttc ::llc::err_t receiveAIEvent(SApplication & app, ::llc::u2_t iClient, cnst ::llc::SEventSystem & parent) {
+	::llc::SEventAI aiEvent = {};
+	if_fail_fe(parent.ExtractChild(aiEvent));
+	return ::ideRemoteAIEventHandle(app, iClient, aiEvent);
 }
 
 sttc ::llc::err_t ideRemoteConsolesUpdate(SApplication & app) {
@@ -2434,8 +2424,16 @@ if_fail_w(app.RemoteConsoles.for_each([](::llc::pobj<SLocalConsole> & console) {
 	rtrn ::llc::mainWindowDestroy(app.Framework.RootWindow);
 }
 
-::llc::err_t receiveFileEvents(SApplication & app) {
-	rtrn ::llc::serverFileEventsProcess(app.Server);
+::llc::err_t receiveServerEvents(SApplication & app) {
+	rtrn ::llc::processEvents<::llc::SEventSystem, SApplication>(app.Server.QueueReceived, app,
+		[](::llc::u2_t iClient, SApplication & state, cnst ::llc::SEventSystem & event) -> ::llc::err_t {
+			switch(event.Type) {
+			case ::llc::SYSTEM_EVENT_File: return ::llc::serverFileEventProcess(state.Server, iClient, event);
+			case ::llc::SYSTEM_EVENT_Process: return ::receiveConsoleEvent(state, iClient, event);
+			case ::llc::SYSTEM_EVENT_AI: return ::receiveAIEvent(state, iClient, event);
+			default: return 0;
+			}
+		});
 }
 
 ::llc::err_t update(SApplication & app, bool systemRequestedExit) {
@@ -2475,9 +2473,7 @@ if_fail_w(app.RemoteConsoles.for_each([](::llc::pobj<SLocalConsole> & console) {
 	if_fail_fe(::ideClientConsoleReceive(app));
 	if_fail_fe(::ideClientAIReceive(app));
 	if_fail_w(::llc::serverUpdate(app.Server, gui));
-	if_fail_fe(::receiveFileEvents(app));
-if_fail_fe(::receiveConsoleEvents(app));
-if_fail_fe(::receiveAIEvents(app));
+	if_fail_fe(::receiveServerEvents(app));
 if_fail_fe(::ideRemoteConsolesUpdate(app));
 	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE)
 		if_fail_fe(::llc::controlTextSet(gui, app.Client.UI.Info[::llc::UI_CLIENT_INFO_Connected], app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_HANDSHAKE ? ::llc::vcst_t{"Connecting"} : ::llc::vcst_t{"Disconnected"}));

@@ -153,7 +153,11 @@ sttc ::llc::err_t fileServerLayout(SApplication & app) {
 	if(gui.Controls.IsAction(app.Server.UI.Input[::llc::UI_SERVER_INPUT_Exit]))
 		rtrn ::llc::APPLICATION_STATE_EXIT;
 	if_fail_fe(::llc::serverUpdate(app.Server, gui));
-	if_fail_fe(::llc::serverFileEventsProcess(app.Server, &app.Stats));
+	cnst ::llc::err_t receiveResult = ::llc::processEvents<::llc::SEventSystem, SApplication>(app.Server.QueueReceived, app,
+		[](::llc::u2_t iClient, SApplication & state, cnst ::llc::SEventSystem & event) {
+			rtrn ::llc::serverFileEventProcess(state.Server, iClient, event, &state.Stats);
+		});
+	if_fail_fe(receiveResult);
 	::llc::u3_t fileCount = 0;
 	for(cnst ::llc::SFileSourceStats & source : app.Stats.Sources)
 		fileCount += source.Files.size();
