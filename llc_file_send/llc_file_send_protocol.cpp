@@ -5,6 +5,8 @@
 #include "llc_chrono.h"
 
 namespace llc_file_send {
+	using ::llc::u3_t, ::llc::s3_t;
+
 	static ::llc::u3_t fileSendQueuePayloadBytes(cnst ::llc::SClient & client) {
 		::llc::u3_t bytes = 0;
 		for(::llc::u2_t i = 0; i < client.SocketClient.Connection.Queue.Send.size(); ++i)
@@ -93,15 +95,15 @@ namespace llc_file_send {
 		rtrn 0;
 	}
 
-	static ::llc::err_t fileSendProcessReply(SFileSend & transfer, cnst ::llc::SEvent<::llc::FILE_EVENT> & event) {
-		if(event.Type != ::llc::FILE_EVENT_RangeHashResult)
-			rtrn 0;
+	static ::llc::err_t fileSendHandleRangeHashResult(SFileSend & transfer, cnst ::llc::SEventView<::llc::FILE_EVENT> & event) {
 		::llc::vcst_t name = {};
 		::llc::rangeu3_t range = {};
 		::llc::u2_t generation = {};
 		::llc::u3_t hash = {};
 		::llc::err_t result = {};
-		if_fail_fe(::llc::fileEventLoad(event, ::llc::FILE_EVENT_RangeHashResult, name, range, generation, hash, result));
+		::llc::vcu0_t input = event.Data;
+		if_fail_fe(::llc::load(input, name, range, generation, hash, result));
+		if_true_fe(input.size());
 		if(name != fileSendName(transfer) || range.Offset % transfer.Options.ChunkSize)
 			rtrn 0;
 		cnst ::llc::u3_t iRange = range.Offset / transfer.Options.ChunkSize;
@@ -118,6 +120,13 @@ namespace llc_file_send {
 		rtrn 0;
 	}
 
+	static ::llc::err_t fileSendProcessReply(SFileSend & transfer, cnst ::llc::SEventView<::llc::FILE_EVENT> & event) {
+		switch(event.Type) {
+		case ::llc::FILE_EVENT_RangeHashResult: rtrn fileSendHandleRangeHashResult(transfer, event);
+		default: llc_warning_unhandled_event(event); rtrn 0;
+		}
+	}
+
 	::llc::err_t fileSendCollectReplies(::llc::aobj<SFileSend> & transfers, ::llc::SClient & client) {
 		::llc::TPacketQueue received;
 		if_fail_fe(::llc::connectionPayloadCollect(client.SocketClient.Connection, received));
@@ -127,12 +136,16 @@ namespace llc_file_send {
 			::llc::SEventSystem parent = {};
 			::llc::vcu0_t input = message->Payload;
 			if_fail_fe(parent.Load(input));
-			if(parent.Type != ::llc::SYSTEM_EVENT_File)
-				rtrn 0;
-			::llc::SEvent<::llc::FILE_EVENT> event = {};
-			if_fail_fe(parent.ExtractChild(event));
-			for(SFileSend & transfer : transfers)
-				if_fail_fe(fileSendProcessReply(transfer, event));
+			switch(parent.Type) {
+			case ::llc::SYSTEM_EVENT_File:
+				if_fail_fe(::llc::eventExtractAndHandle<::llc::FILE_EVENT>(parent, [&transfers](cnst ::llc::SEventView<::llc::FILE_EVENT> & event) {
+					for(SFileSend & transfer : transfers)
+						if_fail_fe(fileSendProcessReply(transfer, event));
+					rtrn (::llc::err_t)0;
+				}));
+				break;
+			default: llc_warning_unhandled_event(parent); break;
+			}
 			rtrn 0;
 		}));
 		rtrn 0;
