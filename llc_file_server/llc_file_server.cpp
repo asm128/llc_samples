@@ -15,6 +15,7 @@ stct SApplication {
 	::llc::SFramework Framework;
 	::llc::SServer Server = {};
 	::llc::SFileServerStats FileStats = {};
+	::llc::SFileEventReceiver FileReceiver = {};
 	::llc::string Root = {};
 	::llc::cid_t Title = ::llc::CID_INVALID;
 	::llc::cid_t RootLabel = ::llc::CID_INVALID;
@@ -144,11 +145,12 @@ sttc ::llc::err_t fileServerLayout(SApplication & app) {
 	cnst ::llc::err_t receiveResult = ::llc::processEvents<::llc::SEventSystem, SApplication>(app.Server.QueueReceived, app,
 		[](::llc::u2_t iClient, SApplication & state, cnst ::llc::SEventSystem & event) {
 			switch(event.Type) {
-			case ::llc::EVENT_SYSTEM_File: rtrn ::llc::serverFileEventProcess(state.Server, iClient, event, &state.FileStats);
+			case ::llc::EVENT_SYSTEM_File: rtrn ::llc::serverFileEventProcess(state.Server, iClient, event, &state.FileStats, &state.FileReceiver);
 			default: llc_warning_unhandled_event(event); rtrn (::llc::err_t)0;
 			}
 		});
 	if_fail_fe(receiveResult);
+	if_fail_fe(::llc::fileEventReceiverCloseIdle(app.FileReceiver, (::llc::u3_t)::llc::timeCurrentInMs()));
 	::llc::sleep(1);
 	rtrn 0;
 }
