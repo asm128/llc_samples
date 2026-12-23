@@ -50,7 +50,7 @@ static ::llc::err_t fileSendReadBoolOption(cnst ::llc::SCommandLineArgs & args, 
 
 static ::llc::err_t fileSendReadOptions(cnst ::llc::SCommandLineArgs & args, SFileSendOptions & options) {
 	::llc::u3_t value = {};
-	if_fail_fe(fileSendReadIntegerOption(args, "chunk-size", 1, ::llc::UDP_PAYLOAD_SIZE_LIMIT - 1024U, value));
+	if_fail_fe(fileSendReadIntegerOption(args, "chunk-size", 1, ::llc::UDP_DATAGRAM_DATA_LIMIT - 1024U, value));
 	if(value)
 		options.ChunkSize = (::llc::u2_t)value;
 	value = {};
