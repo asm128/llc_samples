@@ -11,6 +11,7 @@
     <ClInclude Include="engine_scene.h" />
     <ClInclude Include="engine_render.h" />
     <ClInclude Include="editor_sprite.h" />
+    <ClInclude Include="maya_tile_map_gui.h" />
     <ClInclude Include="terrain_mesh.h" />
   </ItemGroup>
 </Project>
