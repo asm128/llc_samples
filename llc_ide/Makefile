@@ -40,11 +40,17 @@ OBJ := $(IntDir)/llc_ide.o $(IntDir)/llc_ide_common.o
 EngineSrc	:=
 EngineObj	:= $(patsubst %.cpp,$(EngineIntDir)/%.o,$(EngineSrc))
 
-$(IntDir)/%.o: %.cpp
-	$(CC) $(CFLAGS) -c -o $@ $<
+$(IntDir)/%.o: %.cpp $(IntDir)/%.d
+	$(CC) $(CFLAGS) -MMD -MP -MF $(IntDir)/$*.d -c -o $@ $<
+
+$(IntDir)/%.d: %.cpp
+	mkdir -p $(IntDir)
+	$(CC) $(CFLAGS) -MM -MP -MT $(IntDir)/$*.o -MF $@ $<
 
 $(EngineIntDir)/%.o: ../../llc/llc_engine/%.cpp
 	$(CC) $(CFLAGS) -c -o $@ $<
+
+-include $(OBJ:.o=.d)
 
 $(OutDir)/llc.a: FORCE
 	$(MAKE) -C ../../llc/llc DEBUG=$(DEBUG) FRAMEBUFFER=$(FRAMEBUFFER) Platform=$(Platform) build
