@@ -36,6 +36,7 @@ namespace llc_file_send {
 		::llc::u3_t SourceSize = 0;
 		::llc::u3_t ChunkCount = 0;
 		::llc::u3_t ConfirmedCount = 0;
+		::llc::u3_t FirstUnconfirmed = 0;
 		::llc::u3_t NextRange = 0;
 		::llc::u2_t WaitTicks = 0;
 		::llc::au3_t Hashes = {};

@@ -259,11 +259,11 @@ namespace llc_file_send {
 		::llc::u2_t queuedQueries = 0;
 		cnst ::llc::u3_t now = (::llc::u3_t)::llc::timeCurrentInMs();
 		for(SFileSend & file : transfer.PendingFiles)
-			for(::llc::u3_t iRange = 0; iRange < file.NextRange; ++iRange)
+			for(::llc::u3_t iRange = file.FirstUnconfirmed; iRange < file.NextRange; ++iRange)
 				if(!file.Confirmed[iRange] && !file.PendingQuery[iRange] && !file.Responded[iRange] && file.Queried[iRange] && now >= file.NextActionAt[iRange])
 					file.RetryWrite[iRange] = 1;
 		for(SFileSend & file : transfer.PendingFiles)
-			for(::llc::u3_t iRange = 0; iRange < file.NextRange && queuedQueries < transfer.Options.RangesPerTick && fileSendQueueHasRoom(client, transfer.Options, false); ++iRange)
+			for(::llc::u3_t iRange = file.FirstUnconfirmed; iRange < file.NextRange && queuedQueries < transfer.Options.RangesPerTick && fileSendQueueHasRoom(client, transfer.Options, false); ++iRange)
 				if(file.PendingQuery[iRange]) {
 					if(file.PendingQuery[iRange] == 1) {
 						cnst ::llc::err_t state = ::llc::connectionSendStatus(client.SocketClient.Connection, file.WriteHandles[iRange]);
@@ -287,7 +287,7 @@ namespace llc_file_send {
 		// A failed range is retransmitted alongside fresh ranges, without a verification barrier.
 		cnst ::llc::u3_t writeBudget = transfer.Options.RangesPerTick;
 		for(SFileSend & file : transfer.PendingFiles) {
-			for(::llc::u3_t iRange = 0; iRange < file.NextRange && queuedWrites < writeBudget && fileSendQueueHasRoom(client, transfer.Options); ++iRange)
+			for(::llc::u3_t iRange = file.FirstUnconfirmed; iRange < file.NextRange && queuedWrites < writeBudget && fileSendQueueHasRoom(client, transfer.Options); ++iRange)
 				if(file.RetryWrite[iRange]) {
 					if_fail_fe(fileSendQueueWrite(file, client, iRange));
 					++queuedWrites;
@@ -310,14 +310,14 @@ namespace llc_file_send {
 			if(file.NextRange < file.ChunkCount)
 				continue;
 			bool pendingQuery = false;
-			for(::llc::u3_t iRange = 0; iRange < file.NextRange; ++iRange)
+			for(::llc::u3_t iRange = file.FirstUnconfirmed; iRange < file.NextRange; ++iRange)
 				pendingQuery |= !!file.PendingQuery[iRange];
 			if(pendingQuery)
 				continue;
 			if(++file.WaitTicks < transfer.Options.MaxWaitTicks)
 				continue;
 			file.WaitTicks = 0;
-			for(::llc::u3_t iRange = 0; iRange < file.ChunkCount; ++iRange)
+			for(::llc::u3_t iRange = file.FirstUnconfirmed; iRange < file.ChunkCount; ++iRange)
 				if(!file.Confirmed[iRange])
 					file.RetryWrite[iRange] = 1;
 		}
