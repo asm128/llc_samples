@@ -119,6 +119,8 @@ namespace llc_file_send {
 			if(!transfer.Confirmed[iRange]) {
 				transfer.Confirmed[iRange] = 1;
 				++transfer.ConfirmedCount;
+				while(transfer.FirstUnconfirmed < transfer.NextRange && transfer.Confirmed[transfer.FirstUnconfirmed])
+					++transfer.FirstUnconfirmed;
 			}
 			transfer.Responded[iRange] = 1;
 			transfer.RetryWrite[iRange] = 0;
