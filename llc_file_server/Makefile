@@ -25,8 +25,14 @@ $(OutDir)/$(ProjectName).bin: $(IntDir)/$(ProjectName).o ../../$(Platform).$(Con
 	mkdir -p $(OutDir)
 	$(CC) $(CFLAGS) -static -o $@ $^ $(GCCLIBS)
 
-$(IntDir)/$(ProjectName).o: $(ProjectName).cpp
+$(IntDir)/$(ProjectName).o: $(ProjectName).cpp $(IntDir)/$(ProjectName).d
 	mkdir -p $(IntDir)
-	$(CC) $(CFLAGS) -c -o $@ $<
+	$(CC) $(CFLAGS) -MMD -MP -MF $(IntDir)/$(ProjectName).d -c -o $@ $<
+
+$(IntDir)/$(ProjectName).d: $(ProjectName).cpp
+	mkdir -p $(IntDir)
+	$(CC) $(CFLAGS) -MM -MP -MT $(IntDir)/$(ProjectName).o -MF $@ $<
+
+-include $(IntDir)/$(ProjectName).d
 
 .PHONY: build
