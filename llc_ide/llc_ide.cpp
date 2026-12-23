@@ -1,6 +1,6 @@
 #include "llc_ide.h"
 #include "llc_client_app.h"
-#include "llc_event_file.h"
+#include "llc_file_event_server.h"
 #include "llc_process_event.h"
 #include "llc_server_app.h"
 #include "../llc_file_selection.h"
@@ -21,6 +21,9 @@
 #include "llc_system_key.h"
 #include "llc_model.h"
 #include "llc_qwen.h"
+
+using ::llc::u3_t;
+using ::llc::s3_t;
 #if defined(_WIN32)
 #include <psapi.h>
 #elif defined(LLC_XCB) || defined(LLC_FRAMEBUFFER)
@@ -119,7 +122,7 @@ sttc ::llc::err_t sampleGUIViewportDoubleClick(cnst ::llc::TQueueSystemEvent & e
 	doubleClick = false;
 	for(::llc::u2_t iEvent = 0; iEvent < events.size(); ++iEvent) {
 		cnst ::llc::pobj<::llc::SEventSystem> & eventSystem = events[iEvent];
-		if(0 == eventSystem.get_ref() || eventSystem->Type != ::llc::SYSTEM_EVENT_Mouse)
+		if(0 == eventSystem.get_ref() || eventSystem->Type != ::llc::EVENT_SYSTEM_Mouse)
 			continue;
 		::llc::SEView<::llc::EVENT_MOUSE> eventMouse = {};
 		if_fail_fe(eventSystem->ExtractChild(eventMouse));
@@ -780,6 +783,18 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 
 stxp ::llc::vcst_t IDE_REMOTE_HOSTS[] = {"192.168.1.4", "192.168.1.8"};
 stxp ::llc::vcst_t IDE_ENDPOINT_LABELS[] = {"REMOTE HOST: ", "REMOTE PORT: ", "LISTEN PORT: ", "CLIENT ADAPTER: ", "SERVER ADAPTER: ", "CLIENT LOCAL IP: ", "SERVER LOCAL IP: "};
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_JSON = R"LLC({
+    "application": {
+        "llc_ide": {
+            "client": { "remote_ip": "192.168.1.2", "remote_port": "29866", "adapter": "0" },
+            "server": { "listen_port": "9865", "adapter": "0" },
+            "desktop_row_capacity": 100,
+            "desktop_file_max_bytes": 1048576,
+            "screenshot_path": "screenshots"
+        }
+    },
+    "qwen": { "default_model_path": "/media/drives/sda3/models/Qwen3.5-4B-Q4_K_M.gguf" }
+})LLC";
 
 enum QWEN_WORK_STAGE : ::llc::u1_t {
 	QWEN_WORK_STAGE_INDEX = 1,
@@ -889,13 +904,13 @@ stct SApplication {
 };
 
  tplt<tpnm _tChild>
-sttc ::llc::err_t ideSystemEventBuild(::llc::SEventSystem & event, ::llc::SYSTEM_EVENT parentType, _tChild childType, ::llc::vcu0_t data) {
+sttc ::llc::err_t ideSystemEventBuild(::llc::SEventSystem & event, ::llc::EVENT_SYSTEM parentType, _tChild childType, ::llc::vcu0_t data) {
 	event.Type = parentType;
 	rtrn ::llc::eventWrapChild(event, childType, data);
 }
 
 tplt<tpnm _tChild>
-sttc ::llc::err_t ideSystemEventSend(::llc::SSocketServer & server, ::llc::u2_t iClient, ::llc::SYSTEM_EVENT parentType, _tChild childType, ::llc::vcu0_t data) {
+sttc ::llc::err_t ideSystemEventSend(::llc::SSocketServer & server, ::llc::u2_t iClient, ::llc::EVENT_SYSTEM parentType, _tChild childType, ::llc::vcu0_t data) {
 	if_true_fe(iClient >= server.Clients.size() || !server.Clients[iClient]);
 	if_true_fe(server.Clients[iClient]->State != ::llc::CONNECTION_STATE_IDLE);
 	::llc::SEventSystem event = {};
@@ -911,13 +926,13 @@ sttc ::llc::err_t ideConsoleEventSend(::llc::SSocketServer & server, ::llc::u2_t
 	::llc::SEvent<::llc::EVENT_PROCESS> event;
 	if_fail_fe(::llc::processEventSave(event, type, data));
 	::llc::au0_t serialized;
-	if_fail_fe(event.Save(serialized));
+	if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::EVENT_SYSTEM_Process, event));
 	::llc::SConnection & client = *server.Clients[iClient];
 	rtrn ::llc::connectionPushData(client, client.Queue, serialized, true, true, 3);
 }
 
 sttc ::llc::err_t ideAIEventSend(::llc::SSocketServer & server, ::llc::u2_t iClient, ::llc::EVENT_AI type, ::llc::vcu0_t data) {
-	rtrn ::ideSystemEventSend(server, iClient, ::llc::SYSTEM_EVENT_AI, type, data);
+	rtrn ::ideSystemEventSend(server, iClient, ::llc::EVENT_SYSTEM_AI, type, data);
 }
 
 sttc ::llc::err_t ideRemoteAIEventHandle(SApplication & app, ::llc::u2_t iClient, cnst ::llc::SEventAI & event);
@@ -944,26 +959,23 @@ sttc ::llc::err_t ideRemoteConsoleGet(SApplication & app, ::llc::u2_t iClient, :
 	rtrn 0;
 }
 
-sttc ::llc::err_t receiveConsoleEvents(SApplication & app) {
-	return ::llc::processEvents<::llc::SEvent<::llc::EVENT_PROCESS>, SApplication>(app.Server.QueueReceived, app,
-		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEvent<::llc::EVENT_PROCESS> & event) {
-			if(event.Type != ::llc::EVENT_PROCESS_Input)
-				return (::llc::err_t)0;
-			::llc::err_t console = -1;
-			if_fail_fe(::ideRemoteConsoleGet(app, iClient, console));
-			return ::consoleBrokerRun(*app.RemoteConsoles[console], event.Data.as<const char>());
-		});
+sttc ::llc::err_t receiveConsoleEvent(SApplication & app, ::llc::u2_t iClient, cnst ::llc::SEventSystem & parent) {
+	::llc::SEvent<::llc::EVENT_PROCESS> event = {};
+	if_fail_fe(parent.ExtractChild(event));
+	switch(event.Type) {
+	case ::llc::EVENT_PROCESS_Input: {
+		::llc::err_t console = -1;
+		if_fail_fe(::ideRemoteConsoleGet(app, iClient, console));
+		return ::consoleBrokerRun(*app.RemoteConsoles[console], event.Data.as<const char>());
+	}
+	default: llc_warning_unhandled_event(event); return 0;
+	}
 }
 
-sttc ::llc::err_t receiveAIEvents(SApplication & app) {
-	return ::llc::processEvents<::llc::SEventSystem, SApplication>(app.Server.QueueReceived, app,
-		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEventSystem & event) -> ::llc::err_t {
-			if(event.Type != ::llc::SYSTEM_EVENT_AI)
-				return 0;
-			::llc::SEventAI aiEvent = {};
-			if_fail_fe(event.ExtractChild(aiEvent));
-			return ::ideRemoteAIEventHandle(app, iClient, aiEvent);
-		});
+sttc ::llc::err_t receiveAIEvent(SApplication & app, ::llc::u2_t iClient, cnst ::llc::SEventSystem & parent) {
+	::llc::SEventAI aiEvent = {};
+	if_fail_fe(parent.ExtractChild(aiEvent));
+	return ::ideRemoteAIEventHandle(app, iClient, aiEvent);
 }
 
 sttc ::llc::err_t ideRemoteConsolesUpdate(SApplication & app) {
@@ -994,7 +1006,7 @@ sttc ::llc::err_t ideClientConsoleSend(SApplication & app, SIDEConsole & console
 	if_fail_fe(::llc::processEventSave(event, ::llc::EVENT_PROCESS_Input, command.as<::llc::u0_c>()));
 	::llc::pobj<::llc::au0_t> payload = {};
 	if_null_fe(payload.create());
-	if_fail_fe(event.Save(*payload));
+	if_fail_fe(::llc::systemEventSaveChild(*payload, ::llc::EVENT_SYSTEM_Process, event));
 	if_fail_fe(app.Client.QueueToSend.push_back(payload));
 	console.ConsoleLineOpen = false;
 	::llc::string prompt = {};
@@ -1020,7 +1032,7 @@ sttc ::llc::err_t ideClientAIEventSend(SApplication & app, SIDEConsole * console
 			return -1;
 	}
 	::llc::SEventSystem event = {};
-	if_fail_fe(::ideSystemEventBuild(event, ::llc::SYSTEM_EVENT_AI, type, data));
+	if_fail_fe(::ideSystemEventBuild(event, ::llc::EVENT_SYSTEM_AI, type, data));
 	::llc::pobj<::llc::au0_t> payload = {};
 	if_null_fe(payload.create());
 	if_fail_fe(event.Save(*payload));
@@ -1059,9 +1071,13 @@ sttc ::llc::err_t ideClientAIEventSend(SApplication & app, SIDEConsole * console
 }
 
 sttc ::llc::err_t ideClientConsoleReceive(SApplication & app) {
-	::llc::SEvent<::llc::EVENT_PROCESS> eventCache = {};
-	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEvent<::llc::EVENT_PROCESS> &)> handler =
-		[](::llc::u2_t, SApplication & app, cnst ::llc::SEvent<::llc::EVENT_PROCESS> & event) -> ::llc::err_t {
+	::llc::SEventSystem eventCache = {};
+	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEventSystem &)> handler =
+		[](::llc::u2_t, SApplication & app, cnst ::llc::SEventSystem & parent) -> ::llc::err_t {
+			if(parent.Type != ::llc::EVENT_SYSTEM_Process)
+				return 0;
+			::llc::SEvent<::llc::EVENT_PROCESS> event = {};
+			if_fail_fe(parent.ExtractChild(event));
 			if(event.Type != ::llc::EVENT_PROCESS_Output)
 				return (::llc::err_t)0;
 			cnst ::llc::err_t consoleIndex = app.Consoles.find([](cnst ::llc::pobj<SIDEConsole> & console) { rtrn console->RemoteMode && !console->QwenMode; });
@@ -1082,7 +1098,7 @@ sttc ::llc::err_t ideClientAIReceive(SApplication & app) {
 	::llc::SEventSystem eventCache = {};
 	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEventSystem &)> handler =
 		[](::llc::u2_t, SApplication & app, cnst ::llc::SEventSystem & event) -> ::llc::err_t {
-			if(event.Type != ::llc::SYSTEM_EVENT_AI)
+			if(event.Type != ::llc::EVENT_SYSTEM_AI)
 				return 0;
 			::llc::SEventAI aiEvent = {};
 			if_fail_fe(event.ExtractChild(aiEvent));
@@ -1264,7 +1280,7 @@ sttc ::llc::err_t ideQwenSessionRun(SQwenIDEWork & work, ::llc::vcst_t modelPath
 
 sttc ::llc::err_t ideQwenEventFrame(::llc::au0_t & output, ::llc::EVENT_AI type, ::llc::vcu0_t data) {
 	::llc::SEventSystem event = {};
-	if_fail_fe(::ideSystemEventBuild(event, ::llc::SYSTEM_EVENT_AI, type, data));
+	if_fail_fe(::ideSystemEventBuild(event, ::llc::EVENT_SYSTEM_AI, type, data));
 	::llc::au0_t serialized = {};
 	if_fail_fe(event.Save(serialized));
 	if_true_fe(serialized.size() > 65535);
@@ -1369,7 +1385,7 @@ sttc ::llc::err_t ideQwenWorkerRun(SApplication & app) {
 		if(1 == readResult)
 			return 0;
 		if_fail_fe(readResult);
-		if(parentEvent.Type != ::llc::SYSTEM_EVENT_AI)
+		if(parentEvent.Type != ::llc::EVENT_SYSTEM_AI)
 			continue;
 		::llc::SEventAI request = {};
 		if_fail_fe(parentEvent.ExtractChild(request));
@@ -1452,7 +1468,7 @@ sttc ::llc::err_t ideQwenBrokerSend(SApplication & app, SIDEConsole & console, :
 }
 
 sttc ::llc::err_t ideQwenWorkerOutputHandle(SApplication & app, SIDEConsole & console, cnst ::llc::SEventSystem & event) {
-	if(event.Type != ::llc::SYSTEM_EVENT_AI)
+	if(event.Type != ::llc::EVENT_SYSTEM_AI)
 		return 0;
 	::llc::SEventAI aiEvent = {};
 	if_fail_fe(event.ExtractChild(aiEvent));
@@ -2060,7 +2076,8 @@ sttc ::llc::err_t ideConsoleCreate(SApplication & app, bool remoteMode, bool qwe
 }
 
 sttc ::llc::err_t ideRemoteAIEventHandle(SApplication & app, ::llc::u2_t iClient, cnst ::llc::SEventAI & event) {
-	if(event.Type == ::llc::EVENT_AI_ModelStatus) {
+	switch(event.Type) {
+	case ::llc::EVENT_AI_ModelStatus: {
 		::llc::string status = "not loaded";
 		cnst ::llc::err_t consoleIndex = app.Consoles.find([](cnst ::llc::pobj<SIDEConsole> & console) { rtrn console->QwenMode && !console->RemoteMode; });
 		if(consoleIndex >= 0) {
@@ -2076,8 +2093,10 @@ sttc ::llc::err_t ideRemoteAIEventHandle(SApplication & app, ::llc::u2_t iClient
 		appMemoryStatus.ProcessPeakResidentBytes = 0;
 		return ::ideAIEventSend(app.Server.SocketServer, iClient, ::llc::EVENT_AI_WorkStatus, {reinterpret_cast<const ::llc::u0_t*>(&appMemoryStatus), (::llc::u2_t)sizeof(appMemoryStatus)});
 	}
-	if(event.Type != ::llc::EVENT_AI_ModelLoad && event.Type != ::llc::EVENT_AI_ChatRequest)
-		return 0;
+	case ::llc::EVENT_AI_ModelLoad:
+	case ::llc::EVENT_AI_ChatRequest: break;
+	default: llc_warning_unhandled_event(event); return 0;
+	}
 	::llc::err_t consoleIndex = app.Consoles.find([](cnst ::llc::pobj<SIDEConsole> & console) { rtrn console->QwenMode && !console->RemoteMode; });
 	if(consoleIndex < 0) {
 		if_fail_fe(::ideConsoleCreate(app, false, true));
@@ -2097,7 +2116,8 @@ sttc ::llc::err_t ideRemoteAIEventHandle(SApplication & app, ::llc::u2_t iClient
 		return 0;
 	}
 	::llc::vcst_t modelPath = event.Data.as<const ::llc::sc_t>();
-	if(event.Type == ::llc::EVENT_AI_ModelLoad) {
+	switch(event.Type) {
+	case ::llc::EVENT_AI_ModelLoad: {
 		if(app.Qwen[console.RemoteMode].ModelLoaded && 0 == modelPath.size())
 			return ::ideAIEventSend(app.Server.SocketServer, iClient, ::llc::EVENT_AI_ModelStatus, ::llc::vcst_t{"Qwen model already loaded."}.as<::llc::u0_c>());
 		if(0 == modelPath.size())
@@ -2107,8 +2127,9 @@ sttc ::llc::err_t ideRemoteAIEventHandle(SApplication & app, ::llc::u2_t iClient
 		app.Qwen[console.RemoteMode].ModelPath = modelPath;
 		if_fail_fe(::ideQwenWorkStart(app, console, modelPath, {}, true));
 		app.Qwen[console.RemoteMode].Work->Response = ::llc::EVENT_AI_ModelStatus;
+		break;
 	}
-	else {
+	case ::llc::EVENT_AI_ChatRequest: {
 		if(0 == event.Data.size() || event.Data.size() > 4096)
 			return ::ideAIEventSend(app.Server.SocketServer, iClient, ::llc::EVENT_AI_Error, ::llc::vcst_t{"Chat prompt must contain 1 to 4096 bytes."}.as<::llc::u0_c>());
 		if(!app.Qwen[console.RemoteMode].ModelLoaded) {
@@ -2117,6 +2138,9 @@ sttc ::llc::err_t ideRemoteAIEventHandle(SApplication & app, ::llc::u2_t iClient
 		}
 		if_fail_fe(::ideQwenWorkStart(app, console, {}, event.Data.as<const ::llc::sc_t>(), false));
 		app.Qwen[console.RemoteMode].Work->Response = ::llc::EVENT_AI_ChatResponse;
+		break;
+	}
+	default: llc_warning_unhandled_event(event); return 0;
 	}
 	app.Qwen[console.RemoteMode].Work->Client = (::llc::s2_t)iClient;
 	rtrn 0;
@@ -2253,20 +2277,32 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 
 ::llc::err_t setup(SApplication & app) {
 	::llc::err_t configReadResult = ::llc::jsonFileRead(app.Framework.JSONConfig, "llc_config.json");
-	::llc::s2_t appConfigNode = configReadResult < 0 ? -1 : ::llc::jsonExpressionResolve("application.llc_ide", app.Framework.JSONConfig.Reader, 0);
-	::llc::s2_t qwenConfigNode = configReadResult < 0 ? -1 : ::llc::jsonExpressionResolve("qwen", app.Framework.JSONConfig.Reader, 0);
-	::llc::s2_t clientConfigNode = appConfigNode < 0 ? -1 : ::llc::jsonExpressionResolve("client", app.Framework.JSONConfig.Reader, appConfigNode);
-	::llc::s2_t serverConfigNode = appConfigNode < 0 ? -1 : ::llc::jsonExpressionResolve("server", app.Framework.JSONConfig.Reader, appConfigNode);
+	::llc::s2_t appConfigNode = -1, qwenConfigNode = -1, clientConfigNode = -1, serverConfigNode = -1;
 	::llc::vcst_t configuredModelPath = {}, configuredScreenshotPath = {};
 	::llc::u2_t desktopRowCapacity = 0, desktopFileMaxBytes = 0;
-	bool configReady = configReadResult >= 0 && appConfigNode >= 0 && qwenConfigNode >= 0 && clientConfigNode >= 0 && serverConfigNode >= 0;
-	if(configReady)
-		configReady = !::llc::failed(::llc::jsonExpressionResolve("default_model_path", app.Framework.JSONConfig.Reader, qwenConfigNode, configuredModelPath)) && configuredModelPath.size()
+	cnst auto resolveConfig = [&]() {
+		appConfigNode = ::llc::jsonExpressionResolve("application.llc_ide", app.Framework.JSONConfig.Reader, 0);
+		qwenConfigNode = ::llc::jsonExpressionResolve("qwen", app.Framework.JSONConfig.Reader, 0);
+		clientConfigNode = appConfigNode < 0 ? -1 : ::llc::jsonExpressionResolve("client", app.Framework.JSONConfig.Reader, appConfigNode);
+		serverConfigNode = appConfigNode < 0 ? -1 : ::llc::jsonExpressionResolve("server", app.Framework.JSONConfig.Reader, appConfigNode);
+		return appConfigNode >= 0 && qwenConfigNode >= 0 && clientConfigNode >= 0 && serverConfigNode >= 0
+			&& !::llc::failed(::llc::jsonExpressionResolve("default_model_path", app.Framework.JSONConfig.Reader, qwenConfigNode, configuredModelPath)) && configuredModelPath.size()
 			&& !::llc::failed(::llc::jsonExpressionResolve("screenshot_path", app.Framework.JSONConfig.Reader, appConfigNode, configuredScreenshotPath)) && configuredScreenshotPath.size()
 			&& !::llc::failed(::llc::jsonObjectGetAsInteger(app.Framework.JSONConfig.Reader, appConfigNode, "desktop_row_capacity", desktopRowCapacity)) && desktopRowCapacity
 			&& !::llc::failed(::llc::jsonObjectGetAsInteger(app.Framework.JSONConfig.Reader, appConfigNode, "desktop_file_max_bytes", desktopFileMaxBytes)) && desktopFileMaxBytes;
+	};
+	bool configReady = configReadResult >= 0 && resolveConfig();
+	if(!configReady) {
+		if_fail_fe(app.Framework.JSONConfig.Reader.Reader.Tree.clear());
+		if_fail_fe(app.Framework.JSONConfig.Reader.Reset());
+		if_fail_fe(app.Framework.JSONConfig.Bytes.clear());
+		if_fail_fe(::llc::append_strings(app.Framework.JSONConfig.Bytes, IDE_DEFAULT_CONFIG_JSON));
+		configReadResult = ::llc::readerRead(app.Framework.JSONConfig.Reader.Reader, app.Framework.JSONConfig.Bytes, ::llc::jsonReaderRulesSet(app.Framework.JSONConfig.Reader.Reader), (::llc::u1_t)::llc::JSON_PARSE_LLC);
+		configReady = configReadResult >= 0 && resolveConfig();
+		if_fail_fe(::llc::append_strings(app.ConfigWarning, "llc_config.json unavailable or incomplete; using built-in defaults"));
+	}
 	if(!configReady)
-		if_fail_fe(::llc::append_strings(app.ConfigWarning, "llc_config.json unavailable or incomplete; network and Qwen defaults disabled"));
+		return -1;
 	if(configReady) {
 		app.QwenDefaultModelPath = configuredModelPath;
 		app.Sample.DesktopRowCapacity = desktopRowCapacity;
@@ -2426,15 +2462,15 @@ if_fail_w(app.RemoteConsoles.for_each([](::llc::pobj<SLocalConsole> & console) {
 	rtrn ::llc::mainWindowDestroy(app.Framework.RootWindow);
 }
 
-::llc::err_t receiveFileEvents(SApplication & app) {
-	rtrn ::llc::processEvents<::llc::SEvent<::llc::FILE_EVENT>, SApplication>(app.Server.QueueReceived, app,
-		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEvent<::llc::FILE_EVENT> & event) {
-			if(event.Type == ::llc::FILE_EVENT_WriteRange || event.Type == ::llc::FILE_EVENT_CreateDirectory) {
-				if_fail_w(::llc::fileEventApply(event));
-				rtrn 0;
+::llc::err_t receiveServerEvents(SApplication & app) {
+	rtrn ::llc::processEvents<::llc::SEventSystem, SApplication>(app.Server.QueueReceived, app,
+		[](::llc::u2_t iClient, SApplication & state, cnst ::llc::SEventSystem & event) -> ::llc::err_t {
+			switch(event.Type) {
+			case ::llc::EVENT_SYSTEM_File: return ::llc::serverFileEventProcess(state.Server, iClient, event);
+			case ::llc::EVENT_SYSTEM_Process: return ::receiveConsoleEvent(state, iClient, event);
+			case ::llc::EVENT_SYSTEM_AI: return ::receiveAIEvent(state, iClient, event);
+			default: llc_warning_unhandled_event(event); return 0;
 			}
-			if(event.Type == ::llc::FILE_EVENT_QueryRangeHash || event.Type == ::llc::FILE_EVENT_QueryWorkingDirectory || event.Type == ::llc::FILE_EVENT_QueryDirectory) { ::llc::SEvent<::llc::FILE_EVENT> reply; if_fail_fe(::llc::fileEventApply(event, reply)); if_true_fe(iClient >= app.Server.SocketServer.Clients.size() || !app.Server.SocketServer.Clients[iClient]); ::llc::SConnection & client = *app.Server.SocketServer.Clients[iClient]; ::llc::au0_t serialized; if_fail_fe(reply.Save(serialized)); rtrn ::llc::connectionPushData(client, client.Queue, serialized, true, true, 3); }
-			rtrn 0;
 		});
 }
 
@@ -2446,11 +2482,25 @@ if_fail_w(app.RemoteConsoles.for_each([](::llc::pobj<SLocalConsole> & console) {
 	cnst ::llc::err_t result = ::llc::updateFramework(app.Framework);
 	if(result)
 		rtrn result;
+	::llc::SWindow & window = app.Framework.RootWindow;
+	if_fail_fe(window.EventQueue.for_each([&window](cnst ::llc::pobj<::llc::SEventSystem> & event) -> ::llc::err_t {
+		if(0 == event.get_ref() || event->Type != ::llc::EVENT_SYSTEM_Screen)
+			rtrn 0;
+		rtrn ::llc::eventExtractAndHandle<::llc::EVENT_SCREEN>(*event, [&window](cnst ::llc::SScreenEventView & screenEvent) -> ::llc::err_t {
+			if(screenEvent.Type != ::llc::EVENT_SCREEN_Create && screenEvent.Type != ::llc::EVENT_SCREEN_Resize)
+				rtrn 0;
+			::llc::vcu0_t eventData = screenEvent.Data;
+			::llc::n2u1_t size = {};
+			if_fail_fe(::llc::loadPOD(eventData, size));
+			if_null_fe(window.BackBuffer.get_ref());
+			rtrn window.BackBuffer->resize(size.u2());
+		});
+	}));
 		::llc::SGUI & gui = *app.Framework.GUI;
 	bool consoleEditing = false;
 	if_fail_fe(::ideConsolesUpdate(app, consoleEditing));
 	if_fail_fe(gui.Controls.EventQueue.for_each([&app, &gui](cnst ::llc::pobj<::llc::SEventSystem> & event) {
-		if(event->Type == ::llc::SYSTEM_EVENT_GUI)
+		if(event->Type == ::llc::EVENT_SYSTEM_GUI)
 			if_fail_w(::llc::eventExtractAndHandle<::llc::EVENT_GUI_CONTROL>(*event, [&app, &gui](cnst ::llc::SEventView<::llc::EVENT_GUI_CONTROL> & controlEvent) {
 				if_fail_w(::llc::processGUIEvent(app.Client, gui, controlEvent));
 				if_fail_w(::llc::processGUIEvent(app.Server, gui, controlEvent));
@@ -2475,9 +2525,7 @@ if_fail_w(app.RemoteConsoles.for_each([](::llc::pobj<SLocalConsole> & console) {
 	if_fail_fe(::ideClientConsoleReceive(app));
 	if_fail_fe(::ideClientAIReceive(app));
 	if_fail_w(::llc::serverUpdate(app.Server, gui));
-	if_fail_fe(::receiveFileEvents(app));
-if_fail_fe(::receiveConsoleEvents(app));
-if_fail_fe(::receiveAIEvents(app));
+	if_fail_fe(::receiveServerEvents(app));
 if_fail_fe(::ideRemoteConsolesUpdate(app));
 	if(app.Client.SocketClient.Connection.State != ::llc::CONNECTION_STATE_IDLE)
 		if_fail_fe(::llc::controlTextSet(gui, app.Client.UI.Info[::llc::UI_CLIENT_INFO_Connected], app.Client.SocketClient.Connection.State == ::llc::CONNECTION_STATE_HANDSHAKE ? ::llc::vcst_t{"Connecting"} : ::llc::vcst_t{"Disconnected"}));
@@ -2566,7 +2614,6 @@ if_fail_fe(::ideRemoteConsolesUpdate(app));
 	::llc::SWindow & window = app.Framework.RootWindow;
 	if(window.NoDraw)
 		rtrn 0;
-	if_fail_fe(window.BackBuffer->resize(window.Size.u2()));
 	rtrn ::sampleGUIViewportDraw(app.Sample, app.ClientImages, app.FrameIndex++, window.BackBuffer->Color.View);
 }
 
