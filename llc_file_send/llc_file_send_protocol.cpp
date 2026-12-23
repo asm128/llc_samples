@@ -81,8 +81,6 @@ namespace llc_file_send {
 	::llc::err_t fileSendQueueQuery(SFileSend & transfer, ::llc::SClient & client, ::llc::u3_t iRange) {
 		if(iRange >= transfer.NextRange || !transfer.PendingQuery[iRange] || transfer.Queried[iRange] >= transfer.Options.MaxRounds)
 			rtrn -1;
-		if(1 != ::llc::connectionSendStatus(client.SocketClient.Connection, transfer.WriteHandles[iRange]))
-			rtrn -1;
 		cnst ::llc::rangeu3_t range = { (::llc::u3_t)iRange * transfer.Options.ChunkSize, fileSendRangeCount(transfer, iRange) };
 		::llc::SEvent<::llc::FILE_EVENT> event = {::llc::FILE_EVENT_QueryRangeHash};
 		if_fail_fe((::llc::SFileEventRangeHashQuery{fileSendName(transfer), range, (::llc::u2_t)(transfer.Queried[iRange] + 1)}.Save(event.Data)));

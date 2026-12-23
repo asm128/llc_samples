@@ -275,10 +275,8 @@ namespace llc_file_send {
 						else if(!file.NextActionAt[iRange])
 							file.NextActionAt[iRange] = now + transfer.Options.MaxWaitTicks;
 						else if(now >= file.NextActionAt[iRange]) {
-							if(++file.Queried[iRange] >= transfer.Options.MaxRounds)
-								rtrn -1;
-							file.PendingQuery[iRange] = 0;
-							file.RetryWrite[iRange] = 1;
+							file.PendingQuery[iRange] = 2;
+							file.NextActionAt[iRange] = now;
 						}
 					}
 					if(file.PendingQuery[iRange] == 2 && now >= file.NextActionAt[iRange]) {
