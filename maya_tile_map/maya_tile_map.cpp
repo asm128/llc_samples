@@ -16,6 +16,8 @@
 #include "llc_ro_gnd.h"
 #include "llc_ro_rsm.h"
 #include "llc_ro_rsw.h"
+#include "llc_img_color.h"
+#include "llc_bmp.h"
 
 #include <algorithm>
 #include <array>
@@ -44,6 +46,7 @@ namespace {
 
     struct App {
         llc::SGNDFileContents gnd{};
+        llc::aobj<llc::img8bgra> terrainTextures{};
         llc::SRSMFileContents rsm{};
         llc::SRSWFileContents rsw{};
         std::unique_ptr<EngineScene> engineScene;
@@ -103,6 +106,39 @@ namespace {
         return static_cast<bool>(file);
     }
 
+    std::string fixedName(const char * data, std::size_t capacity) {
+        const auto end = static_cast<const char *>(std::memchr(data, 0, capacity));
+        return {data, end ? end : data + capacity};
+    }
+
+    llc::view<const llc::img8bgra> textureView(const llc::aobj<llc::img8bgra> & textures) {
+        return {textures.begin(), textures.size()};
+    }
+
+    bool loadTerrainTextures(const llc::SGNDFileContents & gnd,
+                             const std::filesystem::path & gndFolder,
+                             llc::aobj<llc::img8bgra> & textures) {
+        if(textures.resize(gnd.TextureNames.size()) < 0) return false;
+        for(llc::u2_t i = 0; i < gnd.TextureNames.size(); ++i) {
+            const auto & storedName = gnd.TextureNames[i];
+            if(!storedName.size()) continue;
+            const std::string name = fixedName(storedName.begin(), storedName.size());
+            if(name.empty()) continue;
+            // The extracted GRF filenames preserve each GND name byte as a Unicode code point.
+            std::wstring wideName;
+            wideName.reserve(name.size());
+            for(const unsigned char byte : name)
+                wideName.push_back(static_cast<wchar_t>(byte));
+            const auto texturePath = gndFolder / "texture" / std::filesystem::path(wideName);
+            std::vector<std::uint8_t> bytes;
+            if(!readBytes(texturePath, bytes) || bytes.empty()) continue;
+            const llc::vcu0_t source{bytes.data(), static_cast<llc::u2_t>(bytes.size())};
+            if(llc::bmpFileLoad(source, textures[i]) < 0)
+                textures[i] = llc::img8bgra{};
+        }
+        return true;
+    }
+
     template<typename T> void replaceParsed(T & target, T && parsed) noexcept {
         static_assert(std::is_nothrow_move_constructible_v<T>);
         std::destroy_at(&target);
@@ -140,9 +176,10 @@ namespace {
                              const llc::SRSMFileContents * rsm,
                              int selectedX, int selectedZ, float yaw, float zoom,
                              double rsmFrame, std::unique_ptr<EngineScene> & next,
-                             SelectionMarker & nextSprite) {
+                             SelectionMarker & nextSprite,
+                             llc::view<const llc::img8bgra> terrainTextures) {
         auto candidate = std::make_unique<EngineScene>();
-        if(buildEngineScene(*candidate, gnd, rsm, selectedX, selectedZ) < 0
+        if(buildEngineScene(*candidate, gnd, rsm, selectedX, selectedZ, terrainTextures) < 0
         || orbitCamera(*candidate, yaw, zoom) < 0
         || attachSelectionSprite(*candidate, gnd, selectedX, selectedZ,
                                  nextSprite) < 0) return false;
@@ -169,7 +206,7 @@ namespace {
         SelectionMarker nextSprite{};
         if(!buildCandidateScene(app.gnd, app.hasRsm ? &app.rsm : nullptr,
             app.selectedX, app.selectedZ, app.yaw, app.zoom, app.rsmFrame,
-            next, nextSprite)) return false;
+            next, nextSprite, textureView(app.terrainTextures))) return false;
         commitEngineScene(app, std::move(next), std::move(nextSprite));
         return true;
     }
@@ -264,16 +301,20 @@ namespace {
         app.status = "RSM loaded. Orbit the viewport with the right mouse button.";
     }
 
-    bool loadGnd(App & app, const std::vector<std::uint8_t> & bytes, std::string label) {
+    bool loadGnd(App & app, const std::vector<std::uint8_t> & bytes, std::string label,
+                 const std::filesystem::path & gndFolder) {
         llc::SGNDFileContents parsed{};
         if(!parseGnd(bytes, parsed)) return false;
+        llc::aobj<llc::img8bgra> textures{};
+        if(!loadTerrainTextures(parsed, gndFolder, textures)) return false;
         std::unique_ptr<EngineScene> next;
         SelectionMarker nextSprite{};
         const auto [selectedX, selectedZ] = selectedTile(parsed);
         if(!buildCandidateScene(parsed, app.hasRsm ? &app.rsm : nullptr,
             selectedX, selectedZ, app.yaw, app.zoom, app.rsmFrame,
-            next, nextSprite)) return false;
+            next, nextSprite, textureView(textures))) return false;
         commitGnd(app, std::move(parsed), std::move(label));
+        replaceParsed(app.terrainTextures, std::move(textures));
         commitEngineScene(app, std::move(next), std::move(nextSprite));
         return true;
     }
@@ -285,7 +326,7 @@ namespace {
         SelectionMarker nextSprite{};
         if(!app.hasGnd || !buildCandidateScene(app.gnd, &parsed,
             app.selectedX, app.selectedZ, app.yaw, app.zoom, 0,
-            next, nextSprite)) return false;
+            next, nextSprite, textureView(app.terrainTextures))) return false;
         commitRsm(app, std::move(parsed), std::move(label));
         commitEngineScene(app, std::move(next), std::move(nextSprite));
         return true;
@@ -301,21 +342,17 @@ namespace {
         const auto [selectedX, selectedZ] = selectedTile(parsedGnd);
         if(!buildCandidateScene(parsedGnd, &parsedRsm,
             selectedX, selectedZ, app.yaw, app.zoom, 0,
-            next, nextSprite)) return false;
+            next, nextSprite, {})) return false;
         commitGnd(app, std::move(parsedGnd), "Generated terrain");
+        app.terrainTextures.clear();
         commitRsm(app, std::move(parsedRsm), "Generated pyramid");
         commitEngineScene(app, std::move(next), std::move(nextSprite));
         return true;
     }
 
-    std::string fixedName(const char * data, std::size_t capacity) {
-        const auto end = static_cast<const char *>(std::memchr(data, 0, capacity));
-        return {data, end ? end : data + capacity};
-    }
-
     bool loadGndFile(App & app, const std::filesystem::path & path) {
         std::vector<std::uint8_t> bytes;
-        return readBytes(path, bytes) && loadGnd(app, bytes, path.filename().string());
+        return readBytes(path, bytes) && loadGnd(app, bytes, path.filename().string(), path.parent_path());
     }
     bool loadRsmFile(App & app, const std::filesystem::path & path) {
         std::vector<std::uint8_t> bytes;
@@ -355,14 +392,17 @@ namespace {
                 if(!modelLoaded) return false;
             }
         }
+        llc::aobj<llc::img8bgra> textures{};
+        if(!loadTerrainTextures(parsedGnd, base, textures)) return false;
         std::unique_ptr<EngineScene> next;
         SelectionMarker nextSprite{};
         const auto [selectedX, selectedZ] = selectedTile(parsedGnd);
         if(!buildCandidateScene(parsedGnd, modelLoaded ? &parsedRsm : nullptr,
             selectedX, selectedZ, app.yaw, app.zoom, 0,
-            next, nextSprite)) return false;
+            next, nextSprite, textureView(textures))) return false;
         replaceParsed(app.rsw, std::move(parsedRsw));
         commitGnd(app, std::move(parsedGnd), gndName);
+        replaceParsed(app.terrainTextures, std::move(textures));
         if(modelLoaded) commitRsm(app, std::move(parsedRsm), modelName);
         else {
             llc::SRSMFileContents empty{};
@@ -574,7 +614,7 @@ namespace {
         SelectionMarker nextSprite{};
         if(!buildCandidateScene(app.gnd, app.hasRsm ? &app.rsm : nullptr,
             selectedX, selectedZ, app.yaw, app.zoom, app.rsmFrame,
-            next, nextSprite)) return false;
+            next, nextSprite, textureView(app.terrainTextures))) return false;
         app.selectedX = selectedX;
         app.selectedZ = selectedZ;
         app.status = "Selected tile (" + std::to_string(selectedX) + ", " + std::to_string(selectedZ) + ").";
