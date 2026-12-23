@@ -272,6 +272,12 @@ sttc ::llc::err_t fileEventTest() {
 	if_fail_fe((::llc::SFileEventRangeHashQuery{heldFile, {0, sizeof(first)}, 1}.Save(heldQuery.Data)));
 	if_fail_fe(::llc::fileEventApply(heldQuery, heldResponse, heldResponseReady, &receiver));
 	if_true_fe(!heldResponseReady || receiver.OpenFiles.size() != 1);
+	::llc::SFileEventRangeHashResult heldHash = {};
+	::llc::vcu0_t heldHashData = heldResponse.Data;
+	if_fail_fe(heldHash.Load(heldHashData));
+	::llc::u3_t expectedHeldHash = {};
+	if_fail_fe(::llc::crcGenerate(first, expectedHeldHash));
+	if_true_fe(heldHash.Result || heldHash.Hash != expectedHeldHash);
 	::llc::SEvent<::llc::FILE_EVENT> release = {::llc::FILE_EVENT_ReleaseFile};
 	if_fail_fe((::llc::SFileEventPath{heldFile}.Save(release.Data)));
 	if_fail_fe(::llc::fileEventApply(release, heldResponse, heldResponseReady, &receiver));
