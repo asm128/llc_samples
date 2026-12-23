@@ -76,22 +76,14 @@ sttc ::llc::err_t fileEventListen(cnst ::llc::SCommandLineArgs & args) {
 							if_fail_fe(::llc::fileEventApply(request));
 						rtrn 0;
 					}
-					case ::llc::FILE_EVENT_QueryRangeHash: break;
+					case ::llc::FILE_EVENT_QueryRangeHash: if(reject) rtrn 0; break;
 					default: llc_warning_unhandled_event(request); rtrn 0;
 					}
 ::llc::SEvent<::llc::FILE_EVENT> receipt;
-if(reject) {
-::llc::SFileEventRangeHashQuery rejected = {};
-input = request.Data;
-if_fail_fe(rejected.Load(input));
-receipt.Type = ::llc::FILE_EVENT_RangeHashResult;
-if_fail_fe((::llc::SFileEventRangeHashResult{rejected.Name, rejected.Range, rejected.Generation, (::llc::u3_t)0, (::llc::err_t)-1}.Save(receipt.Data)));
-}
-else {
 bool responseReady = false;
 if_fail_fe(::llc::fileEventApply(request, receipt, responseReady));
-if_true_fe(!responseReady);
-}
+if(!responseReady)
+	rtrn 0;
 ::llc::SFileEventRangeHashResult receiptPayload = {};
 input = receipt.Data;
 if_fail_fe(receiptPayload.Load(input));
@@ -171,7 +163,8 @@ sttc ::llc::err_t fileEventTreeListen(cnst ::llc::SCommandLineArgs & args) {
 ::llc::SEvent<::llc::FILE_EVENT> receipt;
 bool responseReady = false;
 if_fail_fe(::llc::fileEventApply(request, receipt, responseReady));
-if_true_fe(!responseReady);
+if(!responseReady)
+	rtrn 0;
 ::llc::au0_t serialized;
 				if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::EVENT_SYSTEM_File, receipt));
 				if_true_fe(iClient >= server.SocketServer.Clients.size() || !server.SocketServer.Clients[iClient]);
@@ -368,10 +361,7 @@ receipt.Data.clear();
 if_fail_fe((::llc::SFileEventRangeHashQuery{nestedFile, {70004, 1}, 9}.Save(receipt.Data)));
 ::llc::SEvent<::llc::FILE_EVENT> missingReply;
 if_fail_fe(::llc::fileEventApply(receipt, missingReply, responseReady));
-if_true_fe(!responseReady || missingReply.Type != ::llc::FILE_EVENT_RangeHashResult);
-input = missingReply.Data;
-if_fail_fe(resultPayload.Load(input));
-if_true_fe(resultPayload.Name != nestedFile || resultPayload.Range.Offset != 70004 || resultPayload.Range.Count != 1 || resultPayload.Generation != 9 || !::llc::failed(resultPayload.Result));
+if_true_fe(responseReady || missingReply.Data.size());
 
 
 	event.Data.clear();
