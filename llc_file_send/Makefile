@@ -27,8 +27,14 @@ $(OutDir)/$(ProjectName).bin: $(OBJ) ../../$(Platform).$(Configuration)/llc.a
 	mkdir -p $(OutDir)
 	$(CC) $(CFLAGS) -static -o $@ $^ $(GCCLIBS)
 
-$(IntDir)/%.o: %.cpp
+$(IntDir)/%.o: %.cpp $(IntDir)/%.d
 	mkdir -p $(IntDir)
-	$(CC) $(CFLAGS) -c -o $@ $<
+	$(CC) $(CFLAGS) -MMD -MP -MF $(IntDir)/$*.d -c -o $@ $<
+
+$(IntDir)/%.d: %.cpp
+	mkdir -p $(IntDir)
+	$(CC) $(CFLAGS) -MM -MP -MT $(IntDir)/$*.o -MF $@ $<
+
+-include $(OBJ:.o=.d)
 
 .PHONY: build
