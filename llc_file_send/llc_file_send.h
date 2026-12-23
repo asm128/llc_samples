@@ -86,6 +86,7 @@ namespace llc_file_send {
 	::llc::err_t fileSendStart(SFileSend & transfer, ::llc::vcst_t sourcePath, ::llc::vcst_t destinationName, cnst SFileSendOptions & options);
 	::llc::err_t fileSendQueueWrite(SFileSend & transfer, ::llc::SClient & client, ::llc::u3_t iRange);
 	::llc::err_t fileSendQueueQuery(SFileSend & transfer, ::llc::SClient & client, ::llc::u3_t iRange);
+	::llc::err_t fileSendQueueRelease(SFileSend & transfer, ::llc::SClient & client);
 	::llc::err_t fileSendCollectReplies(::llc::aobj<SFileSend> & transfers, ::llc::SClient & client);
 
 	::llc::err_t fileSendTreeStart(SFileTreeSend & transfer, ::llc::vcst_t sourcePath);
