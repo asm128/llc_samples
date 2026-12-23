@@ -7,24 +7,28 @@
 namespace llc_file_send {
 	using ::llc::u3_t, ::llc::s3_t;
 
-	static ::llc::u3_t fileSendQueuePayloadBytes(cnst ::llc::SClient & client) {
+	bool fileSendQueueIdle(::llc::SClient & client) {
+		::llc::SClientQueue & queue = client.SocketClient.Connection.Queue;
+		::llc::lock_guard lock(queue.MutexSend);
+		return queue.Send.size() == 0 && queue.Sent.size() == 0;
+	}
+
+	bool fileSendQueueHasRoom(::llc::SClient & client, cnst SFileSendOptions & options, bool includePayload) {
+		::llc::SClientQueue & queue = client.SocketClient.Connection.Queue;
+		::llc::lock_guard lock(queue.MutexSend);
+		cnst ::llc::u3_t messageCount = (::llc::u3_t)queue.Send.size() + (::llc::u3_t)queue.Sent.size();
+		if(messageCount >= options.MaxInFlightMessages)
+			return false;
+		if(!includePayload)
+			return true;
 		::llc::u3_t bytes = 0;
-		for(::llc::u2_t i = 0; i < client.SocketClient.Connection.Queue.Send.size(); ++i)
-			if(client.SocketClient.Connection.Queue.Send[i])
-				bytes += client.SocketClient.Connection.Queue.Send[i]->Payload.size();
-		for(::llc::u2_t i = 0; i < client.SocketClient.Connection.Queue.Sent.size(); ++i)
-			if(client.SocketClient.Connection.Queue.Sent[i])
-				bytes += client.SocketClient.Connection.Queue.Sent[i]->Payload.size();
-		return bytes;
-	}
-
-	bool fileSendQueueIdle(cnst ::llc::SClient & client) {
-		return client.SocketClient.Connection.Queue.Send.size() == 0 && client.SocketClient.Connection.Queue.Sent.size() == 0;
-	}
-
-	bool fileSendQueueHasRoom(cnst ::llc::SClient & client, cnst SFileSendOptions & options, bool includePayload) {
-		cnst ::llc::u3_t messageCount = (::llc::u3_t)client.SocketClient.Connection.Queue.Send.size() + (::llc::u3_t)client.SocketClient.Connection.Queue.Sent.size();
-		return messageCount < options.MaxInFlightMessages && (!includePayload || fileSendQueuePayloadBytes(client) < options.BatchBytes);
+		for(::llc::u2_t i = 0; i < queue.Send.size(); ++i)
+			if(queue.Send[i])
+				bytes += queue.Send[i]->Payload.size();
+		for(::llc::u2_t i = 0; i < queue.Sent.size(); ++i)
+			if(queue.Sent[i])
+				bytes += queue.Sent[i]->Payload.size();
+		return bytes < options.BatchBytes;
 	}
 
 	static ::llc::u2_t fileSendRangeCount(cnst SFileSend & transfer, ::llc::u3_t iRange) {

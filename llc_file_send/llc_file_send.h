@@ -81,8 +81,8 @@ namespace llc_file_send {
 		bool Finished = false;
 	};
 
-	bool fileSendQueueIdle(cnst ::llc::SClient & client);
-	bool fileSendQueueHasRoom(cnst ::llc::SClient & client, cnst SFileSendOptions & options, bool includePayload = true);
+	bool fileSendQueueIdle(::llc::SClient & client);
+	bool fileSendQueueHasRoom(::llc::SClient & client, cnst SFileSendOptions & options, bool includePayload = true);
 	::llc::err_t fileSendStart(SFileSend & transfer, ::llc::vcst_t sourcePath, ::llc::vcst_t destinationName, cnst SFileSendOptions & options);
 	::llc::err_t fileSendQueueWrite(SFileSend & transfer, ::llc::SClient & client, ::llc::u3_t iRange);
 	::llc::err_t fileSendQueueQuery(SFileSend & transfer, ::llc::SClient & client, ::llc::u3_t iRange);
