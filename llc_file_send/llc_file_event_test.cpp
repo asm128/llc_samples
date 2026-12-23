@@ -260,6 +260,28 @@ sttc ::llc::err_t fileEventTest() {
 	if_fail_fe(::llc::fileEventApply(received));
 	if_fail_fe(::llc::fileEventApply(received));
 
+	stxp ::llc::vcst_t heldFile = "_llc_event_file_test_open.bin";
+	::llc::SFileEventReceiver receiver = {};
+	::llc::SEvent<::llc::FILE_EVENT> heldWrite = {::llc::FILE_EVENT_WriteRange};
+	if_fail_fe((::llc::SFileEventWriteRange{heldFile, {0, sizeof(first)}, ::llc::vcu0_c{first}}.Save(heldWrite.Data)));
+	::llc::SEvent<::llc::FILE_EVENT> heldResponse = {};
+	bool heldResponseReady = false;
+	if_fail_fe(::llc::fileEventApply(heldWrite, heldResponse, heldResponseReady, &receiver));
+	if_true_fe(heldResponseReady || receiver.OpenFiles.size() != 1);
+	::llc::SEvent<::llc::FILE_EVENT> heldQuery = {::llc::FILE_EVENT_QueryRangeHash};
+	if_fail_fe((::llc::SFileEventRangeHashQuery{heldFile, {0, sizeof(first)}, 1}.Save(heldQuery.Data)));
+	if_fail_fe(::llc::fileEventApply(heldQuery, heldResponse, heldResponseReady, &receiver));
+	if_true_fe(!heldResponseReady || receiver.OpenFiles.size() != 1);
+	::llc::SEvent<::llc::FILE_EVENT> release = {::llc::FILE_EVENT_ReleaseFile};
+	if_fail_fe((::llc::SFileEventPath{heldFile}.Save(release.Data)));
+	if_fail_fe(::llc::fileEventApply(release, heldResponse, heldResponseReady, &receiver));
+	if_true_fe(heldResponseReady || receiver.OpenFiles.size());
+	if_fail_fe(::llc::fileEventApply(heldWrite, heldResponse, heldResponseReady, &receiver));
+	if_true_fe(receiver.OpenFiles.size() != 1);
+	if_fail_fe(::llc::fileEventReceiverCloseIdle(receiver, receiver.OpenFiles[0].LastWriteMs + 30000));
+	if_true_fe(receiver.OpenFiles.size());
+	if_fail_fe(::llc::fileDelete(heldFile));
+
 	::llc::SEvent<::llc::FILE_EVENT> receipt;
 	receipt.Type = ::llc::FILE_EVENT_QueryRangeHash;
 	if_fail_fe((::llc::SFileEventRangeHashQuery{fileName, {0, sizeof(first)}, 7}.Save(receipt.Data)));

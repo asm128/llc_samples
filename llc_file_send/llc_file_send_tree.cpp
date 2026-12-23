@@ -301,6 +301,9 @@ namespace llc_file_send {
 		for(::llc::u2_t iFile = transfer.PendingFiles.size(); iFile > 0; --iFile) {
 			SFileSend & file = transfer.PendingFiles[iFile - 1];
 			if(file.ConfirmedCount == file.ChunkCount) {
+				if(!fileSendQueueHasRoom(client, transfer.Options, false))
+					continue;
+				if_fail_fe(fileSendQueueRelease(file, client));
 				if_fail_fe(transfer.PendingFiles.remove_unordered(iFile - 1));
 				continue;
 			}

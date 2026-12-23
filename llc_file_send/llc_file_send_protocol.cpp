@@ -97,6 +97,15 @@ namespace llc_file_send {
 		rtrn 0;
 	}
 
+	::llc::err_t fileSendQueueRelease(SFileSend & transfer, ::llc::SClient & client) {
+		::llc::SEvent<::llc::FILE_EVENT> event = {::llc::FILE_EVENT_ReleaseFile};
+		if_fail_fe((::llc::SFileEventPath{fileSendName(transfer)}.Save(event.Data)));
+		::llc::au0_t serialized;
+		if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::EVENT_SYSTEM_File, event));
+		if_fail_fe(::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, transfer.Options.Encrypt, transfer.Options.Compress, transfer.Options.RetryCount));
+		rtrn 0;
+	}
+
 	static ::llc::err_t fileSendHandleRangeHashResult(SFileSend & transfer, cnst ::llc::SEventView<::llc::FILE_EVENT> & event) {
 		::llc::SFileEventRangeHashResult payload = {};
 		::llc::vcu0_t input = event.Data;
