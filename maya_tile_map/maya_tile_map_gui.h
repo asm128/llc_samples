@@ -203,7 +203,7 @@ static llc::err_t uiText(SApplication & app) {
     if_fail_fe(llc::controlTextSet(gui, app.Controls[ModelName], {editor.rsmName.data(), static_cast<llc::u2_t>(editor.rsmName.size())}));
     if_fail_fe(llc::controlTextSet(gui, app.Controls[Status], {editor.status.data(), static_cast<llc::u2_t>(editor.status.size())}));
     const llc::SFrameInfo & frame = app.Framework.FrameInfo;
-    llc::err_t length = llc::sprintf_s(app.PerformanceText.Storage, "FPS %u | %.2f ms",
+    llc::err_t length = llc::sprintf_s(app.PerformanceText.Storage, "FPS %u %.2f ms",
         frame.FrameMeter.FramesPerSecond, frame.Seconds.LastFrame * 1000);
     if_fail_fe(length);
     if_fail_fe(llc::controlTextSet(gui, app.Controls[Performance], {app.PerformanceText.Storage, static_cast<llc::u2_t>(length)}));
