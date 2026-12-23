@@ -338,9 +338,10 @@ if_fail_fe(resultPayload.Load(input));
 if_true_fe(resultPayload.Name != nestedFile || resultPayload.Range.Offset != 70000 || resultPayload.Range.Count != sizeof(tail) || resultPayload.Generation != 8 || resultPayload.Result || resultPayload.Hash != expectedNestedHash);
 receipt.Data.clear();
 if_fail_fe((::llc::SFileEventRangeHashQuery{nestedFile, {70004, 1}, 9}.Save(receipt.Data)));
-if_fail_fe(::llc::fileEventApply(receipt, nestedReply, responseReady));
-if_true_fe(!responseReady || nestedReply.Type != ::llc::FILE_EVENT_RangeHashResult);
-input = nestedReply.Data;
+::llc::SEvent<::llc::FILE_EVENT> missingReply;
+if_fail_fe(::llc::fileEventApply(receipt, missingReply, responseReady));
+if_true_fe(!responseReady || missingReply.Type != ::llc::FILE_EVENT_RangeHashResult);
+input = missingReply.Data;
 if_fail_fe(resultPayload.Load(input));
 if_true_fe(resultPayload.Name != nestedFile || resultPayload.Range.Offset != 70004 || resultPayload.Range.Count != 1 || resultPayload.Generation != 9 || !::llc::failed(resultPayload.Result));
 
