@@ -130,9 +130,9 @@ static	llc::err_t	processKeyboardEvent	(::ssg::SSiegeApp & app, const ::llc::SEv
 static	llc::err_t	processSystemEvent		(::ssg::SSiegeApp & app, const ::llc::SEventSystem & sysEvent) { 
 	switch(sysEvent.Type) {
 	default: break;
-	case ::llc::SYSTEM_EVENT_Screen		: if_fail_fe(::llc::eventExtractAndHandle<::llc::EVENT_SCREEN		>(sysEvent, [&app](auto ev) { return processScreenEvent		(app, ev); })); break;
-	case ::llc::SYSTEM_EVENT_Text		: if_fail_fe(::llc::eventExtractAndHandle<::llc::EVENT_TEXT		>(sysEvent, [&app](auto ev) { return processTextEvent		(app, ev); })); break;
-	case ::llc::SYSTEM_EVENT_Keyboard	: if_fail_fe(::llc::eventExtractAndHandle<::llc::EVENT_KEYBOARD	>(sysEvent, [&app](auto ev) { return processKeyboardEvent	(app, ev); })); break;
+	case ::llc::EVENT_SYSTEM_Screen		: if_fail_fe(::llc::eventExtractAndHandle<::llc::EVENT_SCREEN		>(sysEvent, [&app](auto ev) { return processScreenEvent		(app, ev); })); break;
+	case ::llc::EVENT_SYSTEM_Text		: if_fail_fe(::llc::eventExtractAndHandle<::llc::EVENT_TEXT		>(sysEvent, [&app](auto ev) { return processTextEvent		(app, ev); })); break;
+	case ::llc::EVENT_SYSTEM_Keyboard	: if_fail_fe(::llc::eventExtractAndHandle<::llc::EVENT_KEYBOARD	>(sysEvent, [&app](auto ev) { return processKeyboardEvent	(app, ev); })); break;
 	}
 	return 0;
 }
