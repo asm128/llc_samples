@@ -363,6 +363,7 @@ sttc ::llc::err_t desktopFolderOpen(SSampleGUIViewport & app, ::llc::vcst_t path
 	app.GUI.Controls.SetHidden(app.Input.IdRoot, true);
 	app.GUI.Controls.SetHidden(app.Input.IdText, false);
 	app.GUI.Controls.Placement[app.Input.IdRoot] = app.InputPlacement;
+	if_fail_fe(::llc::controlMetricsInvalidate(app.GUI, app.Input.IdRoot));
 	app.GUI.Controls.SetHidden(app.Editor.IdKeyboard, true);
 	app.GUI.Controls.SetHidden(app.Editor.IdCursor, true);
 	app.GUI.Controls.SetDisabled(app.Viewports[1].IdControl + IDE_VIEWPORT_SAVE, true);
@@ -712,6 +713,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 			app.GUI.Controls.Placement[app.Input.IdRoot] = app.InputPlacement;
 			app.GUI.Controls.SetHidden(app.Input.IdText, false);
 			app.GUI.Controls.SetHidden(app.Input.VirtualKeyboard.IdRoot, false);
+			if_fail_fe(::llc::controlMetricsInvalidate(app.GUI, app.Input.IdRoot));
 			if_fail_fe(app.Input.SetText(app.GUI, app.FolderEntries.Name[entry]));
 			app.Input.Edit(app.GUI, true);
 		}
@@ -730,6 +732,7 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 				app.GUI.Controls.SetHidden(app.Input.IdText, true);
 				app.GUI.Controls.SetHidden(app.Input.VirtualKeyboard.IdRoot, false);
 				app.GUI.Controls.SetHidden(app.Input.IdRoot, false);
+				if_fail_fe(::llc::controlMetricsInvalidate(app.GUI, app.Input.IdRoot));
 			}
 			else {
 				app.GUI.Controls.SetHidden(app.Input.IdRoot, true);
@@ -2183,6 +2186,7 @@ sttc ::llc::err_t ideConsolesUpdate(SApplication & app, bool & editing) {
 				gui.Controls.Constraints[app.Sample.Input.IdText] = {};
 				gui.Controls.Placement[app.Sample.Input.IdRoot] = app.Sample.InputPlacement;
 				gui.Controls.SetHidden(app.Sample.Input.IdText, false);
+				if_fail_fe(::llc::controlMetricsInvalidate(gui, app.Sample.Input.IdRoot));
 				app.InputConsole = nullptr;
 			}
 			gui.Controls.SetHidden(console.Viewport.IdControl, true);
@@ -2500,6 +2504,7 @@ if_fail_fe(::ideRemoteConsolesUpdate(app));
 			gui.Controls.Constraints[app.Sample.Input.IdText] = {};
 			gui.Controls.Placement[app.Sample.Input.IdRoot] = app.Sample.InputPlacement;
 			gui.Controls.SetHidden(app.Sample.Input.IdText, false);
+			if_fail_fe(::llc::controlMetricsInvalidate(gui, app.Sample.Input.IdRoot));
 			app.EndpointEditing = -1;
 		}
 		rtrn 0;
@@ -2516,6 +2521,7 @@ if_fail_fe(::ideRemoteConsolesUpdate(app));
 			app.Sample.Input.MaxLength = i == 0 ? 255 : 5;
 			gui.Controls.SetHidden(app.Sample.Input.IdText, false);
 			gui.Controls.SetHidden(app.Sample.Input.VirtualKeyboard.IdRoot, false);
+			if_fail_fe(::llc::controlMetricsInvalidate(gui, app.Sample.Input.IdRoot));
 			if_fail_fe(app.Sample.Input.SetText(gui, app.Endpoints[i]));
 			app.Sample.Input.Edit(gui, true);
 		}
