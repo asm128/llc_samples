@@ -2,6 +2,7 @@
 #define NOMINMAX
 #include <windows.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -18,10 +19,8 @@ namespace {
         auto & search = *reinterpret_cast<WindowSearch *>(parameter);
         DWORD owner = 0;
         GetWindowThreadProcessId(window, &owner);
-        char className[128]{};
-        GetClassNameA(window, className, sizeof(className));
-        if(owner == search.processId && std::string(className) == "MayaTileMapWindow"
-        && GetWindow(window, GW_OWNER) == nullptr) {
+        if(owner == search.processId && GetWindow(window, GW_OWNER) == nullptr
+        && IsWindowVisible(window)) {
             search.window = window;
             return FALSE;
         }
@@ -127,20 +126,26 @@ namespace {
         in.read(reinterpret_cast<char *>(&image), sizeof(image));
         if(!in || file.bfType != 0x4D42 || image.biSize != sizeof(image)
         || image.biBitCount != 32 || image.biCompression != BI_RGB
-        || image.biWidth <= 0 || image.biWidth > 8192 || image.biHeight >= 0 || image.biHeight < -8192)
+        || image.biWidth <= 0 || image.biWidth > 8192 || image.biHeight == 0
+        || image.biHeight > 8192 || image.biHeight < -8192)
             return frame;
         frame.width = image.biWidth;
-        frame.height = -image.biHeight;
+        frame.height = image.biHeight < 0 ? -image.biHeight : image.biHeight;
         frame.pixels.resize(static_cast<std::size_t>(frame.width) * frame.height);
         in.seekg(file.bfOffBits);
         in.read(reinterpret_cast<char *>(frame.pixels.data()),
             static_cast<std::streamsize>(frame.pixels.size() * sizeof(std::uint32_t)));
         if(!in) return {};
+        if(image.biHeight > 0)
+            for(int y = 0; y < frame.height / 2; ++y)
+                std::swap_ranges(frame.pixels.begin() + static_cast<std::size_t>(y) * frame.width,
+                    frame.pixels.begin() + static_cast<std::size_t>(y + 1) * frame.width,
+                    frame.pixels.begin() + static_cast<std::size_t>(frame.height - 1 - y) * frame.width);
         return frame;
     }
 
     Frame waitForFrame(const std::filesystem::path & path) {
-        for(int i = 0; i < 30; ++i) {
+        for(int i = 0; i < 100; ++i) {
             Frame frame = loadBmp(path);
             if(frame.hasVisibleStructure()) return frame;
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -151,7 +156,7 @@ namespace {
 
 int wmain(int argc, wchar_t ** argv) {
     if(argc < 3) {
-        std::wcerr << L"Usage: proof_capture.exe <maya_tile_map.exe> <output-directory> [app arguments...]\n";
+        std::wcerr << L"Usage: proof_capture.exe <maya_tile_map.exe> <output-directory> [--proof-camera] [--proof-toggle] [app arguments...]\n";
         return 2;
     }
     const std::filesystem::path executable = std::filesystem::absolute(argv[1]);
@@ -159,11 +164,17 @@ int wmain(int argc, wchar_t ** argv) {
     if(!std::filesystem::exists(executable)) return 3;
     std::filesystem::create_directories(output);
     std::filesystem::path appInitialPath, appChangedPath, editedObjPath;
+    bool proofCamera = false;
+    bool proofToggle = false;
     for(int i = 3; i + 1 < argc; ++i) {
+        if(std::wstring(argv[i]) == L"--proof-camera") proofCamera = true;
+        if(std::wstring(argv[i]) == L"--proof-toggle") proofToggle = true;
         if(std::wstring(argv[i]) == L"--capture-initial") appInitialPath = argv[i + 1];
         if(std::wstring(argv[i]) == L"--capture-on-edit") appChangedPath = argv[i + 1];
         if(std::wstring(argv[i]) == L"--export-on-edit") editedObjPath = argv[i + 1];
     }
+    if(argc > 3 && std::wstring(argv[argc - 1]) == L"--proof-camera") proofCamera = true;
+    if(argc > 3 && std::wstring(argv[argc - 1]) == L"--proof-toggle") proofToggle = true;
     if(!appInitialPath.empty() && appInitialPath.is_relative()) appInitialPath = executable.parent_path() / appInitialPath;
     if(!appChangedPath.empty() && appChangedPath.is_relative()) appChangedPath = executable.parent_path() / appChangedPath;
     if(!editedObjPath.empty() && editedObjPath.is_relative()) editedObjPath = executable.parent_path() / editedObjPath;
@@ -177,7 +188,9 @@ int wmain(int argc, wchar_t ** argv) {
         return 4;
     }
     std::wstring command = L"\"" + executable.wstring() + L"\"";
-    for(int i = 3; i < argc; ++i) command += L" \"" + std::wstring(argv[i]) + L"\"";
+    for(int i = 3; i < argc; ++i)
+        if(std::wstring(argv[i]) != L"--proof-camera" && std::wstring(argv[i]) != L"--proof-toggle")
+            command += L" \"" + std::wstring(argv[i]) + L"\"";
     std::wstring workdir = executable.parent_path().wstring();
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
@@ -217,7 +230,32 @@ int wmain(int argc, wchar_t ** argv) {
         saveBmp(initialPrint, initialPrintPath);
         const Frame initial = appInitialPath.empty() ? initialPrint : waitForFrame(appInitialPath);
         if(!initial.hasVisibleStructure()) result = 7;
+        if(proofToggle) {
+            PostMessageW(search.window, WM_MOUSEMOVE, 0, MAKELPARAM(720, 30));
+            std::this_thread::sleep_for(std::chrono::milliseconds(300));
+            PostMessageW(search.window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(720, 30));
+            std::this_thread::sleep_for(std::chrono::milliseconds(300));
+            PostMessageW(search.window, WM_LBUTTONUP, 0, MAKELPARAM(720, 30));
+            std::this_thread::sleep_for(std::chrono::milliseconds(750));
+        }
+        if(proofCamera) {
+            PostMessageW(search.window, WM_MOUSEMOVE, 0, MAKELPARAM(500, 400));
+            std::this_thread::sleep_for(std::chrono::milliseconds(300));
+            PostMessageW(search.window, WM_RBUTTONDOWN, MK_RBUTTON, MAKELPARAM(500, 400));
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            for(int step = 1; step <= 4; ++step) {
+                PostMessageW(search.window, WM_MOUSEMOVE, MK_RBUTTON,
+                    MAKELPARAM(500 + step * 40, 400));
+                std::this_thread::sleep_for(std::chrono::milliseconds(750));
+            }
+            PostMessageW(search.window, WM_RBUTTONUP, 0, MAKELPARAM(660, 400));
+            PostMessageW(search.window, WM_MOUSEWHEEL, MAKEWPARAM(0, WHEEL_DELTA),
+                MAKELPARAM(660, 400));
+            std::this_thread::sleep_for(std::chrono::milliseconds(750));
+            saveBmp(capture(search.window), output / "maya_tile_map_printwindow_camera.bmp");
+        }
         PostMessageW(search.window, WM_KEYDOWN, 'E', 0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(750));
         PostMessageW(search.window, WM_KEYUP, 'E', 0);
         std::this_thread::sleep_for(std::chrono::milliseconds(350));
         Frame changedPrint = capture(search.window);
@@ -258,6 +296,8 @@ int wmain(int argc, wchar_t ** argv) {
                   << " ChangedPrintWindowVisible=" << changedPrint.hasVisibleStructure()
                   << " ChangedSamples=" << changedPrint.sampleBefore << ',' << changedPrint.sampleAfterPrint << ',' << changedPrint.sampleAfterClient
                   << " ChangedPixels=" << changedPixels
+                  << " CameraInputPosted=" << proofCamera
+                  << " RendererTogglePosted=" << proofToggle
                   << " ProcessResponsive=" << responsive
                   << " EditedObjValid=" << editedObjValid
                   << " ObjVertices=" << objVertices << " ObjFaces=" << objFaces << '\n';

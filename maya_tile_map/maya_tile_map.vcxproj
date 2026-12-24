@@ -96,11 +96,13 @@
     <ClInclude Include="engine_scene.h" />
     <ClInclude Include="engine_render.h" />
     <ClInclude Include="editor_sprite.h" />
+    <ClInclude Include="maya_tile_map_gui.h" />
     <ClInclude Include="terrain_mesh.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(LLCRoot)\llc\llc.vcxproj">
       <Project>{830AB681-B788-47D4-9767-BA4E0792F682}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
     </ProjectReference>
     <ProjectReference Include="$(LLCRoot)\llc_engine\llc_engine.vcxproj">
       <Project>{b29f5da4-47fd-496d-be49-9ff25ad28c00}</Project>
