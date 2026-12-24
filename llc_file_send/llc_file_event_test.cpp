@@ -211,6 +211,7 @@ sttc ::llc::err_t fileEventTest() {
 	if_fail_fe(receivedDirectory.Load(input));
 	if_fail_fe(::llc::fileEventApply(receivedDirectory));
 	if_fail_fe(::llc::fileEventApply(receivedDirectory));
+	directoryEvent.Data.clear();
 	if_fail_fe(::llc::fileEventSave(directoryEvent, ::llc::FILE_EVENT_CreateDirectory, nestedDirectory));
 	directoryWire.clear();
 	if_fail_fe(directoryEvent.Save(directoryWire));
@@ -219,6 +220,7 @@ sttc ::llc::err_t fileEventTest() {
 	if_fail_fe(::llc::fileEventApply(receivedDirectory));
 	if_fail_fe(::llc::fileEventApply(receivedDirectory));
 
+	event.Data.clear();
 	if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_WriteRange, nestedFile, ::llc::rangeu3_t{0, sizeof(first)}, ::llc::vcu0_c{first}));
 	wire.clear();
 	if_fail_fe(event.Save(wire));
@@ -226,6 +228,7 @@ sttc ::llc::err_t fileEventTest() {
 	if_fail_fe(received.Load(input));
 	if_fail_fe(::llc::fileEventApply(received));
 	if_fail_fe(::llc::fileEventApply(received));
+	event.Data.clear();
 	if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_WriteRange, nestedFile, ::llc::rangeu3_t{70000, sizeof(tail)}, ::llc::vcu0_c{tail}));
 	wire.clear();
 	if_fail_fe(event.Save(wire));
@@ -238,6 +241,7 @@ sttc ::llc::err_t fileEventTest() {
 	::llc::au0_t nestedTail;
 	if_fail_fe(::llc::fileToMemory(nestedFile, nestedTail, 3, 70000));
 	if_true_fe(nestedTail.size() != 3 || nestedTail[0] != tail[0] || nestedTail[1] != tail[1] || nestedTail[2] != tail[2]);
+	receipt.Data.clear();
 	if_fail_fe(::llc::fileEventSave(receipt, ::llc::FILE_EVENT_QueryRangeHash, nestedFile, ::llc::rangeu3_t{70000, sizeof(tail)}, 8));
 	if_fail_fe(::llc::fileEventLoad(receipt, ::llc::FILE_EVENT_QueryRangeHash, queryName, queryRange, queryGeneration));
 	if_true_fe(queryName != nestedFile || queryRange.Offset != 70000 || queryRange.Count != sizeof(tail) || queryGeneration != 8);
@@ -248,6 +252,7 @@ if_fail_fe(::llc::fileEventApply(receipt, nestedReply));
 if_fail_fe(::llc::crcGenerate(tail, expectedNestedHash));
 if_fail_fe(::llc::fileEventLoad(nestedReply, ::llc::FILE_EVENT_RangeHashResult, queryName, queryRange, queryGeneration, nestedHash, queryResult));
 if_true_fe(queryName != nestedFile || queryRange.Offset != 70000 || queryRange.Count != sizeof(tail) || queryGeneration != 8 || queryResult || nestedHash != expectedNestedHash);
+receipt.Data.clear();
 if_fail_fe(::llc::fileEventSave(receipt, ::llc::FILE_EVENT_QueryRangeHash, nestedFile, ::llc::rangeu3_t{70004, 1}, 9));
 if_true_fe(false == ::llc::failed(::llc::fileEventApply(receipt, nestedReply)));
 
