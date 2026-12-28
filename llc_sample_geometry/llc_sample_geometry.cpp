@@ -93,6 +93,7 @@ sttc ::llc::err_t sampleGeometryGUISetup(SSampleGeometry & app) {
 		if_fail_fe(::llc::viewportInitialize(gui, viewport));
 		if_fail_fe(::llc::controlSetParent(gui, viewport.IdControl, app.Desktop));
 		gui.Controls.Placement[viewport.IdControl].Border = {3, 3, 3, 3};
+		gui.Controls.Draw[viewport.IdControl].NoClient = true;
 		if_fail_fe(::llc::controlTextSet(gui, viewport.IdControl + ::llc::VIEWPORT_CONTROL_TITLE, titles[i]));
 		cnst ::llc::cid_t client = viewport.IdControl + ::llc::VIEWPORT_CONTROL_TARGET;
 		gui.Controls.Draw[client].NoBorder = gui.Controls.Draw[client].NoClient = true;
@@ -159,7 +160,7 @@ sttc ::llc::err_t sampleGeometryGUIUpdate(SSampleGeometry & app, double secondsL
 
 	bool doubleClick = false;
 	for(cnst auto & event : app.Window.EventQueue) {
-		if(!event || event->Type != ::llc::SYSTEM_EVENT_Mouse)
+		if(!event || event->Type != ::llc::EVENT_SYSTEM_Mouse)
 			continue;
 		::llc::SEView<::llc::EVENT_MOUSE> mouse = {};
 		if_fail_fe(event->ExtractChild(mouse));
@@ -274,6 +275,7 @@ sttc ::llc::err_t sampleGeometryGUIUpdate(SSampleGeometry & app, double secondsL
 
 ::llc::err_t sampleGeometryDraw(SSampleGeometry & app, ::llc::SWindow::TOffscreen & target) {
 	::llc::SGUI & gui = app.GUI;
+	gui.CalculateVisibility = false;
 	if_fail_fe(::llc::guiUpdateMetrics(gui, target.Color.metrics().u1(), false));
 	if_fail_fe(target.Color.View.fill(SAMPLE_CLEAR_COLOR));
 	::llc::SEngineScene & scene = *app.Engine.Scene;
@@ -306,6 +308,7 @@ stct SApplication {
 	::std::mutex		Lock;
 #if defined(LLC_WINDOWS)
 	::llc::pobj<::llc::SD3DApplication> D3D;
+	::llc::pcom<ID3D11DepthStencilState> StencilWrite, StencilRead[2];
 	bool				UseD3D			= false;
 	bool				COMInitialized	= false;
 #endif
@@ -406,11 +409,65 @@ sttc ::llc::err_t sampleGeometryDrawFrame(SApplication & app);
 }
 
 #if defined(LLC_WINDOWS)
+sttc ::llc::err_t sampleGeometryStencilStates(SApplication & app) {
+	auto & renderer = app.D3D->Scene;
+	auto device = app.D3D->DeviceResources->GetD3DDevice();
+	D3D11_DEPTH_STENCIL_DESC desc = {};
+	desc.DepthEnable = FALSE;
+	desc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+	desc.DepthFunc = D3D11_COMPARISON_ALWAYS;
+	desc.StencilEnable = TRUE;
+	desc.StencilReadMask = desc.StencilWriteMask = 0xFF;
+	desc.FrontFace = {D3D11_STENCIL_OP_KEEP, D3D11_STENCIL_OP_KEEP, D3D11_STENCIL_OP_REPLACE, D3D11_COMPARISON_ALWAYS};
+	desc.BackFace = desc.FrontFace;
+	llc_hrcall(device->CreateDepthStencilState(&desc, &app.StencilWrite));
+	for(::llc::u0_t i = 0; i < 2; ++i) {
+		renderer.DepthStencilState[i]->GetDesc(&desc);
+		desc.StencilEnable = TRUE;
+		desc.StencilReadMask = 0xFF;
+		desc.StencilWriteMask = 0;
+		desc.FrontFace = {D3D11_STENCIL_OP_KEEP, D3D11_STENCIL_OP_KEEP, D3D11_STENCIL_OP_KEEP, D3D11_COMPARISON_EQUAL};
+		desc.BackFace = desc.FrontFace;
+		llc_hrcall(device->CreateDepthStencilState(&desc, &app.StencilRead[i]));
+	}
+	rtrn 0;
+}
+
+// Consume the shared GUI visibility regions without writing color pixels.
+sttc void sampleGeometryStencilWrite(SApplication & app, cnst ::llc::apod<::llc::rect2s2_t> & visible, cnst ::llc::rect2s2_t & client) {
+	auto & d3d = *app.D3D;
+	auto context = d3d.DeviceResources->GetD3DDeviceContext();
+	auto depth = d3d.DeviceResources->GetDepthStencilView();
+	context->OMSetRenderTargets(0, nullptr, depth);
+	context->ClearDepthStencilView(depth, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1, 0);
+	UINT stride = sizeof(::llc::n3f2_t) + sizeof(::llc::n2f2_t), offset = 0;
+	ID3D11Buffer * vertex = d3d.GUIStuff.VertexBuffer.get();
+	context->IASetVertexBuffers(0, 1, &vertex, &stride, &offset);
+	context->IASetIndexBuffer(d3d.GUIStuff.IndexBuffer, DXGI_FORMAT_R16_UINT, 0);
+	context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+	context->IASetInputLayout(d3d.GUIStuff.InputLayout);
+	context->VSSetShader(d3d.GUIStuff.VertexShader, nullptr, 0);
+	context->PSSetShader(nullptr, nullptr, 0);
+	context->RSSetState(d3d.GUIStuff.RasterizerState);
+	context->OMSetDepthStencilState(app.StencilWrite, 0xFF);
+	for(cnst auto & region : visible) {
+		cnst auto area = region.Intersection(client);
+		if(!area.Size.x || !area.Size.y)
+			continue;
+		cnst D3D11_VIEWPORT viewport = {(float)area.Offset.x, (float)area.Offset.y, (float)area.Size.x, (float)area.Size.y, 0, 1};
+		context->RSSetViewports(1, &viewport);
+		context->DrawIndexed(6, 0, 0);
+	}
+}
+
 sttc ::llc::err_t sampleGeometryDrawD3D(SApplication & app) {
 	::llc::SD3DApplication & d3d = *app.D3D;
 	SSampleGeometry & sample = app.Sample;
 	::llc::SGUI & gui = sample.GUI;
+	gui.CalculateVisibility = true;
 	if_fail_fe(::llc::guiUpdateMetrics(gui, sample.Window.Size, false));
+	if(!app.StencilWrite)
+		if_fail_fe(::sampleGeometryStencilStates(app));
 	auto & resources = *d3d.DeviceResources;
 	auto context = resources.GetD3DDeviceContext();
 	ID3D11RenderTargetView * target = resources.GetBackBufferRenderTargetView();
@@ -429,19 +486,25 @@ sttc ::llc::err_t sampleGeometryDrawD3D(SApplication & app) {
 		if(area.Size.x <= 0 || area.Size.y <= 0)
 			continue;
 		cnst D3D11_VIEWPORT viewport = {(float)area.Offset.x, (float)area.Offset.y, (float)area.Size.x, (float)area.Size.y, 0, 1};
-		cnst D3D11_RECT rect = {area.Offset.x, area.Offset.y, area.Offset.x + area.Size.x, area.Offset.y + area.Size.y};
-		context->ClearView(target, &clear.r, &rect, 1);
-		context->ClearDepthStencilView(resources.GetDepthStencilView(), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1, 0);
+		if(!gui.VisibleRegions[client].size())
+			continue;
+		::sampleGeometryStencilWrite(app, gui.VisibleRegions[client], area.s2());
+		context->OMSetRenderTargets(1, &target, resources.GetDepthStencilView());
 		context->RSSetViewports(1, &viewport);
 		::llc::n3f2_t position;
 		if_fail_fe(sample.Engine.GetPosition(sample.Entities[i], position));
 		if_fail_fe(sample.Engine.SetHidden(sample.Entities[i], false));
+		cnst auto oldSolid = d3d.Scene.DepthStencilState[0], oldAlpha = d3d.Scene.DepthStencilState[1];
+		d3d.Scene.DepthStencilState[0] = app.StencilRead[0];
+		d3d.Scene.DepthStencilState[1] = app.StencilRead[1];
 		cnst ::llc::err_t result = ::llc::d3dDrawEngineScene(d3d.Scene, *sample.Engine.Scene, area.Size.u1(), position + sample.LightOffset, sample.Camera.Position + position, sample.Camera.Target + position, sample.NearFar);
+		d3d.Scene.DepthStencilState[0] = oldSolid;
+		d3d.Scene.DepthStencilState[1] = oldAlpha;
 		if_fail_fe(sample.Engine.SetHidden(sample.Entities[i], true));
 		if_fail_fe(result);
 	}
-	// GUI client colors erase lower controls with transparent pixels; its hierarchy owns overlap.
-	if_fail_fe(d3d.GUIStuff.RenderTarget.View.fill(SAMPLE_CLEAR_COLOR));
+	// The GUI overlay starts transparent; viewport clients skip background painting.
+	if_fail_fe(d3d.GUIStuff.RenderTarget.View.fill(::llc::bgra{0, 0, 0, 0}));
 	if_fail_fe(::llc::guiDraw(gui, d3d.GUIStuff.RenderTarget.View));
 	cnst D3D11_VIEWPORT screen = resources.GetScreenViewport();
 	context->RSSetViewports(1, &screen);
