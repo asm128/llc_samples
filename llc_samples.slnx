@@ -120,4 +120,7 @@
   <Project Path="minefront/minefront.vcxproj" Id="360d4612-5135-4d1e-98f8-2744cb2ed936">
     <BuildDependency Project="../llc/llc/llc.vcxproj" />
   </Project>
+  <Project Path="llc_test_applications/llc_test_applications.vcxproj" Id="b0f22816-aedf-4a45-8d70-a2eb00161985">
+    <BuildDependency Project="../llc/llc/llc.vcxproj" />
+  </Project>
 </Solution>
