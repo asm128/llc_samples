@@ -39,7 +39,6 @@ namespace llc_file_send {
 		::llc::u3_t NextRange = 0;
 		::llc::u2_t WaitTicks = 0;
 		::llc::au3_t Hashes = {};
-		::llc::as2_t WriteHandles = {};
 		::llc::au0_t Confirmed = {};
 		::llc::au0_t RetryWrite = {};
 		::llc::au0_t PendingQuery = {};
@@ -81,7 +80,6 @@ namespace llc_file_send {
 		bool Finished = false;
 	};
 
-	bool fileSendQueueIdle(cnst ::llc::SClient & client);
 	bool fileSendQueueHasRoom(cnst ::llc::SClient & client, cnst SFileSendOptions & options, bool includePayload = true);
 	::llc::err_t fileSendStart(SFileSend & transfer, ::llc::vcst_t sourcePath, ::llc::vcst_t destinationName, cnst SFileSendOptions & options);
 	::llc::err_t fileSendQueueWrite(SFileSend & transfer, ::llc::SClient & client, ::llc::u3_t iRange);

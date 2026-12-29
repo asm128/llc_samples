@@ -1,5 +1,6 @@
 #include "llc_file_send.h"
 #include "llc_event_file.h"
+#include "llc_event_system.h"
 #include "llc_path.h"
 #include "llc_chrono.h"
 
@@ -216,10 +217,10 @@ namespace llc_file_send {
 	}
 
 	static ::llc::err_t fileSendTreeQueueDirectory(cnst SFileTreeEntry & entry, cnst SFileSendOptions & options, ::llc::SClient & client) {
-		::llc::SEvent<::llc::FILE_EVENT> event;
-		if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_CreateDirectory, entry.DestinationName));
+		::llc::SEvent<::llc::FILE_EVENT> event{::llc::FILE_EVENT_CreateDirectory};
+		if_fail_fe((::llc::SFileEventPath{entry.DestinationName}.Save(event.Data)));
 		::llc::au0_t serialized;
-		if_fail_fe(event.Save(serialized));
+		if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::EVENT_SYSTEM_File, event));
 		rtrn ::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, options.Encrypt, options.Compress, options.RetryCount);
 	}
 
@@ -259,27 +260,9 @@ namespace llc_file_send {
 					file.RetryWrite[iRange] = 1;
 		for(SFileSend & file : transfer.PendingFiles)
 			for(::llc::u3_t iRange = 0; iRange < file.NextRange && queuedQueries < transfer.Options.RangesPerTick && fileSendQueueHasRoom(client, transfer.Options, false); ++iRange)
-				if(file.PendingQuery[iRange]) {
-					if(file.PendingQuery[iRange] == 1) {
-						cnst ::llc::err_t state = ::llc::connectionSendStatus(client.SocketClient.Connection, file.WriteHandles[iRange]);
-						if_fail_fe(state);
-						if(state == 1) {
-							file.PendingQuery[iRange] = 2;
-							file.NextActionAt[iRange] = now + transfer.Options.HashDelayMs;
-						}
-						else if(!file.NextActionAt[iRange])
-							file.NextActionAt[iRange] = now + transfer.Options.MaxWaitTicks;
-						else if(now >= file.NextActionAt[iRange]) {
-							if(++file.Queried[iRange] >= transfer.Options.MaxRounds)
-								rtrn -1;
-							file.PendingQuery[iRange] = 0;
-							file.RetryWrite[iRange] = 1;
-						}
-					}
-					if(file.PendingQuery[iRange] == 2 && now >= file.NextActionAt[iRange]) {
-						if_fail_fe(fileSendQueueQuery(file, client, iRange));
-						++queuedQueries;
-					}
+				if(file.PendingQuery[iRange] && now >= file.NextActionAt[iRange]) {
+					if_fail_fe(fileSendQueueQuery(file, client, iRange));
+					++queuedQueries;
 				}
 		// A failed range is retransmitted alongside fresh ranges, without a verification barrier.
 		cnst ::llc::u3_t writeBudget = transfer.Options.RangesPerTick;
@@ -325,7 +308,7 @@ namespace llc_file_send {
 		if_fail_fe(fileSendTreeQueueBatch(transfer, client));
 		if_fail_fe(fileSendTreeVerifyBatch(transfer, client));
 		if_fail_fe(::llc::clientUpdate(client.SocketClient));
-		if(fileSendTreeSourceExhausted(transfer) && !transfer.PendingFiles.size() && fileSendQueueIdle(client))
+		if(fileSendTreeSourceExhausted(transfer) && !transfer.PendingFiles.size())
 			transfer.Finished = true;
 		rtrn 0;
 	}
