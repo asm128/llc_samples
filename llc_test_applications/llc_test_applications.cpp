@@ -14,7 +14,10 @@
 #include <stdexcept>
 #include <iterator>
 #include <utility>
-#include "llc_process_broker.h"
+#include "llc_event_process_broker.h"
+#include "llc_event_ai.h"
+#include "llc_socket_client.h"
+#include "llc_socket_server.h"
 #include "llc_io.h"
 #include "llc_args.h"
 
@@ -390,7 +393,215 @@ static int exitWindowFixture(){
     MSG msg{};BOOL result;while((result=GetMessageW(&msg,nullptr,0,0))>0)DispatchMessageW(&msg);
     return result<0?22:0;
 }
+// Exercise only this executable's echo fixture. Never dispatch an arbitrary incoming command.
+static llc::err_t processEvents(llc::SSocketClient& client, llc::SConnection& host, llc::SProcessBroker& broker, llc::as2_t& handles) {
+    using namespace llc;
+    TPacketQueue toHost, toClient;
+    const auto path=ownPath().wstring();
+    const auto app=encode(path,CP_ACP), command=encode(L"\""+path+L"\" --fixture echo",CP_ACP);
+    const u0_t emptyEnvironment[]={0,0};
+    au0_t create;
+    if_fail_fe(save(create,vcst_t{app.data(),(u2_t)app.size()},vcst_t{command.data(),(u2_t)command.size()},vcu0_t{emptyEnvironment}));
+
+    auto sendEvent=[](SConnection& peer, EVENT_SYSTEM type, const auto& event)->err_t {
+        au0_t payload;
+        if_fail_fe(systemEventSaveChild(payload,type,event));
+        return connectionPushData(peer,peer.Queue,payload);
+    };
+    auto receive=[&](SConnection& peer, TPacketQueue& queue, SEvent<EVENT_PROCESS>& event, DWORD timeout)->err_t {
+        const auto end=GetTickCount64()+timeout;
+        do {
+            if_fail_fe(clientUpdate(client));
+            if_fail_fe(connectionPayloadCollect(peer,queue));
+            for(u2_t i=0;i<queue.size();++i) {
+                vcu0_t bytes=queue[i]->Payload;
+                SEViewSystem parent;
+                if_fail_fe(parent.Load(bytes));
+                if(parent.Type!=EVENT_SYSTEM_Process)continue;
+                if_true_fe(bytes.size());
+                if_fail_fe(event.Data.clear());
+                if_fail_fe(event.Load(parent.Data));
+                if_true_fe(parent.Data.size());
+                if_fail_fe(queue.remove(i));
+                return 0;
+            }
+            Sleep(1);
+        } while(GetTickCount64()<end);
+        return 1;
+    };
+    SEvent<EVENT_PROCESS> request, response, received;
+    auto dispatch=[&](EVENT_PROCESS type,vcu0_t bytes,bool suppress=false)->err_t {
+        if_fail_fe(request.Data.clear());
+        if_fail_fe(processEventSave(request,type,bytes));
+        if_fail_fe(sendEvent(client.Connection,EVENT_SYSTEM_Process,request));
+        if_true_fe(receive(host,toHost,received,5000)!=0);
+        if_true_fe(received.Type!=type || vcu0_t{received.Data}!=bytes);
+        const auto end=GetTickCount64()+5000;
+        bool ready=false;
+        err_t status;
+        do {
+            status=processEventApply(broker,handles,received,response,ready);
+            if(type!=EVENT_PROCESS_Input || status!=1)break;
+            Sleep(1);
+        } while(GetTickCount64()<end);
+        if_true_fe(ready!=(type==EVENT_PROCESS_Create));
+        if(ready && !suppress) {
+            if_fail_fe(sendEvent(host,EVENT_SYSTEM_Process,response));
+        }
+        return status;
+    };
+    auto createJob=[&](u3_t& token,bool suppress)->err_t {
+        if_true_fe(dispatch(EVENT_PROCESS_Create,create,suppress)!=0);
+        const err_t result=receive(client.Connection,toClient,received,suppress?100:5000);
+        if(result==1) {
+            std::cout<<"Created timeout, no Create replay\n";
+            return -2;
+        }
+        if_true_fe(result<0 || received.Type!=EVENT_PROCESS_Created);
+        vcu0_t data=received.Data;
+        err_t status;
+        u3_t id;
+        if_fail_fe(load(data,status,id));
+        if_true_fe(status || data.size());
+        token=id;
+        return 0;
+    };
+
+    SEventAI marker(EVENT_AI_WorkStatus);
+    if_fail_fe(sendEvent(client.Connection,EVENT_SYSTEM_AI,marker));
+    u3_t tokens[2]={};
+    au0_t control[2], input[2];
+    const char* text[]={"first!\n","second\n"};
+    for(u2_t j=0;j<2;++j) {
+        if_fail_fe(createJob(tokens[j],false));
+        if_fail_fe(savePOD(control[j],tokens[j]));
+        if_fail_fe(input[j].append(control[j]));
+        if_fail_fe(input[j].append((const u0_t*)text[j],7));
+        std::cout<<"Created "<<tokens[j]<<"\n";
+    }
+    if_true_fe(tokens[0]==tokens[1] || handles.size()!=2);
+    const s2_t owners[]={handles[0],handles[1]};
+    // The caller owns the input until the dispatcher consumes it. Run must still get through.
+    SEvent<EVENT_PROCESS> early(EVENT_PROCESS_Input,input[0]);
+    if_fail_fe(sendEvent(client.Connection,EVENT_SYSTEM_Process,early));
+    if_true_fe(receive(host,toHost,early,5000)!=0 || early.Type!=EVENT_PROCESS_Input || vcu0_t{early.Data}!=vcu0_t{input[0]});
+    bool ready=false;
+    if_true_fe(processEventApply(broker,handles,early,response,ready)!=1 || ready);
+    std::cout<<"Input pending before Run\n";
+    for(auto& bytes:control) {
+        if_true_fe(dispatch(EVENT_PROCESS_Run,bytes)!=0);
+    }
+    // Both children must be running before either can finish its seven-byte read.
+    u2_t pids[2]={};
+    for(u2_t j=0;j<2;++j) {
+        const auto limit=GetTickCount64()+5000;
+        while(processBrokerProcessId(broker,owners[j],pids[j])==1 && GetTickCount64()<limit)Sleep(1);
+        if_true_fe(!pids[j]);
+    }
+    if_true_fe(pids[0]==pids[1]);
+    std::cout<<"Two concurrent echo children on one connection\n";
+    if_true_fe(dispatch(EVENT_PROCESS_Input,input[1])!=0);
+    const auto deadline=GetTickCount64()+5000;
+    err_t busy;
+    while((busy=processEventApply(broker,handles,early,response,ready))==1 && GetTickCount64()<deadline)Sleep(1);
+    if_true_fe(busy || ready);
+    std::string output[2], errors[2];
+    bool done[2]={};
+    const auto end=GetTickCount64()+10000;
+    while(!(done[0]&&done[1]) && GetTickCount64()<end) {
+        TProcessEventQueue events;
+        if_fail_fe(processBrokerCollect(broker,events));
+        for(const auto& source:events) {
+            if_fail_fe(processEventNotify(owners,*source,response));
+            if_fail_fe(sendEvent(host,EVENT_SYSTEM_Process,response));
+            if_true_fe(receive(client.Connection,toClient,received,5000)!=0);
+            vcu0_t data=received.Data;
+            u3_t id;
+            if_fail_fe(loadPOD(data,id));
+            const u2_t j=id==tokens[0]?0:1;
+            if_true_fe(id!=tokens[j] || done[j]);
+            if(received.Type==EVENT_PROCESS_Complete) {
+                err_t status;
+                if_fail_fe(loadPOD(data,status));
+                if_true_fe(status || data.size());
+                done[j]=true;
+                if_fail_fe(control[j].push_back(0));
+                if_true_fe(dispatch(EVENT_PROCESS_Close,control[j])!=0);
+                std::cout<<"Complete and Close "<<id<<"\n";
+            } else {
+                if_true_fe(received.Type!=EVENT_PROCESS_Output && received.Type!=EVENT_PROCESS_Error);
+                std::cout<<(received.Type==EVENT_PROCESS_Output?"Output ":"Error ")<<id<<" bytes="<<data.size()<<"\n";
+                (received.Type==EVENT_PROCESS_Output?output[j]:errors[j]).append((const char*)data.begin(),data.size());
+            }
+        }
+        Sleep(1);
+    }
+    if_true_fe(handles.size() || !done[0] || !done[1]);
+    for(u2_t j=0;j<2;++j) {
+        if_true_fe(output[j]!="PID="+std::to_string(pids[j])+"\n"+text[j] || errors[j]!="err\n");
+    }
+    if_true_fe(toHost.size()!=1);
+    vcu0_t pending=toHost[0]->Payload;
+    SEViewSystem parent;
+    if_fail_fe(parent.Load(pending));
+    if_true_fe(parent.Type!=EVENT_SYSTEM_AI);
+    u3_t unused=0;
+    const err_t missing=createJob(unused,true);
+    if_true_fe(missing!=-2 || unused || handles.size()!=1);
+    if_fail_fe(processBrokerClose(broker,handles[0]));
+    handles.clear();
+    std::cout<<"Two echo streams verified, unrelated AI traffic preserved\n";
+    return 0;
+}
+
+static int processEventFixture() {
+    using namespace llc;
+    SSocketServer server;
+    SSocketClient client;
+    if(failed(tcpipInitialize()))return 1;
+    const err_t result=[&]()->err_t {
+        if_fail_fe(serverStart(server,39867));
+        const auto end=GetTickCount64()+5000;
+        while(server.Socket==INVALID_SOCKET && GetTickCount64()<end)Sleep(1);
+        if_true_fe(server.Socket==INVALID_SOCKET);
+        client.AddressConnect=server.Address;
+        if_fail_fe(clientConnect(client));
+        pobj<SConnection> peer;
+        while(GetTickCount64()<end) {
+            {
+                lock_guard lock(server.Mutex);
+                if(server.Clients.size()==1 && server.Clients[0]->State==CONNECTION_STATE_IDLE) {
+                    peer=server.Clients[0];
+                    break;
+                }
+            }
+            Sleep(1);
+        }
+        if_null_fe(peer.get_ref());
+        SProcessBroker broker;
+        as2_t handles;
+        const err_t exchange=processEvents(client,*peer,broker,handles);
+        for(const auto handle:handles) {
+            const auto deadline=GetTickCount64()+5000;
+            while(processBrokerClose(broker,handle,true)==1 && GetTickCount64()<deadline)Sleep(1);
+        }
+        return exchange;
+    }();
+    if(client.Connection.State!=CONNECTION_STATE_DISCONNECTED)clientDisconnect(client);
+    if(server.Listen)serverStop(server);
+    for(unsigned i=0;i<5000;++i) {
+        {
+            lock_guard lock(server.Mutex);
+            if(!server.Listen && !server.Clients.size() && !server.Sockets.size())break;
+        }
+        Sleep(1);
+    }
+    tcpipShutdown();
+    return failed(result)?1:0;
+}
+
 static int fixture(const std::wstring& mode){
+    if(mode==L"process_events")return processEventFixture();
     if(mode==L"exit_window")return exitWindowFixture();
     if(mode==L"early_exit"){Sleep(150);return 0;}
     if(mode==L"hang"){Sleep(60000);return 0;}
