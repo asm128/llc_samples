@@ -115,6 +115,7 @@ llc::err_t EngineRenderer::refreshScene(EngineScene & scene) {
     d3d_.EngineGraphics = scene.Engine.Scene->Graphics;
     d3d_.Scene.IndexBuffer.clear();
     d3d_.Scene.VertexBuffer.clear();
+    d3d_.Scene.VertexStride.clear();
     d3d_.Scene.ShaderResourceView.clear();
     d3d_.Scene.PixelShader.clear();
     return d3d_.CreateDeviceDependentEngineResources(

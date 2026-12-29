@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <functional>
 #include <limits>
 #include <map>
@@ -229,9 +230,11 @@ namespace {
     llc::err_t addMeshEntity(EngineScene & output, const llc::SGeometryBuffers & geometry,
                              const llc::label & name, const llc::n3f2_t & position,
                              int texture, bool model, EngineBatch & record,
-                             bool selected = false) {
+                             bool selected = false, const llc::img8bgra * image = nullptr,
+                             llc::u2_t sharedSkin = static_cast<llc::u2_t>(-1)) {
         llc::SEngine & engine = output.Engine;
-        const llc::err_t node = engine.Scene->CreateRenderNode(geometry, name, true);
+        const bool newSkin = sharedSkin == static_cast<llc::u2_t>(-1);
+        const llc::err_t node = engine.Scene->CreateRenderNode(geometry, name, newSkin);
         if(node < 0) return node;
         const llc::err_t entity = engine.Entities.Create();
         if(entity < 0) return entity;
@@ -250,30 +253,44 @@ namespace {
             : engine.SetShader(entity, llc::psHidden, "psHidden");
         if(shader < 0) return shader;
 
-        const auto & renderNode = engine.Scene->RenderNodes[node];
-        auto & skin = *engine.Scene->Graphics->Skins[renderNode.Skin];
-        if(!skin.Textures.size()) return -1;
-        auto & surface = *engine.Scene->Graphics->Surfaces[skin.Textures[0]];
-        const std::size_t pixels = surface.Data.size() / sizeof(llc::bgra);
-        if(!pixels || surface.Data.size() % sizeof(llc::bgra)) return -1;
-        llc::bgra color{};
-        if(selected) {
-            color.r = 255; color.g = 177; color.b = 62;
-        }
-        else if(model) {
-            color.r = 185; color.g = 135; color.b = 221;
-        }
+        auto & renderNode = engine.Scene->RenderNodes[node];
+        if(!newSkin) renderNode.Skin = sharedSkin;
         else {
-            const unsigned id = static_cast<unsigned>(texture < 0 ? 0 : texture);
-            color.r = static_cast<llc::u0_t>(77 + id * 37 % 99);
-            color.g = static_cast<llc::u0_t>(129 + id * 29 % 89);
-            color.b = static_cast<llc::u0_t>(110 + id * 17 % 77);
+            auto & skin = *engine.Scene->Graphics->Skins[renderNode.Skin];
+            if(!skin.Textures.size()) return -1;
+            auto & surface = *engine.Scene->Graphics->Surfaces[skin.Textures[0]];
+            if(image && image->size()) {
+                const llc::n2u2_t metrics = image->metrics();
+                if(metrics.x > std::numeric_limits<llc::u1_t>::max()
+                || metrics.y > std::numeric_limits<llc::u1_t>::max()
+                || surface.Data.resize(image->byte_count()) < 0) return -1;
+                surface.Desc.Dimensions = metrics.u1();
+                surface.Desc.BitDepth = 8;
+                std::memcpy(surface.Data.begin(), image->begin(), image->byte_count());
+            }
+            else {
+                const std::size_t pixels = surface.Data.size() / sizeof(llc::bgra);
+                if(!pixels || surface.Data.size() % sizeof(llc::bgra)) return -1;
+                llc::bgra color{};
+                if(selected) {
+                    color.r = 255; color.g = 177; color.b = 62;
+                }
+                else if(model) {
+                    color.r = 185; color.g = 135; color.b = 221;
+                }
+                else {
+                    const unsigned id = static_cast<unsigned>(texture < 0 ? 0 : texture);
+                    color.r = static_cast<llc::u0_t>(77 + id * 37 % 99);
+                    color.g = static_cast<llc::u0_t>(129 + id * 29 % 89);
+                    color.b = static_cast<llc::u0_t>(110 + id * 17 % 77);
+                }
+                color.a = selected ? 176 : 255;
+                std::fill_n(reinterpret_cast<llc::bgra *>(surface.Data.begin()), pixels, color);
+                if(model) skin.Material.Color.Diffuse = llc::rgbaf{
+                    color.r / 255.0f, color.g / 255.0f, color.b / 255.0f, 1.0f};
+            }
+            if(!model) skin.Material.Color.Diffuse = llc::rgbaf{1, 1, 1, selected ? .55f : 1.0f};
         }
-        color.a = selected ? 176 : 255;
-        std::fill_n(reinterpret_cast<llc::bgra *>(surface.Data.begin()), pixels, color);
-        skin.Material.Color.Diffuse = model
-            ? llc::rgbaf{color.r / 255.0f, color.g / 255.0f, color.b / 255.0f, 1.0f}
-            : llc::rgbaf{1, 1, 1, selected ? .55f : 1.0f};
         engine.Scene->RenderNodes.BaseTransforms[node].NodeSize = {
             model ? 3.0f : static_cast<float>(chunkSize),
             model ? 3.0f : 8.0f,
@@ -311,10 +328,15 @@ namespace {
         return 0;
     }
 
-    llc::err_t addTerrain(EngineScene & output, const llc::SGNDFileContents & terrain) {
+    llc::err_t addTerrain(EngineScene & output, const llc::SGNDFileContents & terrain,
+                          llc::view<const llc::img8bgra> terrainTextures) {
         const unsigned textureCount = terrain.TextureNames.size();
         if(!textureCount) return 0;
         if(textureCount > std::numeric_limits<llc::u2_t>::max() / 6) return -1;
+        llc::au2_t skinByTexture;
+        if(skinByTexture.resize(textureCount) < 0) return -1;
+        for(unsigned i = 0; i < textureCount; ++i)
+            skinByTexture[i] = static_cast<llc::u2_t>(-1);
         llc::SModelGND generated{};
         if(generated.Nodes.resize(textureCount * 6) < 0
         || generated.TileMapping.resize(terrain.Metrics.Size) < 0) return -1;
@@ -395,8 +417,14 @@ namespace {
                 + std::to_string(key.ChunkZ) + '_' + directionName(key.Direction)
                 + "_texture_" + std::to_string(key.Texture);
             const llc::label name{text.data(), static_cast<llc::u2_t>(text.size())};
-            if(addMeshEntity(output, geometry, name, origin, key.Texture, false, record) < 0)
+            const llc::img8bgra * image = static_cast<unsigned>(key.Texture) < terrainTextures.size()
+                ? &terrainTextures[key.Texture] : nullptr;
+            const llc::u2_t sharedSkin = skinByTexture[key.Texture];
+            if(addMeshEntity(output, geometry, name, origin, key.Texture, false, record,
+                             false, image, sharedSkin) < 0)
                 return -1;
+            if(sharedSkin == static_cast<llc::u2_t>(-1))
+                skinByTexture[key.Texture] = output.Engine.Scene->RenderNodes[record.RenderNode].Skin;
             output.TerrainTriangles += record.Triangles;
             output.TerrainBatches.push_back(record);
         }
@@ -574,7 +602,8 @@ llc::err_t orbitCamera(EngineScene & scene, float yaw, float zoom) {
 
 llc::err_t buildEngineScene(EngineScene & output, const llc::SGNDFileContents & terrain,
                             const llc::SRSMFileContents * model,
-                            int selectedX, int selectedZ) {
+                            int selectedX, int selectedZ,
+                            llc::view<const llc::img8bgra> terrainTextures) {
     const unsigned width = terrain.Metrics.Size.x, depth = terrain.Metrics.Size.y;
     if(!width || !depth || terrain.lstTileGeometryData.size()
         != static_cast<std::uint64_t>(width) * depth
@@ -584,7 +613,7 @@ llc::err_t buildEngineScene(EngineScene & output, const llc::SGNDFileContents & 
     output.Depth = depth;
     const auto & centerTile = tileAt(terrain, width / 2, depth / 2);
     output.Floor = centerTile.fHeight[0] / terrain.Metrics.TileScale;
-    if(addTerrain(output, terrain) < 0) return -1;
+    if(addTerrain(output, terrain, terrainTextures) < 0) return -1;
     if(model && addRsm(output, *model) < 0) return -1;
     if(addHighlight(output, terrain, selectedX, selectedZ) < 0) return -1;
     const llc::err_t cameraEntity = output.Engine.CreateCamera();

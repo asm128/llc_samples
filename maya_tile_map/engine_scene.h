@@ -1,6 +1,7 @@
 #pragma once
 
 #include "llc_engine.h"
+#include "llc_img_color.h"
 #include "llc_ro_gnd.h"
 #include "llc_ro_rsm.h"
 
@@ -42,7 +43,8 @@ namespace maya_tile_map {
 
     llc::err_t buildEngineScene(EngineScene & output, const llc::SGNDFileContents & terrain,
                                 const llc::SRSMFileContents * model = nullptr,
-                                int selectedX = -1, int selectedZ = -1);
+                                int selectedX = -1, int selectedZ = -1,
+                                llc::view<const llc::img8bgra> terrainTextures = {});
     llc::SCamera * activeCamera(EngineScene & scene);
     const llc::SCamera * activeCamera(const EngineScene & scene);
     llc::err_t orbitCamera(EngineScene & scene, float yaw, float zoom);
