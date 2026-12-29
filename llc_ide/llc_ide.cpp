@@ -911,7 +911,7 @@ sttc ::llc::err_t ideConsoleEventSend(::llc::SSocketServer & server, ::llc::u2_t
 	::llc::SEvent<::llc::EVENT_PROCESS> event;
 	if_fail_fe(::llc::processEventSave(event, type, data));
 	::llc::au0_t serialized;
-	if_fail_fe(event.Save(serialized));
+	if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::SYSTEM_EVENT_Process, event));
 	::llc::SConnection & client = *server.Clients[iClient];
 	rtrn ::llc::connectionPushData(client, client.Queue, serialized, true, true, 3);
 }
@@ -945,8 +945,12 @@ sttc ::llc::err_t ideRemoteConsoleGet(SApplication & app, ::llc::u2_t iClient, :
 }
 
 sttc ::llc::err_t receiveConsoleEvents(SApplication & app) {
-	return ::llc::processEvents<::llc::SEvent<::llc::EVENT_PROCESS>, SApplication>(app.Server.QueueReceived, app,
-		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEvent<::llc::EVENT_PROCESS> & event) {
+	return ::llc::processEvents<::llc::SEventSystem, SApplication>(app.Server.QueueReceived, app,
+		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEventSystem & parent) {
+			if(parent.Type != ::llc::SYSTEM_EVENT_Process)
+				return (::llc::err_t)0;
+			::llc::SEvent<::llc::EVENT_PROCESS> event = {};
+			if_fail_fe(parent.ExtractChild(event));
 			if(event.Type != ::llc::EVENT_PROCESS_Input)
 				return (::llc::err_t)0;
 			::llc::err_t console = -1;
@@ -994,7 +998,7 @@ sttc ::llc::err_t ideClientConsoleSend(SApplication & app, SIDEConsole & console
 	if_fail_fe(::llc::processEventSave(event, ::llc::EVENT_PROCESS_Input, command.as<::llc::u0_c>()));
 	::llc::pobj<::llc::au0_t> payload = {};
 	if_null_fe(payload.create());
-	if_fail_fe(event.Save(*payload));
+	if_fail_fe(::llc::systemEventSaveChild(*payload, ::llc::SYSTEM_EVENT_Process, event));
 	if_fail_fe(app.Client.QueueToSend.push_back(payload));
 	console.ConsoleLineOpen = false;
 	::llc::string prompt = {};
@@ -1059,9 +1063,13 @@ sttc ::llc::err_t ideClientAIEventSend(SApplication & app, SIDEConsole * console
 }
 
 sttc ::llc::err_t ideClientConsoleReceive(SApplication & app) {
-	::llc::SEvent<::llc::EVENT_PROCESS> eventCache = {};
-	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEvent<::llc::EVENT_PROCESS> &)> handler =
-		[](::llc::u2_t, SApplication & app, cnst ::llc::SEvent<::llc::EVENT_PROCESS> & event) -> ::llc::err_t {
+	::llc::SEventSystem eventCache = {};
+	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEventSystem &)> handler =
+		[](::llc::u2_t, SApplication & app, cnst ::llc::SEventSystem & parent) -> ::llc::err_t {
+			if(parent.Type != ::llc::SYSTEM_EVENT_Process)
+				return 0;
+			::llc::SEvent<::llc::EVENT_PROCESS> event = {};
+			if_fail_fe(parent.ExtractChild(event));
 			if(event.Type != ::llc::EVENT_PROCESS_Output)
 				return (::llc::err_t)0;
 			cnst ::llc::err_t consoleIndex = app.Consoles.find([](cnst ::llc::pobj<SIDEConsole> & console) { rtrn console->RemoteMode && !console->QwenMode; });
@@ -2427,13 +2435,25 @@ if_fail_w(app.RemoteConsoles.for_each([](::llc::pobj<SLocalConsole> & console) {
 }
 
 ::llc::err_t receiveFileEvents(SApplication & app) {
-	rtrn ::llc::processEvents<::llc::SEvent<::llc::FILE_EVENT>, SApplication>(app.Server.QueueReceived, app,
-		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEvent<::llc::FILE_EVENT> & event) {
+	rtrn ::llc::processEvents<::llc::SEventSystem, SApplication>(app.Server.QueueReceived, app,
+		[](::llc::u2_t iClient, SApplication & app, cnst ::llc::SEventSystem & parent) {
+			if(parent.Type != ::llc::SYSTEM_EVENT_File)
+				rtrn 0;
+			::llc::SEvent<::llc::FILE_EVENT> event = {};
+			if_fail_fe(parent.ExtractChild(event));
 			if(event.Type == ::llc::FILE_EVENT_WriteRange || event.Type == ::llc::FILE_EVENT_CreateDirectory) {
 				if_fail_w(::llc::fileEventApply(event));
 				rtrn 0;
 			}
-			if(event.Type == ::llc::FILE_EVENT_QueryRangeHash || event.Type == ::llc::FILE_EVENT_QueryWorkingDirectory || event.Type == ::llc::FILE_EVENT_QueryDirectory) { ::llc::SEvent<::llc::FILE_EVENT> reply; if_fail_fe(::llc::fileEventApply(event, reply)); if_true_fe(iClient >= app.Server.SocketServer.Clients.size() || !app.Server.SocketServer.Clients[iClient]); ::llc::SConnection & client = *app.Server.SocketServer.Clients[iClient]; ::llc::au0_t serialized; if_fail_fe(reply.Save(serialized)); rtrn ::llc::connectionPushData(client, client.Queue, serialized, true, true, 3); }
+			if(event.Type == ::llc::FILE_EVENT_QueryRangeHash || event.Type == ::llc::FILE_EVENT_QueryWorkingDirectory || event.Type == ::llc::FILE_EVENT_QueryDirectory) {
+				::llc::SEvent<::llc::FILE_EVENT> reply;
+				if_fail_fe(::llc::fileEventApply(event, reply));
+				if_true_fe(iClient >= app.Server.SocketServer.Clients.size() || !app.Server.SocketServer.Clients[iClient]);
+				::llc::SConnection & client = *app.Server.SocketServer.Clients[iClient];
+				::llc::au0_t serialized;
+				if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::SYSTEM_EVENT_File, reply));
+				rtrn ::llc::connectionPushData(client, client.Queue, serialized, true, true, 3);
+			}
 			rtrn 0;
 		});
 }

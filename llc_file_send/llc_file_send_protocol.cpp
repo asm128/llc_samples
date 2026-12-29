@@ -1,5 +1,6 @@
 #include "llc_file_send.h"
 #include "llc_event_file.h"
+#include "llc_system_event.h"
 #include "llc_crc.h"
 #include "llc_chrono.h"
 
@@ -64,7 +65,7 @@ namespace llc_file_send {
 		::llc::SEvent<::llc::FILE_EVENT> event;
 		if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_WriteRange, fileSendName(transfer), range, bytes));
 		::llc::au0_t serialized;
-		if_fail_fe(event.Save(serialized));
+		if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::SYSTEM_EVENT_File, event));
 		if_fail_fe(transfer.WriteHandles[iRange] = ::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, transfer.Options.Encrypt, transfer.Options.Compress, transfer.Options.RetryCount));
 		if(iRange == transfer.NextRange)
 			++transfer.NextRange;
@@ -84,7 +85,7 @@ namespace llc_file_send {
 		::llc::SEvent<::llc::FILE_EVENT> event;
 		if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_QueryRangeHash, fileSendName(transfer), range, (::llc::u2_t)(transfer.Queried[iRange] + 1)));
 		::llc::au0_t serialized;
-		if_fail_fe(event.Save(serialized));
+		if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::SYSTEM_EVENT_File, event));
 		if_fail_fe(::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, transfer.Options.Encrypt, transfer.Options.Compress, transfer.Options.RetryCount));
 		++transfer.Queried[iRange];
 		transfer.PendingQuery[iRange] = 0;
@@ -123,9 +124,13 @@ namespace llc_file_send {
 		if_fail_fe(received.for_each([&transfers](cnst ::llc::pobj<::llc::SMessage> & message) {
 			if(!message || !message->Payload.size())
 				rtrn 0;
-			::llc::SEvent<::llc::FILE_EVENT> event;
+			::llc::SEventSystem parent = {};
 			::llc::vcu0_t input = message->Payload;
-			if_fail_fe(event.Load(input));
+			if_fail_fe(parent.Load(input));
+			if(parent.Type != ::llc::SYSTEM_EVENT_File)
+				rtrn 0;
+			::llc::SEvent<::llc::FILE_EVENT> event = {};
+			if_fail_fe(parent.ExtractChild(event));
 			for(SFileSend & transfer : transfers)
 				if_fail_fe(fileSendProcessReply(transfer, event));
 			rtrn 0;
