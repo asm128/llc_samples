@@ -781,6 +781,56 @@ sttc ::llc::err_t desktopFileOpen(SSampleGUIViewport & app, ::llc::vcst_t path) 
 stxp ::llc::vcst_t IDE_REMOTE_HOSTS[] = {"192.168.1.4", "192.168.1.8"};
 stxp ::llc::vcst_t IDE_ENDPOINT_LABELS[] = {"REMOTE HOST: ", "REMOTE PORT: ", "LISTEN PORT: ", "CLIENT ADAPTER: ", "SERVER ADAPTER: ", "CLIENT LOCAL IP: ", "SERVER LOCAL IP: "};
 
+#if defined(_WIN32)
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_PROFILE = "application.llc_ide_win32";
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_JSON = R"LLC({
+    "application": {
+        "llc_ide": { "desktop_row_capacity": 100, "desktop_file_max_bytes": 1048576, "screenshot_path": "d:/enterprise/logs/screenshots" },
+        "llc_ide_win32": {
+            "test_udp_client": { "remote_ip": "192.168.1.5", "remote_port": "9865", "adapter": "0" },
+            "test_udp_server": { "listen_port": "9989", "adapter": "0" },
+            "default_model_path": "E:\\enterprise\\logs\\Storagesmith\\2026-12-11-melina-qwen-hermes\\staging\\model\\Qwen3.5-4B-Q4_K_M.gguf"
+        }
+    }
+})LLC";
+#elif defined(LLC_XCB)
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_PROFILE = "application.llc_ide_xcb";
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_JSON = R"LLC({
+    "application": {
+        "llc_ide": { "desktop_row_capacity": 100, "desktop_file_max_bytes": 1048576, "screenshot_path": "d:/enterprise/logs/screenshots" },
+        "llc_ide_xcb": {
+            "test_udp_client": { "remote_ip": "192.168.1.4", "remote_port": "9898", "adapter": "0" },
+            "test_udp_server": { "listen_port": "9898", "adapter": "0" },
+            "default_model_path": "/media/drives/sda3/models/Qwen3.5-4B-Q4_K_M.gguf"
+        }
+    }
+})LLC";
+#elif defined(LLC_FRAMEBUFFER)
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_PROFILE = "application.llc_ide_fb0";
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_JSON = R"LLC({
+    "application": {
+        "llc_ide": { "desktop_row_capacity": 100, "desktop_file_max_bytes": 1048576, "screenshot_path": "/var/log/melina/screenshots" },
+        "llc_ide_fb0": {
+            "test_udp_client": { "remote_ip": "192.168.1.2", "remote_port": "29866", "adapter": "0" },
+            "test_udp_server": { "listen_port": "9865", "adapter": "0" },
+            "default_model_path": "/media/drives/sda3/models/Qwen3.5-4B-Q4_K_M.gguf"
+        }
+    }
+})LLC";
+#else
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_PROFILE = "application.llc_ide";
+stxp ::llc::vcst_t IDE_DEFAULT_CONFIG_JSON = R"LLC({
+    "application": {
+        "llc_ide": {
+            "test_udp_client": { "remote_ip": "192.168.1.4", "remote_port": "9898", "adapter": "0" },
+            "test_udp_server": { "listen_port": "9898", "adapter": "0" },
+            "default_model_path": "/media/drives/sda3/models/Qwen3.5-4B-Q4_K_M.gguf",
+            "desktop_row_capacity": 100, "desktop_file_max_bytes": 1048576, "screenshot_path": "d:/enterprise/logs/screenshots"
+        }
+    }
+})LLC";
+#endif
+
 enum QWEN_WORK_STAGE : ::llc::u1_t {
 	QWEN_WORK_STAGE_INDEX = 1,
 	QWEN_WORK_STAGE_WEIGHTS,
@@ -1024,8 +1074,8 @@ sttc ::llc::err_t ideClientAIEventSend(SApplication & app, SIDEConsole * console
 	::llc::pobj<::llc::au0_t> payload = {};
 	if_null_fe(payload.create());
 	if_fail_fe(event.Save(*payload));
-	const ::llc::err_t sendHandle = ::llc::connectionPushData(app.Client.SocketClient.Connection, app.Client.SocketClient.Connection.Queue, *payload);
-	if_fail_fe(sendHandle);
+	::llc::err_t sendHandle;
+	if_fail_fe(sendHandle = ::llc::connectionPushData(app.Client.SocketClient.Connection, app.Client.SocketClient.Connection.Queue, *payload));
 	app.Qwen[1].TransportHandle = sendHandle;
 	app.Qwen[1].RequestType = type;
 	app.Qwen[1].RequestSeconds = app.Framework.FrameInfo.Seconds.Total;
