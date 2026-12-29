@@ -1,5 +1,6 @@
 #include "llc_file_send.h"
 #include "llc_event_file.h"
+#include "llc_event_system.h"
 #include "llc_crc.h"
 #include "llc_chrono.h"
 
@@ -61,10 +62,10 @@ namespace llc_file_send {
 		if(bytes.size() != range.Count)
 			rtrn -1;
 		if_fail_fe(::llc::crcGenerate(bytes, transfer.Hashes[iRange]));
-		::llc::SEvent<::llc::FILE_EVENT> event;
-		if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_WriteRange, fileSendName(transfer), range, bytes));
+		::llc::SEvent<::llc::FILE_EVENT> event = {::llc::FILE_EVENT_WriteRange};
+		if_fail_fe((::llc::SFileEventWriteRange{fileSendName(transfer), range, bytes}.Save(event.Data)));
 		::llc::au0_t serialized;
-		if_fail_fe(event.Save(serialized));
+		if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::EVENT_SYSTEM_File, event));
 		if_fail_fe(transfer.WriteHandles[iRange] = ::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, transfer.Options.Encrypt, transfer.Options.Compress, transfer.Options.RetryCount));
 		if(iRange == transfer.NextRange)
 			++transfer.NextRange;
@@ -81,10 +82,10 @@ namespace llc_file_send {
 		if(1 != ::llc::connectionSendStatus(client.SocketClient.Connection, transfer.WriteHandles[iRange]))
 			rtrn -1;
 		cnst ::llc::rangeu3_t range = { (::llc::u3_t)iRange * transfer.Options.ChunkSize, fileSendRangeCount(transfer, iRange) };
-		::llc::SEvent<::llc::FILE_EVENT> event;
-		if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_QueryRangeHash, fileSendName(transfer), range, (::llc::u2_t)(transfer.Queried[iRange] + 1)));
+		::llc::SEvent<::llc::FILE_EVENT> event = {::llc::FILE_EVENT_QueryRangeHash};
+		if_fail_fe((::llc::SFileEventRangeHashQuery{fileSendName(transfer), range, (::llc::u2_t)(transfer.Queried[iRange] + 1)}.Save(event.Data)));
 		::llc::au0_t serialized;
-		if_fail_fe(event.Save(serialized));
+		if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::EVENT_SYSTEM_File, event));
 		if_fail_fe(::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, transfer.Options.Encrypt, transfer.Options.Compress, transfer.Options.RetryCount));
 		++transfer.Queried[iRange];
 		transfer.PendingQuery[iRange] = 0;
@@ -92,15 +93,18 @@ namespace llc_file_send {
 		rtrn 0;
 	}
 
-	static ::llc::err_t fileSendProcessReply(SFileSend & transfer, cnst ::llc::SEvent<::llc::FILE_EVENT> & event) {
+	static ::llc::err_t fileSendProcessReply(SFileSend & transfer, cnst ::llc::SEventView<::llc::FILE_EVENT> & event) {
 		if(event.Type != ::llc::FILE_EVENT_RangeHashResult)
 			rtrn 0;
-		::llc::vcst_t name = {};
-		::llc::rangeu3_t range = {};
-		::llc::u2_t generation = {};
-		::llc::u3_t hash = {};
-		::llc::err_t result = {};
-		if_fail_fe(::llc::fileEventLoad(event, ::llc::FILE_EVENT_RangeHashResult, name, range, generation, hash, result));
+		::llc::SFileEventRangeHashResult payload = {};
+		::llc::vcu0_t input = event.Data;
+		if_fail_fe(payload.Load(input));
+		if_true_fe(input.size());
+		cnst ::llc::vcst_t & name = payload.Name;
+		cnst ::llc::rangeu3_t & range = payload.Range;
+		cnst ::llc::u2_t generation = payload.Generation;
+		cnst ::llc::u3_t hash = payload.Hash;
+		cnst ::llc::err_t result = payload.Result;
 		if(name != fileSendName(transfer) || range.Offset % transfer.Options.ChunkSize)
 			rtrn 0;
 		cnst ::llc::u3_t iRange = range.Offset / transfer.Options.ChunkSize;
@@ -123,11 +127,15 @@ namespace llc_file_send {
 		if_fail_fe(received.for_each([&transfers](cnst ::llc::pobj<::llc::SMessage> & message) {
 			if(!message || !message->Payload.size())
 				rtrn 0;
-			::llc::SEvent<::llc::FILE_EVENT> event;
+			::llc::SEventSystem parent;
 			::llc::vcu0_t input = message->Payload;
-			if_fail_fe(event.Load(input));
-			for(SFileSend & transfer : transfers)
-				if_fail_fe(fileSendProcessReply(transfer, event));
+			if_fail_fe(parent.Load(input));
+			if(parent.Type != ::llc::EVENT_SYSTEM_File) rtrn 0;
+			if_fail_fe(::llc::eventExtractAndHandle<::llc::FILE_EVENT>(parent, [&transfers](cnst ::llc::SEventView<::llc::FILE_EVENT> & event) -> ::llc::err_t {
+				for(SFileSend & transfer : transfers)
+					if_fail_fe(fileSendProcessReply(transfer, event));
+				rtrn 0;
+			}));
 			rtrn 0;
 		}));
 		rtrn 0;

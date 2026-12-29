@@ -1,6 +1,7 @@
 #include "llc_remote.h"
 #include "llc_process_event.h"
 #include "llc_event_file.h"
+#include "llc_event_system.h"
 
 #include "llc_app_impl.h"
 #include "llc_args.h"
@@ -605,19 +606,24 @@ sttc ::llc::err_t consoleReceive(SApplication & app) {
 }
 
 sttc ::llc::err_t fileEventReceive(SApplication & app) {
-	::llc::SEvent<::llc::FILE_EVENT> eventCache = {};
-	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEvent<::llc::FILE_EVENT> &)> handler =
-		[](::llc::u2_t, SApplication & app, cnst ::llc::SEvent<::llc::FILE_EVENT> & event) -> ::llc::err_t {
-			if(event.Type == ::llc::FILE_EVENT_WriteRange || event.Type == ::llc::FILE_EVENT_CreateDirectory)
-				return ::llc::fileEventApply(event);
-			if(event.Type != ::llc::FILE_EVENT_QueryRangeHash)
-				return 0;
-			::llc::SEvent<::llc::FILE_EVENT> response;
-			if_fail_fe(::llc::fileEventApply(event, response));
-			::llc::au0_t serialized;
-			if_fail_fe(response.Save(serialized));
-			::llc::SConnection & connection = app.Client.SocketClient.Connection;
-			return ::llc::connectionPushData(connection, connection.Queue, serialized, true, true, 3);
+	::llc::SEventSystem eventCache = {};
+	::llc::function<::llc::err_t(::llc::u2_t, SApplication &, cnst ::llc::SEventSystem &)> handler =
+		[](::llc::u2_t, SApplication & app, cnst ::llc::SEventSystem & parent) -> ::llc::err_t {
+			if(parent.Type != ::llc::EVENT_SYSTEM_File) rtrn 0;
+			rtrn ::llc::eventExtractAndHandle<::llc::FILE_EVENT>(parent, [&app](cnst ::llc::SEventView<::llc::FILE_EVENT> & event) -> ::llc::err_t {
+				if(::llc::fileEventIsMutation(event.Type))
+					return ::llc::fileEventApply(event);
+				if(event.Type != ::llc::FILE_EVENT_QueryRangeHash)
+					return 0;
+				::llc::SEvent<::llc::FILE_EVENT> response;
+				bool responseReady = false;
+				cnst ::llc::err_t result = ::llc::fileEventApply(event, response, responseReady);
+				if(::llc::failed(result) || !responseReady) rtrn 0;
+				::llc::au0_t serialized;
+				if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::EVENT_SYSTEM_File, response));
+				::llc::SConnection & connection = app.Client.SocketClient.Connection;
+				return ::llc::connectionPushData(connection, connection.Queue, serialized, true, true, 3);
+			});
 		};
 	return ::llc::processUDPClientQueueEvents(eventCache, 0, app.Client.QueueReceived, app, handler);
 }
