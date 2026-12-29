@@ -1,7 +1,12 @@
 #include "llc_file_send.h"
 #include "llc_event_file.h"
+#include "llc_event_system.h"
 #include "llc_path.h"
 #include "llc_chrono.h"
+
+#if defined(LLC_LINUX) || defined(LLC_ANDROID)
+#	include <sys/stat.h>
+#endif
 
 namespace llc_file_send {
 	static ::llc::err_t fileSendPathIsDirectory(::llc::vcst_t path, bool & output) {
@@ -116,26 +121,26 @@ namespace llc_file_send {
 		fileSendTreeClose(transfer);
 		transfer = {};
 		transfer.Options = options;
+		::llc::string normalizedSource = {};
+		if_fail_fe(::llc::pathAbsolute(sourcePath, normalizedSource));
 		bool isDirectory = false;
-		if_fail_fe(fileSendPathIsDirectory(sourcePath, isDirectory));
+		if_fail_fe(fileSendPathIsDirectory(normalizedSource, isDirectory));
 		if(!isDirectory) {
 			::llc::vcst_t destinationName = {};
-			if_fail_fe(::llc::pathFilename(sourcePath, destinationName));
+			if_fail_fe(::llc::pathFilename(normalizedSource, destinationName));
 			if(!destinationName.size())
 				rtrn -1;
-			transfer.CurrentEntry.SourcePath = sourcePath;
+			transfer.CurrentEntry.SourcePath = normalizedSource;
 			transfer.CurrentEntry.DestinationName = destinationName;
 			transfer.CurrentEntryReady = true;
 			transfer.FileCount = 1;
-			cnst ::llc::s3_t sourceSize = ::llc::fileSize(sourcePath);
+			cnst ::llc::s3_t sourceSize = ::llc::fileSize(normalizedSource);
 			if(::llc::failed(sourceSize))
 				rtrn -1;
 			transfer.SourceBytes = (::llc::u3_t)sourceSize;
 			rtrn 0;
 		}
 
-		::llc::string normalizedSource = {};
-		if_fail_fe(::llc::pathNormalize(sourcePath, normalizedSource));
 		::llc::vcst_t rootName = {};
 		if_fail_fe(::llc::pathFilename(normalizedSource, rootName));
 		if(!rootName.size())
@@ -216,10 +221,10 @@ namespace llc_file_send {
 	}
 
 	static ::llc::err_t fileSendTreeQueueDirectory(cnst SFileTreeEntry & entry, cnst SFileSendOptions & options, ::llc::SClient & client) {
-		::llc::SEvent<::llc::FILE_EVENT> event;
-		if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_CreateDirectory, entry.DestinationName));
+		::llc::SEvent<::llc::FILE_EVENT> event = {::llc::FILE_EVENT_CreateDirectory};
+		if_fail_fe((::llc::SFileEventPath{entry.DestinationName}.Save(event.Data)));
 		::llc::au0_t serialized;
-		if_fail_fe(event.Save(serialized));
+		if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::EVENT_SYSTEM_File, event));
 		rtrn ::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, options.Encrypt, options.Compress, options.RetryCount);
 	}
 
@@ -270,10 +275,8 @@ namespace llc_file_send {
 						else if(!file.NextActionAt[iRange])
 							file.NextActionAt[iRange] = now + transfer.Options.MaxWaitTicks;
 						else if(now >= file.NextActionAt[iRange]) {
-							if(++file.Queried[iRange] >= transfer.Options.MaxRounds)
-								rtrn -1;
-							file.PendingQuery[iRange] = 0;
-							file.RetryWrite[iRange] = 1;
+							file.PendingQuery[iRange] = 2;
+							file.NextActionAt[iRange] = now;
 						}
 					}
 					if(file.PendingQuery[iRange] == 2 && now >= file.NextActionAt[iRange]) {
@@ -298,6 +301,9 @@ namespace llc_file_send {
 		for(::llc::u2_t iFile = transfer.PendingFiles.size(); iFile > 0; --iFile) {
 			SFileSend & file = transfer.PendingFiles[iFile - 1];
 			if(file.ConfirmedCount == file.ChunkCount) {
+				if(!fileSendQueueHasRoom(client, transfer.Options, false))
+					continue;
+				if_fail_fe(fileSendQueueRelease(file, client));
 				if_fail_fe(transfer.PendingFiles.remove_unordered(iFile - 1));
 				continue;
 			}

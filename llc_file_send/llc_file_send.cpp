@@ -50,7 +50,7 @@ static ::llc::err_t fileSendReadBoolOption(cnst ::llc::SCommandLineArgs & args, 
 
 static ::llc::err_t fileSendReadOptions(cnst ::llc::SCommandLineArgs & args, SFileSendOptions & options) {
 	::llc::u3_t value = {};
-	if_fail_fe(fileSendReadIntegerOption(args, "chunk-size", 1, ::llc::UDP_PAYLOAD_SIZE_LIMIT - 1024U, value));
+	if_fail_fe(fileSendReadIntegerOption(args, "chunk-size", 1, ::llc::UDP_DATAGRAM_DATA_LIMIT - 1024U, value));
 	if(value)
 		options.ChunkSize = (::llc::u2_t)value;
 	value = {};
@@ -101,7 +101,7 @@ static ::llc::err_t fileSendReadOptions(cnst ::llc::SCommandLineArgs & args, SFi
 	if_fail_fe(fileSendReadOptions(args, app.Transfer.Options));
 	cnst ::llc::vcst_t sourcePath = sendValues[0];
 	app.Host = sendValues.size() > 1 ? sendValues[1] : ::llc::vcst_t{"192.168.1.5"};
-	app.Port = sendValues.size() > 2 ? sendValues[2] : ::llc::vcst_t{"9865"};
+	app.Port = sendValues.size() > 2 ? sendValues[2] : ::llc::vcst_t{"9867"};
 	if_fail_fe(::llc::tcpipInitialize());
 	if_fail_fe(::llc::tcpipAddress(app.Host, app.Port, app.Client.SocketClient.AddressConnect));
 	if_fail_fe(::llc::clientConnect(app.Client.SocketClient));
