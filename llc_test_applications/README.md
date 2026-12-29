@@ -45,3 +45,11 @@ Build registered target:
     MSBuild ..\llc_samples.slnx /t:llc_test_applications /p:Configuration=Debug /p:Platform=x64 /m:1
 
 Self-test uses runner-owned console children and never-shown owned windows through the actual broker. It verifies both a clean terminal key-down exit with no subsequent release and a premature exit with further commands pending, plus an interrupted wait. It verifies live PID against child's independently reported PID, stdin/stdout/stderr bytes, nonzero exit, timeout/close, invalid/pre-run/closed/failed-start PID rejection, script parsing, targeted window messages, missing EXE and DLL host requirement. No existing samples are launched. Windows Debug x64 is verified. The process broker PID accessor supports Windows and Linux; this application runner uses Win32 window messages and does not implement Linux UI input.
+
+## Process events over one connection
+
+With [LLC #255](https://github.com/asm128/llc/pull/255) at `d147376`, run this opt-in Windows fixture from the solution output directory.
+
+    llc_test_applications.exe --fixture process_events
+
+The runner opens UDP port 39867 on adapter 0 and connects to itself. Use an isolated test host with this port free. The fixture accepts only its own expected requests and launches two copies of its existing echo child. It waits for each successful Created token, retains busy Input across Run, and checks per-token output, error, completion and Close. A final withheld Created reply must time out without replay. The runner closes that unstarted job locally. Exit code zero means all checks passed.
