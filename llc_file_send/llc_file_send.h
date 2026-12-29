@@ -39,7 +39,6 @@ namespace llc_file_send {
 		::llc::u3_t NextRange = 0;
 		::llc::u2_t WaitTicks = 0;
 		::llc::au3_t Hashes = {};
-		::llc::as2_t WriteHandles = {};
 		::llc::au0_t Confirmed = {};
 		::llc::au0_t RetryWrite = {};
 		::llc::au0_t PendingQuery = {};
