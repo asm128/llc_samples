@@ -1155,9 +1155,10 @@ sttc ::llc::err_t ideClientAIReceive(SApplication & app) {
 
 sttc ::llc::err_t ideQwenSessionRun(SQwenIDEWork & work, ::llc::vcst_t modelPath, ::llc::vcst_t userText, const FQwenIDEProgress & progress = {}) {
 	::llc::pobj<::llc::SQwenSession> session = work.Session;
+	::llc::u3_t responseCount = 0;
 	const ::llc::FQwenProgress report = [&](const ::llc::SQwenProgress & update) -> ::llc::err_t {
 		if(update.Stage == ::llc::QWEN_WORK_STAGE_READY) {
-			work.TokenCount = update.TokenCount;
+			responseCount = update.TokenCount;
 			return 0;
 		}
 		work.Stage = update.Stage;
@@ -1182,6 +1183,7 @@ sttc ::llc::err_t ideQwenSessionRun(SQwenIDEWork & work, ::llc::vcst_t modelPath
 	if_fail_fe(::llc::qwenSessionChat(*session, userText, response, report));
 	if_fail_fe(::llc::append_strings(work.Result, "Qwen: ", response));
 	work.Session = session;
+	work.TokenCount = responseCount;
 	work.Stage = ::llc::QWEN_WORK_STAGE_READY;
 	if(progress) if_fail_fe(progress(work, session));
 	return 0;
