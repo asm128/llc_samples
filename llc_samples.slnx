@@ -72,6 +72,11 @@
     <BuildDependency Project="../llc/llc_engine/llc_engine.vcxproj" />
     <BuildDependency Project="../llc/lrt/lrt.vcxproj" />
   </Project>
+  <Project Path="llc_remote_qwen_gui/llc_remote_qwen_gui.vcxproj" Id="ce650347-f846-4399-bf5b-6b441575a3c6">
+    <BuildDependency Project="../llc/llc/llc.vcxproj" />
+    <BuildDependency Project="../llc/llc_engine/llc_engine.vcxproj" />
+    <BuildDependency Project="../llc/lrt/lrt.vcxproj" />
+  </Project>
   <Project Path="llc_sample_gui_components/llc_sample_gui_components.vcxproj" Id="5e3dc37d-e0b0-4629-957e-fbd01718a7d2">
     <BuildDependency Project="../llc/llc/llc.vcxproj" />
     <BuildDependency Project="../llc/llc_engine/llc_engine.vcxproj" />
