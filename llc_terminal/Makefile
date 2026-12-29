@@ -29,7 +29,7 @@ CFLAGS		:= -std=c++20 -Wall -fpermissive -Wno-changes-meaning -O$(OPT) $(C_DEFS)
 CC			:= g++
 
 OBJ			:= $(IntDir)/llc_terminal.o
-EngineSrc	:= llc_celestial_body.cpp llc_engine_orbit.cpp llc_engine_planetary_system.cpp llc_engine_renderbuffer.cpp llc_rigid_body.cpp llc_sun.cpp llc_engine.cpp llc_engine_collision.cpp llc_engine_explorer.cpp llc_engine_scene.cpp llc_engine_shader.cpp llc_planetary_system.cpp
+EngineSrc	:= llc_celestial_body.cpp llc_engine_orbit.cpp llc_engine_planetary_system.cpp llc_engine_renderbuffer.cpp llc_rigid_body.cpp llc_sun.cpp llc_engine.cpp llc_engine_collision.cpp llc_engine_scene.cpp llc_engine_shader.cpp llc_planetary_system.cpp
 EngineObj	:= $(patsubst %.cpp,$(EngineIntDir)/%.o,$(EngineSrc))
 
 $(IntDir)/%.o: %.cpp
