@@ -1,4 +1,0 @@
-{
-    "depends":  ["llc", "llc_engine", "lrt"],
-    "interface":  "window"
-}
