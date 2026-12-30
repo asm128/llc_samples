@@ -274,7 +274,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="llc_file_send.cpp" />
-    <ClCompile Include="llc_file_send_protocol.cpp" />
+    
     <ClCompile Include="llc_file_send_tree.cpp" />
     <ClInclude Include="llc_file_send.h" />
   </ItemGroup>

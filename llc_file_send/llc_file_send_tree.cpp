@@ -1,5 +1,6 @@
 #include "llc_file_send.h"
 #include "llc_event_file.h"
+#include "llc_event_system.h"
 #include "llc_path.h"
 #include "llc_chrono.h"
 
@@ -215,33 +216,31 @@ namespace llc_file_send {
 		rtrn 0;
 	}
 
-	static ::llc::err_t fileSendTreeQueueDirectory(cnst SFileTreeEntry & entry, cnst SFileSendOptions & options, ::llc::SClient & client) {
-		::llc::SEvent<::llc::FILE_EVENT> event;
-		if_fail_fe(::llc::fileEventSave(event, ::llc::FILE_EVENT_CreateDirectory, entry.DestinationName));
+	static ::llc::err_t fileSendTreeQueueDirectory(::llc::vcst_t destinationName, cnst SFileSendOptions & options, ::llc::SConnection & connection) {
+		::llc::SEvent<::llc::FILE_EVENT> event{::llc::FILE_EVENT_CreateDirectory};
+		if_fail_fe((::llc::SFileEventPath{destinationName}.Save(event.Data)));
 		::llc::au0_t serialized;
-		if_fail_fe(event.Save(serialized));
-		rtrn ::llc::connectionPushData(client.SocketClient.Connection, client.SocketClient.Connection.Queue, serialized, options.Encrypt, options.Compress, options.RetryCount);
+		if_fail_fe(::llc::systemEventSaveChild(serialized, ::llc::EVENT_SYSTEM_File, event));
+		rtrn ::llc::connectionPushData(connection, connection.Queue, serialized, options.Encrypt, options.Compress, options.RetryCount);
 	}
 
 	static bool fileSendTreeSourceExhausted(cnst SFileTreeSend & transfer) {
 		return !transfer.CurrentEntryReady && transfer.Directories.size() == 0;
 	}
 
-	static ::llc::err_t fileSendTreeQueueBatch(SFileTreeSend & transfer, ::llc::SClient & client) {
+	static ::llc::err_t fileSendTreeQueueBatch(SFileTreeSend & transfer, ::llc::SConnection & connection) {
 		::llc::u2_t queuedEntries = 0;
-		while(queuedEntries < transfer.Options.RangesPerTick && transfer.PendingFiles.size() < transfer.Options.MaxBatchFiles && fileSendQueueHasRoom(client, transfer.Options)) {
+		while(queuedEntries < transfer.Options.RangesPerTick && transfer.PendingFiles.size() < transfer.Options.MaxBatchFiles && ::llc::fileSendQueueHasRoom(connection.Queue, transfer.Options)) {
 			if(!transfer.CurrentEntryReady)
 				if_fail_fe(fileSendTreePrepareNext(transfer));
 			if(!transfer.CurrentEntryReady)
 				break;
 			SFileTreeEntry & entry = transfer.CurrentEntry;
 			if(entry.Directory) {
-				if_fail_fe(fileSendTreeQueueDirectory(entry, transfer.Options, client));
+				if_fail_fe(fileSendTreeQueueDirectory(entry.DestinationName, transfer.Options, connection));
 			}
 			else {
-				cnst ::llc::err_t index = transfer.PendingFiles.emplace_back();
-				if_fail_fe(index);
-				if_fail_fe(fileSendStart(transfer.PendingFiles[(::llc::u2_t)index], entry.SourcePath, entry.DestinationName, transfer.Options));
+				if_fail_fe(::llc::fileSendStart(transfer.PendingFiles, entry.SourcePath, entry.DestinationName, transfer.Options));
 			}
 			transfer.CurrentEntryReady = false;
 			++queuedEntries;
@@ -249,84 +248,27 @@ namespace llc_file_send {
 		rtrn 0;
 	}
 
-	static ::llc::err_t fileSendTreeVerifyBatch(SFileTreeSend & transfer, ::llc::SClient & client) {
-		::llc::u2_t queuedWrites = 0;
-		::llc::u2_t queuedQueries = 0;
-		cnst ::llc::u3_t now = (::llc::u3_t)::llc::timeCurrentInMs();
-		for(SFileSend & file : transfer.PendingFiles)
-			for(::llc::u3_t iRange = 0; iRange < file.NextRange; ++iRange)
-				if(!file.Confirmed[iRange] && !file.PendingQuery[iRange] && !file.Responded[iRange] && file.Queried[iRange] && now >= file.NextActionAt[iRange])
-					file.RetryWrite[iRange] = 1;
-		for(SFileSend & file : transfer.PendingFiles)
-			for(::llc::u3_t iRange = 0; iRange < file.NextRange && queuedQueries < transfer.Options.RangesPerTick && fileSendQueueHasRoom(client, transfer.Options, false); ++iRange)
-				if(file.PendingQuery[iRange]) {
-					if(file.PendingQuery[iRange] == 1) {
-						cnst ::llc::err_t state = ::llc::connectionSendStatus(client.SocketClient.Connection, file.WriteHandles[iRange]);
-						if_fail_fe(state);
-						if(state == 1) {
-							file.PendingQuery[iRange] = 2;
-							file.NextActionAt[iRange] = now + transfer.Options.HashDelayMs;
-						}
-						else if(!file.NextActionAt[iRange])
-							file.NextActionAt[iRange] = now + transfer.Options.MaxWaitTicks;
-						else if(now >= file.NextActionAt[iRange]) {
-							if(++file.Queried[iRange] >= transfer.Options.MaxRounds)
-								rtrn -1;
-							file.PendingQuery[iRange] = 0;
-							file.RetryWrite[iRange] = 1;
-						}
-					}
-					if(file.PendingQuery[iRange] == 2 && now >= file.NextActionAt[iRange]) {
-						if_fail_fe(fileSendQueueQuery(file, client, iRange));
-						++queuedQueries;
-					}
-				}
-		// A failed range is retransmitted alongside fresh ranges, without a verification barrier.
-		cnst ::llc::u3_t writeBudget = transfer.Options.RangesPerTick;
-		for(SFileSend & file : transfer.PendingFiles) {
-			for(::llc::u3_t iRange = 0; iRange < file.NextRange && queuedWrites < writeBudget && fileSendQueueHasRoom(client, transfer.Options); ++iRange)
-				if(file.RetryWrite[iRange]) {
-					if_fail_fe(fileSendQueueWrite(file, client, iRange));
-					++queuedWrites;
-				}
-		}
-		for(SFileSend & file : transfer.PendingFiles)
-			while(file.NextRange < file.ChunkCount && queuedWrites < writeBudget && fileSendQueueHasRoom(client, transfer.Options)) {
-				if_fail_fe(fileSendQueueWrite(file, client, file.NextRange));
-				++queuedWrites;
-			}
-		for(::llc::u2_t iFile = transfer.PendingFiles.size(); iFile > 0; --iFile) {
-			SFileSend & file = transfer.PendingFiles[iFile - 1];
-			if(file.ConfirmedCount == file.ChunkCount) {
-				if_fail_fe(transfer.PendingFiles.remove_unordered(iFile - 1));
-				continue;
-			}
-			if(file.NextRange < file.ChunkCount)
-				continue;
-			bool pendingQuery = false;
-			for(::llc::u3_t iRange = 0; iRange < file.NextRange; ++iRange)
-				pendingQuery |= !!file.PendingQuery[iRange];
-			if(pendingQuery)
-				continue;
-			if(++file.WaitTicks < transfer.Options.MaxWaitTicks)
-				continue;
-			file.WaitTicks = 0;
-			for(::llc::u3_t iRange = 0; iRange < file.ChunkCount; ++iRange)
-				if(!file.Confirmed[iRange])
-					file.RetryWrite[iRange] = 1;
-		}
-		rtrn 0;
-	}
-
 	::llc::err_t fileSendTreeUpdate(SFileTreeSend & transfer, ::llc::SClient & client) {
 		if(transfer.Finished)
 			rtrn 0;
-		if_fail_fe(fileSendCollectReplies(transfer.PendingFiles, client));
-		if_fail_fe(fileSendTreeQueueBatch(transfer, client));
-		if_fail_fe(fileSendTreeVerifyBatch(transfer, client));
+		
+		if_fail_fe(client.QueueReceived.clear());
+		if_fail_fe(::llc::connectionPayloadCollect(client.SocketClient.Connection, client.QueueReceived));
+		::llc::SEViewSystem eventCache = {};
+		cnst ::llc::FError<::llc::u2_t, ::llc::aobj<SFileSend> &, cnst ::llc::SEViewSystem &> handler =
+			[](::llc::u2_t, ::llc::aobj<SFileSend> & pending, cnst ::llc::SEViewSystem & event) -> ::llc::err_t {
+				rtrn ::llc::fileSendProcessReply(pending, event);
+			};
+		if_fail_fe(::llc::processUDPClientQueueEvents(eventCache, 0, client.QueueReceived, transfer.PendingFiles, handler));
+		if_fail_fe(fileSendTreeQueueBatch(transfer, client.SocketClient.Connection));
+		if_fail_fe(::llc::fileSendUpdate(transfer.PendingFiles, client.SocketClient.Connection, transfer.Options));
 		if_fail_fe(::llc::clientUpdate(client.SocketClient));
-		if(fileSendTreeSourceExhausted(transfer) && !transfer.PendingFiles.size() && fileSendQueueIdle(client))
+		if(fileSendTreeSourceExhausted(transfer) && !transfer.PendingFiles.size() && ::llc::fileSendQueueIdle(client.SocketClient.Connection.Queue))
 			transfer.Finished = true;
 		rtrn 0;
 	}
 }
+
+
+
+
